@@ -4,18 +4,21 @@ using UnityEditor.Android;
 using UnityEditor.Build;
 using UnityEngine;
 
-// Editor-only helper for the Quest build. Uses only always-available PlayerSettings/BuildPipeline
-// APIs so it compiles even before the XR packages finish importing. The OpenXR provider checkbox
-// and the OVRCameraRig / OVRPassthroughLayer scene wiring are intentionally left to the editor
-// (see BUILD.md) because they depend on packages resolved at import time.
+// Editor-only build helper. Uses only always-available PlayerSettings/BuildPipeline APIs so it
+// compiles even before the XR packages finish importing. The OpenXR provider checkbox and the
+// OVRCameraRig / OVRPassthroughLayer / hand-tracking scene wiring are intentionally left to the
+// editor (see BUILD.md) because they depend on packages resolved at import time.
 public static class VRBuildTool
 {
 	private const string BootScene = "Assets/Sekai/Scenes/VLBoot.unity";
 	private const string CoreScene = "Assets/Sekai/Scenes/Core.unity";
-	private const string OutApk = @"D:\QuestBuild\out\SekaiVL-Quest.apk";
+
+	private const string OutDir = @"D:\QuestBuild\out";
+	private const string OutApk = OutDir + @"\SekaiVL-Quest.apk";
+	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
-	public static void ConfigurePlayer()
+	public static void ConfigureAndroidPlayer()
 	{
 		EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
 
@@ -35,6 +38,19 @@ public static class VRBuildTool
 		Debug.Log("[SekaiVR] Android player configured: IL2CPP / arm64 / API29-33 / input=both.");
 	}
 
+	[MenuItem("SekaiVR/Configure Windows Player")]
+	public static void ConfigureWindowsPlayer()
+	{
+		// Mono is fine for the PC build and compiles faster than IL2CPP.
+		PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, ScriptingImplementation.Mono2x);
+		PlayerSettings.SetArchitecture(BuildTargetGroup.Standalone, 1); // x86_64
+		PlayerSettings.activeInputHandler = (int)ActiveInputHandler.Both;
+		PlayerSettings.companyName = "SekaiVL-VR";
+		PlayerSettings.productName = "SekaiVL PC";
+		AssetDatabase.SaveAssets();
+		Debug.Log("[SekaiVR] Windows player configured: Mono / x86_64 / input=both.");
+	}
+
 	[MenuItem("SekaiVR/Register Build Scenes")]
 	public static void RegisterScenes()
 	{
@@ -46,14 +62,30 @@ public static class VRBuildTool
 		Debug.Log("[SekaiVR] Build scenes registered: VLBoot, Core.");
 	}
 
-	[MenuItem("SekaiVR/Build Quest APK")]
-	public static void BuildApk()
+	[MenuItem("SekaiVR/Build Quest APK (Android)")]
+	public static void BuildAndroid()
 	{
-		ConfigurePlayer();
-		RegisterScenes();
+		BuildAndroidCore();
+	}
 
-		string dir = Path.GetDirectoryName(OutApk);
-		if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+	[MenuItem("SekaiVR/Build PC (Windows)")]
+	public static void BuildWindows()
+	{
+		BuildWindowsCore();
+	}
+
+	[MenuItem("SekaiVR/Build BOTH (Quest + PC)")]
+	public static void BuildBoth()
+	{
+		BuildAndroidCore();
+		BuildWindowsCore();
+	}
+
+	private static void BuildAndroidCore()
+	{
+		ConfigureAndroidPlayer();
+		RegisterScenes();
+		EnsureDir(OutApk);
 
 		BuildPlayerOptions opts = new BuildPlayerOptions
 		{
@@ -62,16 +94,42 @@ public static class VRBuildTool
 			target = BuildTarget.Android,
 			options = BuildOptions.None,
 		};
+		Report(BuildPipeline.BuildPlayer(opts), OutApk);
+	}
 
-		BuildReport report = BuildPipeline.BuildPlayer(opts);
-		BuildSummary summary = report.summary;
-		if (summary.result == BuildResult.Succeeded)
+	private static void BuildWindowsCore()
+	{
+		EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
+		ConfigureWindowsPlayer();
+		RegisterScenes();
+		EnsureDir(OutPcExe);
+
+		BuildPlayerOptions opts = new BuildPlayerOptions
 		{
-			Debug.Log("[SekaiVR] BUILD OK -> " + OutApk + " (" + summary.totalSize + " bytes, " + summary.totalTime + "s)");
+			scenes = new[] { BootScene, CoreScene },
+			locationPathName = OutPcExe,
+			target = BuildTarget.StandaloneWindows64,
+			options = BuildOptions.None,
+		};
+		Report(BuildPipeline.BuildPlayer(opts), OutPcExe);
+	}
+
+	private static void EnsureDir(string filePath)
+	{
+		string dir = Path.GetDirectoryName(filePath);
+		if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+	}
+
+	private static void Report(BuildReport report, string path)
+	{
+		BuildSummary s = report.summary;
+		if (s.result == BuildResult.Succeeded)
+		{
+			Debug.Log("[SekaiVR] BUILD OK -> " + path + " (" + s.totalSize + " bytes, " + s.totalTime + "s)");
 		}
 		else
 		{
-			Debug.LogError("[SekaiVR] BUILD FAILED: " + summary.result + " errors=" + summary.totalErrors);
+			Debug.LogError("[SekaiVR] BUILD FAILED: " + s.result + " errors=" + s.totalErrors);
 		}
 	}
 }
