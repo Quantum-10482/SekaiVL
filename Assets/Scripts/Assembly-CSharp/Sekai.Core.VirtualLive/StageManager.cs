@@ -1625,5 +1625,63 @@ namespace Sekai.Core.VirtualLive
 				global::UnityEngine.RenderSettings.skybox = null;
 			}
 		}
+
+		// ================= SekaiVR ground alignment (additive) =================
+		private bool baseRootCaptured;
+		private float baseRootY;
+
+		// Estimate the stage floor world Y from the stage model's renderer bounds (bottom-most,
+		// ignoring huge bounds that are almost certainly environment domes / sky). Returned as an
+		// offset relative to Root so it survives later Root repositioning. includeInactive keeps it
+		// valid even after the stage layer is hidden (requirement: grounded with stage off too).
+		public float MeasureStageFloorLocalY()
+		{
+			if (stageObject.stage == null || Root == null)
+			{
+				return global::Sekai.VR.VRConfig.AutoGroundOffset;
+			}
+			global::UnityEngine.Renderer[] rs = stageObject.stage.GetComponentsInChildren<global::UnityEngine.Renderer>(true);
+			if (rs == null || rs.Length == 0)
+			{
+				return global::Sekai.VR.VRConfig.AutoGroundOffset;
+			}
+			float minY = float.PositiveInfinity;
+			for (int i = 0; i < rs.Length; i++)
+			{
+				if (rs[i] == null) continue;
+				global::UnityEngine.Bounds b = rs[i].bounds;
+				if (b.size.x > 200f || b.size.y > 200f || b.size.z > 200f) continue; // skip env dome
+				if (b.min.y < minY) minY = b.min.y;
+			}
+			if (float.IsPositiveInfinity(minY))
+			{
+				return global::Sekai.VR.VRConfig.AutoGroundOffset;
+			}
+			return minY - Root.position.y;
+		}
+
+		// Shift the live-content Root so the measured stage floor sits at world Y=0 (the XR floor).
+		// Called every frame from LayerPanel so timeline/respawn cannot re-float the content.
+		public void ApplyGroundAlign()
+		{
+			if (Root == null)
+			{
+				return;
+			}
+			if (!baseRootCaptured)
+			{
+				baseRootY = Root.position.y;
+				baseRootCaptured = true;
+			}
+			global::UnityEngine.Vector3 p = Root.position;
+			p.y = baseRootY - (global::Sekai.VR.VRConfig.AutoGroundOffset + global::Sekai.VR.VRConfig.GroundTune);
+			Root.position = p;
+		}
+
+		// Reset the captured base (e.g. after a fresh scene load) so the next apply re-anchors.
+		public void ResetGroundBase()
+		{
+			baseRootCaptured = false;
+		}
 	}
 }

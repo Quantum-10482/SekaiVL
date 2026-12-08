@@ -23,6 +23,15 @@ namespace Sekai.VR
 		public static bool ShowLights = true;
 		public static bool ShowBackground = true;   // env/skybox meshes; camera clear still applies
 
+		// ---- Ground alignment (VR "stand on the floor") ----
+		// Shifts the live-content root so the measured stage-floor lands at world Y=0 (XR floor),
+		// so characters are grounded whether or not the stage mesh is shown.
+		public static bool GroundAlignEnabled = true;
+		public static float AutoGroundOffset = 0f;   // measured stage-floor local Y (cached)
+		public static float GroundTune = 0f;          // manual micro-adjust in meters
+		public const float EyeHeight = 1.6f;
+
+
 		// Background colour presets exposed on the panel.
 		public static readonly Color GreenScreen = new Color(0f, 0.8f, 0f, 1f);
 		public static readonly Color Black = new Color(0f, 0f, 0f, 1f);
@@ -43,6 +52,9 @@ namespace Sekai.VR
 			PlayerPrefs.SetInt(Pfx + "fx", ShowEffects ? 1 : 0);
 			PlayerPrefs.SetInt(Pfx + "light", ShowLights ? 1 : 0);
 			PlayerPrefs.SetInt(Pfx + "bg", ShowBackground ? 1 : 0);
+			PlayerPrefs.SetInt(Pfx + "ga", GroundAlignEnabled ? 1 : 0);
+			PlayerPrefs.SetFloat(Pfx + "gauto", AutoGroundOffset);
+			PlayerPrefs.SetFloat(Pfx + "gtune", GroundTune);
 			PlayerPrefs.Save();
 		}
 
@@ -61,6 +73,9 @@ namespace Sekai.VR
 			ShowEffects = PlayerPrefs.GetInt(Pfx + "fx", 1) != 0;
 			ShowLights = PlayerPrefs.GetInt(Pfx + "light", 1) != 0;
 			ShowBackground = PlayerPrefs.GetInt(Pfx + "bg", 1) != 0;
+			GroundAlignEnabled = PlayerPrefs.GetInt(Pfx + "ga", 1) != 0;
+			AutoGroundOffset = PlayerPrefs.GetFloat(Pfx + "gauto", 0f);
+			GroundTune = PlayerPrefs.GetFloat(Pfx + "gtune", 0f);
 		}
 
 		// Alpha that the live camera should clear with this frame.

@@ -17,6 +17,7 @@ namespace Sekai.VR
 		private bool panelVisible = true;
 		private float lastScan;
 		private bool dirty = true;
+		private bool groundMeasured;
 
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
 		private static void Bootstrap()
@@ -65,6 +66,11 @@ namespace Sekai.VR
 			stage.SetEffectsVisible(VRConfig.ShowEffects);
 			stage.SetLightsVisible(VRConfig.ShowLights);
 
+			if (VRConfig.GroundAlignEnabled)
+			{
+				stage.ApplyGroundAlign();
+			}
+
 			if (dirty)
 			{
 				dirty = false;
@@ -77,6 +83,13 @@ namespace Sekai.VR
 		{
 			controller = FindObjectOfType<VirtualLiveController>();
 			stage = controller != null ? controller.Stage as StageManager : null;
+			if (stage != null && !groundMeasured && VRConfig.GroundAlignEnabled)
+			{
+				// Measure once when the live stage first becomes available.
+				VRConfig.AutoGroundOffset = stage.MeasureStageFloorLocalY();
+				groundMeasured = true;
+				VRConfig.Save();
+			}
 		}
 
 		private void MarkDirty()
@@ -93,7 +106,7 @@ namespace Sekai.VR
 				return;
 			}
 
-			float w = 300f, h = 360f;
+			float w = 320f, h = 480f;
 			Rect r = new Rect(10, 10, w, h);
 			GUI.Box(r, "SekaiVR Layers  (F1 hide)");
 			float x = r.x + 10f;
@@ -117,8 +130,28 @@ namespace Sekai.VR
 			GUI.Label(new Rect(x + w - 80, y, 80, 22), "alpha " + VRConfig.BackgroundAlpha.ToString("F2"));
 			y += 30;
 
+			// Ground alignment (VR "stand on the floor")
+			GUI.Label(new Rect(x, y, w, 20), "-- Ground / 地面 --"); y += 20;
+			VRConfig.GroundAlignEnabled = GUI.Toggle(new Rect(x, y, w - 20, rowH), VRConfig.GroundAlignEnabled, "Ground align / 贴地");
+			if (GUI.changed) { VRConfig.Save(); }
+			y += rowH;
+			if (GUI.Button(new Rect(x, y, 130, 24), "Auto measure / 测地面"))
+			{
+				ResolveController();
+				if (stage != null) { VRConfig.AutoGroundOffset = stage.MeasureStageFloorLocalY(); VRConfig.GroundTune = 0f; groundMeasured = true; VRConfig.Save(); }
+			}
+			if (GUI.Button(new Rect(x + 138, y, 120, 24), "Re-anchor / 重锚"))
+			{
+				if (stage != null) stage.ResetGroundBase();
+			}
+			y += 28;
+			float g = GUI.HorizontalSlider(new Rect(x, y + 6, w - 130, 18), VRConfig.GroundTune, -3f, 3f);
+			if (!Mathf.Approximately(g, VRConfig.GroundTune)) { VRConfig.GroundTune = g; VRConfig.Save(); }
+			GUI.Label(new Rect(x + w - 120, y, 120, 22), "tune " + VRConfig.GroundTune.ToString("F2") + "m");
+			y += 26;
+
 			Color prev = GUI.contentColor;
-			GUI.Label(new Rect(x, y, w - 20, 22), controller == null ? "(no live performance loaded)" : ("controller: " + controller.name));
+			GUI.Label(new Rect(x, y, w - 20, 22), controller == null ? "(no live performance loaded)" : ("floorY " + VRConfig.AutoGroundOffset.ToString("F2") + "m"));
 			GUI.contentColor = prev;
 		}
 
