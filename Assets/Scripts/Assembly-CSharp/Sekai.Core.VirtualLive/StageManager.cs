@@ -1512,5 +1512,118 @@ namespace Sekai.Core.VirtualLive
 			}
 			_isStageTakeOver = false;
 		}
+
+		// ================= SekaiVR layer-visibility API (additive) =================
+		// These drive the per-category GameObjects the panel toggles. They only SetActive on
+		// objects this manager already owns; the timeline can re-activate stage/decoration
+		// objects, so LayerPanel re-applies the desired state every LateUpdate.
+
+		private static void SetActiveSafe(global::UnityEngine.GameObject go, bool active)
+		{
+			if (go != null && go.activeSelf != active)
+			{
+				go.SetActive(active);
+			}
+		}
+
+		public void SetStageVisible(bool visible)
+		{
+			SetActiveSafe(stageObject.stage, visible);
+			SetActiveSafe(stageObject.mcExtension, visible);
+			SetActiveSafe(stageObject.extentionModel, visible);
+			SetActiveSafe(stageObject.musicExtensionModel, visible);
+			global::UnityEngine.GameObject[] decorations = stageObject.decorations;
+			if (decorations != null)
+			{
+				for (int i = 0; i < decorations.Length; i++)
+				{
+					SetActiveSafe(decorations[i], visible);
+				}
+			}
+			for (int i = 0; i < stageObjectModels.Count; i++)
+			{
+				SetActiveSafe(stageObjectModels[i], visible);
+			}
+		}
+
+		public void SetCharactersVisible(bool visible)
+		{
+			global::Sekai.Core.CharacterModel[] array = characterModels;
+			for (int i = 0; i < array.Length; i++)
+			{
+				if (array[i] != null)
+				{
+					SetActiveSafe(array[i].gameObject, visible);
+				}
+			}
+		}
+
+		public void SetEffectsVisible(bool visible)
+		{
+			global::System.Collections.Generic.List<global::Sekai.Core.VirtualLive.EffectController> list = effects;
+			for (int i = 0; i < list.Count; i++)
+			{
+				if (list[i] != null)
+				{
+					SetActiveSafe(list[i].gameObject, visible);
+				}
+			}
+		}
+
+		public void SetLightsVisible(bool visible)
+		{
+			if (DirectionalLight != null) SetActiveSafe(DirectionalLight.gameObject, visible);
+			if (AmbientLight != null) SetActiveSafe(AmbientLight.gameObject, visible);
+			if (GlobalSpotLight != null) SetActiveSafe(GlobalSpotLight.gameObject, visible);
+			if (FlareLight != null) SetActiveSafe(FlareLight.gameObject, visible);
+			if (CharacterShadowLight != null) SetActiveSafe(CharacterShadowLight.gameObject, visible);
+			foreach (global::System.Collections.Generic.KeyValuePair<string, global::Sekai.Core.SekaiCharacterAmbientLight> kv in CharacterAmbientLights)
+			{
+				if (kv.Value != null) SetActiveSafe(kv.Value.gameObject, visible);
+			}
+			foreach (global::System.Collections.Generic.KeyValuePair<string, global::Sekai.Core.SekaiCharacterRimLight> kv in CharacterRimLights)
+			{
+				if (kv.Value != null) SetActiveSafe(kv.Value.gameObject, visible);
+			}
+		}
+
+		// Hide the environment meshes (name matched) parented under the stage root and clear any
+		// skybox contribution; combined with the camera clear colour this yields the background.
+		public void SetBackgroundVisible(bool visible)
+		{
+			if (Root == null) return;
+			global::UnityEngine.Renderer[] renderers = Root.GetComponentsInChildren<global::UnityEngine.Renderer>(true);
+			for (int i = 0; i < renderers.Length; i++)
+			{
+				string n = renderers[i].name.ToLowerInvariant();
+				if (n.Contains("bg") || n.Contains("env") || n.Contains("sky") || n.Contains("backdrop") || n.Contains("floor") || n.Contains("background"))
+				{
+					SetActiveSafe(renderers[i].gameObject, visible);
+				}
+			}
+			if (!visible)
+			{
+				global::UnityEngine.RenderSettings.skybox = null;
+			}
+		}
+
+		// Apply the configured clear colour / passthrough alpha to every camera under the stage.
+		public void ApplyBackgroundToCameras()
+		{
+			global::UnityEngine.Camera[] cams = (Root != null)
+				? Root.GetComponentsInChildren<global::UnityEngine.Camera>(true)
+				: new global::UnityEngine.Camera[0];
+			global::UnityEngine.Color clear = global::Sekai.VR.VRConfig.EffectiveClearColor;
+			for (int i = 0; i < cams.Length; i++)
+			{
+				global::UnityEngine.Camera c = cams[i];
+				c.clearFlags = global::UnityEngine.CameraClearFlags.SolidColor;
+				c.backgroundColor = clear;
+			}
+			if (global::Sekai.VR.VRConfig.Passthrough)
+			{
+				global::UnityEngine.RenderSettings.skybox = null;
+			}
+		}
 	}
 }
