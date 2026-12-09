@@ -55,6 +55,14 @@ namespace Sekai.VR
 				c.clearFlags = global::UnityEngine.CameraClearFlags.SolidColor;
 				c.backgroundColor = new global::UnityEngine.Color(0f, 0f, 0f, 0f);
 			}
+
+			// Phase-2 scaffold: once Meta XR Core SDK is present, attach the OVRPassthroughLayer
+			// (underlay) to the live camera. Inert via reflection when the SDK is absent (compiles/runs
+			// today as a no-op).
+			if (cams.Length > 0)
+			{
+				Sekai.VR.PassthroughLayerInstaller.TryAttach(cams[0]);
+			}
 		}
 	}
 }
