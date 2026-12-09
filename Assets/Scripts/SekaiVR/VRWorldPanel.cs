@@ -83,18 +83,8 @@ namespace Sekai.VR
 			AddToggle("Lights", ref y, () => VRConfig.ShowLights, v => { VRConfig.ShowLights = v; VRConfig.Save(); });
 			AddToggle("Background", ref y, () => VRConfig.ShowBackground, v => { VRConfig.ShowBackground = v; VRConfig.Save(); });
 			AddToggle("Ground Align", ref y, () => VRConfig.GroundAlignEnabled, v => { VRConfig.GroundAlignEnabled = v; VRConfig.Save(); });
-
-			AddStatic("Black", ref y, () => SetBg(VRConfig.Black));
-			AddStatic("Green", ref y, () => SetBg(VRConfig.GreenScreen));
-			AddStatic("White", ref y, () => SetBg(VRConfig.White));
-		}
-
-		private void SetBg(Color c)
-		{
-			VRConfig.BackgroundColor = c;
-			VRConfig.BackgroundAlpha = c.a;
-			VRConfig.Passthrough = false;
-			VRConfig.Save();
+			// No background-colour buttons here: Quest build is transparency-only (AR passthrough).
+			// Colour change (delivery #1) lives on the PC/Windows panel only (user correction).
 		}
 
 		private void AddTitle()
@@ -112,13 +102,6 @@ namespace Sekai.VR
 			b.onClick.AddListener(new UnityAction(fire));
 			toggles.Add((b, lbl, get, set));
 			y -= 70f;
-		}
-
-		private void AddStatic(string label, ref float y, UnityAction onClick)
-		{
-			Button b = NewButton(label, y);
-			b.onClick.AddListener(onClick);
-			y -= 64f;
 		}
 
 		private Button NewButton(string label, float y)

@@ -116,6 +116,10 @@ namespace Sekai.VR
 		{
 			G.Begin();
 
+			// Background UI is platform-split (user correction): Quest/Android = transparency only
+			// (no colour presets); PC/Windows = colour change (delivery #1). Layers + ground always.
+			bool isQuest = Application.platform == RuntimePlatform.Android;
+
 			Rect area = G.Area;
 			float w = 320f;
 
@@ -170,14 +174,17 @@ namespace Sekai.VR
 			VRConfig.ShowLights = Switch(new Rect(x, row, box.width - 32f, rowH), "灯光  Lights", VRConfig.ShowLights, 5); row += rowH + gap;
 			VRConfig.ShowBackground = Switch(new Rect(x, row, box.width - 32f, rowH), "背景网格  Background", VRConfig.ShowBackground, 6); row += rowH + gap;
 
-			row += 6f;
-			G.Line(new Rect(x, row, box.width, 20f), "背景色  Background", 13, G.TextDim); row += 24f;
-			float bw = (box.width - 32f - 16f) / 3f;
-			if (G.Button(new Rect(x, row, bw, 34f), "黑", ReSekaiIcon.None, Look.Panel)) SetBg(VRConfig.Black);
-			if (G.Button(new Rect(x + bw + 8f, row, bw, 34f), "绿幕", ReSekaiIcon.None, Look.Panel)) SetBg(VRConfig.GreenScreen);
-			if (G.Button(new Rect(x + 2 * (bw + 8f), row, bw, 34f), "白", ReSekaiIcon.None, Look.Panel)) SetBg(VRConfig.White);
-			row += 40f;
-			VRConfig.BackgroundAlpha = Step(new Rect(x, row, box.width - 32f, 24f), "背景 alpha", VRConfig.BackgroundAlpha, 0f, 1f, 0.1f); row += 28f;
+			if (!isQuest)
+			{
+				row += 6f;
+				G.Line(new Rect(x, row, box.width, 20f), "背景色  Background", 13, G.TextDim); row += 24f;
+				float bw = (box.width - 32f - 16f) / 3f;
+				if (G.Button(new Rect(x, row, bw, 34f), "黑", ReSekaiIcon.None, Look.Panel)) SetBg(VRConfig.Black);
+				if (G.Button(new Rect(x + bw + 8f, row, bw, 34f), "绿幕", ReSekaiIcon.None, Look.Panel)) SetBg(VRConfig.GreenScreen);
+				if (G.Button(new Rect(x + 2 * (bw + 8f), row, bw, 34f), "白", ReSekaiIcon.None, Look.Panel)) SetBg(VRConfig.White);
+				row += 40f;
+				VRConfig.BackgroundAlpha = Step(new Rect(x, row, box.width - 32f, 24f), "背景 alpha", VRConfig.BackgroundAlpha, 0f, 1f, 0.1f); row += 28f;
+			}
 
 			row += 4f;
 			G.Line(new Rect(x, row, box.width, 20f), "地面  Ground (贴地)", 13, G.TextDim); row += 24f;
