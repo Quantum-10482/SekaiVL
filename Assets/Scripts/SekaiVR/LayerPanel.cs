@@ -36,7 +36,7 @@ namespace Sekai.VR
 
 		// ⏸ Auto-injection disabled while the layer panel is paused pending official mobile support.
 		// Flip to true to re-enable this self-built panel (kept for reference / testing).
-		public const bool AutoInstallEnabled = false;
+		public static readonly bool AutoInstallEnabled = false;
 
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
 		private static void Bootstrap()

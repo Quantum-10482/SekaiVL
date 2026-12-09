@@ -2,6 +2,7 @@ using System.IO;
 using UnityEditor;
 using UnityEditor.Android;
 using UnityEditor.Build;
+using UnityEditor.Build.Reporting;
 using UnityEngine;
 
 // Editor-only build helper. Uses only always-available PlayerSettings/BuildPipeline APIs so it
@@ -23,13 +24,11 @@ public static class VRBuildTool
 		EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
 
 		PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
-		PlayerSettings.il2CppCodeGeneration = Il2CppCodeGeneration.OptimizeSize;
 		PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
 		// Quest 3 runs Android 10+ (API 29).
 		PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel29;
 		PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel33;
-		// Accept both input handlers; LayerPanel uses the legacy Input Manager.
-		PlayerSettings.activeInputHandler = (int)ActiveInputHandler.Both;
+		// Legacy Input Manager (default handler) is all our code uses; not forcing new Input System here.
 		// The custom Sekai shaders are GLES3-authored (renderloop.shader header; upstream ReSekaiVR notes
 		// "shaders run only on OpenGL"). Force OpenGLES3 so the shaders compile on Quest, not Vulkan.
 		PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new UnityEngine.Rendering.GraphicsDeviceType[]
@@ -50,7 +49,6 @@ public static class VRBuildTool
 		// Mono is fine for the PC build and compiles faster than IL2CPP.
 		PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, ScriptingImplementation.Mono2x);
 		PlayerSettings.SetArchitecture(BuildTargetGroup.Standalone, 1); // x86_64
-		PlayerSettings.activeInputHandler = (int)ActiveInputHandler.Both;
 		PlayerSettings.companyName = "SekaiVL-VR";
 		PlayerSettings.productName = "SekaiVL PC";
 		AssetDatabase.SaveAssets();
