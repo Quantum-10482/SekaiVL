@@ -347,7 +347,7 @@ namespace Sekai.Rendering
 			}
 			else
 			{
-				global::UnityEngine.Experimental.Rendering.GraphicsFormat requestHDRFormat = global::UnityEngine.Rendering.Universal.UniversalRenderPipeline.MakeRenderTextureGraphicsFormat(asset3.supportsHDR, asset3.hdrColorBufferPrecision, needsAlpha: SekaiPassthrough.Enabled);
+				global::UnityEngine.Experimental.Rendering.GraphicsFormat requestHDRFormat = global::UnityEngine.Rendering.Universal.UniversalRenderPipeline.MakeRenderTextureGraphicsFormat(asset3.supportsHDR, asset3.hdrColorBufferPrecision, needsAlpha: false);
 				postProcessParams2 = new global::UnityEngine.Rendering.Universal.PostProcessParams
 				{
 					blitMaterial = blitMaterial,
@@ -1068,7 +1068,11 @@ namespace Sekai.Rendering
 			{
 				EnqueuePass(m_XROcclusionMeshPass);
 			}
-			SekaiBuffer?.Setup(commandBuffer, m_ActiveCameraDepthAttachment);
+			// DIAGNOSTIC: skip the custom Sekai RT chain under XR to isolate the GL_INVALID_OPERATION.
+			if (!global::UnityEngine.Rendering.Universal.PlatformAutoDetect.isXRMobile)
+			{
+				SekaiBuffer?.Setup(commandBuffer, m_ActiveCameraDepthAttachment);
+			}
 			bool resolveFinalTarget = renderingData.cameraData.resolveFinalTarget;
 			if (renderingModeActual != global::UnityEngine.Rendering.Universal.RenderingMode.Deferred)
 			{
