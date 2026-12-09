@@ -36,6 +36,13 @@ public static class ReSekaiWindowsBuild
 		ReSekaiBuild.ApplyIcon(app);
 		ReSekaiBuild.Build(destination, BuildTarget.StandaloneWindows64);
 		MoveDebugFolders(Path.GetDirectoryName(destination), app.Product);
+
+		// Valve's licence goes beside openvr_api.dll (SekaiVL's VR).
+		string plugins = Path.Combine(Path.GetDirectoryName(destination), Path.GetFileNameWithoutExtension(destination) + "_Data", "Plugins", "x86_64");
+		if (File.Exists(Path.Combine(plugins, "openvr_api.dll")))
+		{
+			File.Copy("Assets/Plugins/OpenVR/LICENSE-openvr.txt", Path.Combine(plugins, "LICENSE-openvr.txt"), true);
+		}
 	}
 
 	/// <summary>

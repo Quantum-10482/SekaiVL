@@ -66,6 +66,10 @@ namespace ReSekai
 		public int Fps = 60;
 		public OutputMode Mode = OutputMode.Video;
 		public bool IncludeAudio = true;
+		/// <summary>Panorama layout of the next recording (Width × Height is then the whole panorama frame).</summary>
+		public ReSekaiPanoramaKind Panorama = ReSekaiPanoramaKind.None;
+		/// <summary>Distance between the eyes for 3D panoramas, in metres.</summary>
+		public float Ipd = ReSekaiPanorama.DefaultIpd;
 		/// <summary>
 		/// Picture and encoder options of the running (or last) render: the rendering profile at start, with MSAA and
 		/// supersampling cut down to what fits at the output size.
@@ -78,10 +82,21 @@ namespace ReSekai
 		public float ChosenSuperSample { get; private set; } = 1f;
 
 		/// <summary>Said in the status while the chosen supersampling is reached in several renders per frame.</summary>
-		public string PassNote => JitterGrid > 1 ? $"每帧分 {JitterGrid * JitterGrid} 次渲染合成 {ChosenSuperSample:0.##}× 超采样" : null;
+		public string PassNote => panorama != null ? $"每帧渲染 {panorama.RendersPerFrame} 个方向拼成全景"
+			: JitterGrid > 1 ? $"每帧分 {JitterGrid * JitterGrid} 次渲染合成 {ChosenSuperSample:0.##}× 超采样" : null;
+
+		/// <summary>Size of the panorama's largest view at the current quality, for the dialog; zero for a normal recording.</summary>
+		public Vector2Int PanoramaViewSize(ReSekaiQualityProfile wanted)
+		{
+			if (Panorama == ReSekaiPanoramaKind.None) return Vector2Int.zero;
+			Vector2Int view = ReSekaiPanorama.BaseViewSize(Panorama, Width, Height);
+			float scale = ReSekaiRenderQuality.Fit(wanted, view.x, view.y).superSample;
+			return new Vector2Int(Mathf.RoundToInt(view.x * scale), Mathf.RoundToInt(view.y * scale));
+		}
 
 		private RenderTexture accumTarget;
 		private Material accumMaterial;
+		private ReSekaiPanorama panorama;
 
 		private IReSekaiPlayer player;
 		private Material captureMaterial;
@@ -269,15 +284,26 @@ namespace ReSekai
 			if (IsBusy) return;
 			runOutputRoot = string.IsNullOrEmpty(outputDirectory) ? OutputRoot : outputDirectory;
 			ReSekaiQualityProfile wanted = quality ?? ReSekaiRenderQuality.Record;
-			Quality = ReSekaiRenderQuality.Fit(wanted, Width, Height);
-			ChosenSuperSample = Mathf.Clamp(wanted.superSample, 1f, 4f);
-			JitterGrid = ReSekaiRenderQuality.JitterGrid(wanted, Width, Height, out float renderScale);
-			if (forceGrid > 1)
+			if (Panorama != ReSekaiPanoramaKind.None)
 			{
-				JitterGrid = Mathf.Min(forceGrid, 4);
-				renderScale = Mathf.Max(1f, ChosenSuperSample / JitterGrid);
+				// Every view is one render at the supersampling that fits; views are many already, so no jitter.
+				Vector2Int view = ReSekaiPanorama.BaseViewSize(Panorama, Width, Height);
+				Quality = ReSekaiRenderQuality.Fit(wanted, view.x, view.y);
+				ChosenSuperSample = Quality.superSample;
+				JitterGrid = 1;
 			}
-			if (JitterGrid > 1) Quality.superSample = renderScale;
+			else
+			{
+				Quality = ReSekaiRenderQuality.Fit(wanted, Width, Height);
+				ChosenSuperSample = Mathf.Clamp(wanted.superSample, 1f, 4f);
+				JitterGrid = ReSekaiRenderQuality.JitterGrid(wanted, Width, Height, out float renderScale);
+				if (forceGrid > 1)
+				{
+					JitterGrid = Mathf.Min(forceGrid, 4);
+					renderScale = Mathf.Max(1f, ChosenSuperSample / JitterGrid);
+				}
+				if (JitterGrid > 1) Quality.superSample = renderScale;
+			}
 			if (endMs - startMs < 100L)
 			{
 				LastSucceeded = false;
@@ -358,7 +384,7 @@ namespace ReSekai
 			SavePlaybackState();
 			CurrentStage = RecorderStage.RecordingAudio;
 
-			string name = $"{ReSekaiApp.Current.Code}{player.ContentId}_{ReSekaiClock.FormatClock(startMs - player.Clock.StartMs).Replace(':', '-')}_{Width}x{Height}_{Fps}fps_{DateTime.Now:yyyyMMdd_HHmmss}";
+			string name = $"{ReSekaiApp.Current.Code}{player.ContentId}_{ReSekaiClock.FormatClock(startMs - player.Clock.StartMs).Replace(':', '-')}_{Width}x{Height}_{Fps}fps_{DateTime.Now:yyyyMMdd_HHmmss}{ReSekaiPanorama.FileTag(Panorama)}";
 			string directory = Mode == OutputMode.Video ? runOutputRoot : Path.Combine(runOutputRoot, name);
 			Directory.CreateDirectory(directory);
 			string wavPath = Path.Combine(directory, Mode == OutputMode.Video ? name + ".wav" : "audio.wav");
@@ -377,6 +403,10 @@ namespace ReSekai
 				}
 			}
 
+			if (Panorama != ReSekaiPanoramaKind.None)
+			{
+				panorama = new ReSekaiPanorama(Panorama, Width, Height, Quality.superSample, Quality.msaa, Ipd);
+			}
 			if (Mode == OutputMode.Video)
 			{
 #if UNITY_STANDALONE || UNITY_EDITOR
@@ -423,10 +453,27 @@ namespace ReSekai
 			}
 			if (sink.Error != null) throw new IOException(sink.Error);
 			LastOutputPath = sink.OutputPath;
+			string note = string.Empty;
+#if UNITY_STANDALONE || UNITY_EDITOR
+			if (Mode == OutputMode.Video && Panorama != ReSekaiPanoramaKind.None && captured > 0)
+			{
+				StatusText = "正在写入全景信息…";
+				string path = sink.OutputPath;
+				ReSekaiPanoramaKind kind = Panorama;
+				var mark = System.Threading.Tasks.Task.Run(() => ReSekaiSphericalMetadata.Inject(path, kind));
+				while (!mark.IsCompleted) yield return null;
+				if (mark.IsFaulted)
+				{
+					Exception error = mark.Exception?.GetBaseException();
+					Debug.LogWarning($"[ReSekaiOfflineRecorder] spherical metadata: {error}");
+					note = $"（没能写入全景信息：{error?.Message}；文件名里的 {ReSekaiPanorama.FileTag(kind).TrimStart('_')} 标记仍可让 VR 播放器识别）";
+				}
+			}
+#endif
 			bool complete = captured >= total;
-			Finish(complete, complete
+			Finish(complete, (complete
 				? $"完成：{total} 帧"
-				: $"已停止，保留了前 {captured}/{total} 帧");
+				: $"已停止，保留了前 {captured}/{total} 帧") + note);
 		}
 
 		// ------------------------------------------------------------------ pass 1: sound
@@ -532,7 +579,9 @@ namespace ReSekai
 			player.SetSpeed(1f);
 			player.RefreshAudioMute();
 			player.ApplyQuality(Quality);
-			player.SetOutputSize(Width, Height);
+			// A panorama renders its own views; the player's picture is only what the window shows meanwhile.
+			if (panorama != null) player.SetOutputSize(1280, 720);
+			else player.SetOutputSize(Width, Height);
 			if (!useKeyframes) player.ReplayTimeline.PathPlaybackEnabled = false;
 			else if (player.ReplayTimeline.Keyframes.Count >= 2) player.ReplayTimeline.PathPlaybackEnabled = true;
 			lipSyncKeys.Clear();
@@ -577,7 +626,7 @@ namespace ReSekai
 				float rate = RecentRate(captured);
 				Progress = (float)captured / totalFrames;
 				StatusText = $"第 2 步 渲染 {captured}/{totalFrames}  {rate:F1} 帧/秒  剩余 {ReSekaiClock.FormatClock((long)((totalFrames - captured) / Mathf.Max(0.01f, rate) * 1000f))}"
-					+ (JitterGrid > 1 ? $"  （{PassNote}）" : string.Empty);
+					+ (PassNote != null ? $"  （{PassNote}）" : string.Empty);
 			}
 			DrainReadbacks(0);
 		}
@@ -665,7 +714,8 @@ namespace ReSekai
 			RenderTexture source = player.RenderTexture;
 			if (source == null) throw new InvalidOperationException("画面纹理丢失");
 			renderGuard.EnsureRendered();
-			if (JitterGrid > 1) source = RenderJittered(source);
+			if (panorama != null) source = panorama.Render(player.MainCamera);
+			else if (JitterGrid > 1) source = RenderJittered(source);
 			ReSekaiFrameFormat format = sink.Format;
 			float dither = Quality.dither && format != ReSekaiFrameFormat.Rgba16 ? 1f / 255f : 0f;
 			ReSekaiRenderQuality.Configure(captureMaterial, source, Width, Height, player.FrontView.VisibleFade, dither, sink.TopRowFirst);
@@ -785,6 +835,8 @@ namespace ReSekai
 			}
 			if (accumMaterial != null) Destroy(accumMaterial);
 			accumMaterial = null;
+			panorama?.Dispose();
+			panorama = null;
 			if (captureMaterial != null) Destroy(captureMaterial);
 			if (fallbackReadback != null) Destroy(fallbackReadback);
 			captureMaterial = null;
@@ -864,8 +916,11 @@ namespace ReSekai
 				totalFrames = CountFrames(startMs, endMs),
 				bitsPerChannel = png && Quality.png16 ? 16 : 8,
 				quality = Quality.Summary(),
-				renderSize = new[] { Mathf.RoundToInt(Width * ReSekaiRenderQuality.EffectiveScale(Quality, Width, Height)) & ~1, Mathf.RoundToInt(Height * ReSekaiRenderQuality.EffectiveScale(Quality, Width, Height)) & ~1 },
-				rendersPerFrame = JitterGrid * JitterGrid,
+				renderSize = panorama != null ? new[] { panorama.LargestView.x, panorama.LargestView.y }
+					: new[] { Mathf.RoundToInt(Width * ReSekaiRenderQuality.EffectiveScale(Quality, Width, Height)) & ~1, Mathf.RoundToInt(Height * ReSekaiRenderQuality.EffectiveScale(Quality, Width, Height)) & ~1 },
+				rendersPerFrame = panorama != null ? panorama.RendersPerFrame : JitterGrid * JitterGrid,
+				panorama = ReSekaiPanorama.Key(Panorama),
+				ipdMetres = ReSekaiPanorama.IsStereo(Panorama) ? Ipd : 0f,
 				superSample = ChosenSuperSample,
 				ffmpeg = $"ffmpeg -framerate {Fps} -i {frames}{audio} -c:v libx264 -crf 16 -pix_fmt yuv420p -shortest output.mp4"
 			};

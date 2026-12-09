@@ -196,6 +196,8 @@ namespace Sekai.VLPlayer
 			recorder = gameObject.AddComponent<ReSekaiOfflineRecorder>();
 			recorder.Setup(this);
 
+			if (ReSekaiVR.Supported) gameObject.AddComponent<ReSekaiVR>().Setup(this);
+
 			PerformanceManager = new LivePerformanceManager();
 			PerformanceManager.Setup(this);
 

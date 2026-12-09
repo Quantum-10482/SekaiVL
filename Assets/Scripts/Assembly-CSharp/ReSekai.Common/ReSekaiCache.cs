@@ -34,8 +34,24 @@ namespace ReSekai
 
 		public static string DefaultRoot => ReSekaiPaths.Shared;
 
-		/// <summary>Where the cache is for this run. Read at startup; a new location takes effect at the next start.</summary>
-		public static string Root => root ?? (root = string.IsNullOrWhiteSpace(ConfiguredRoot) ? DefaultRoot : ConfiguredRoot);
+		/// <summary>
+		/// Where the cache is for this run. Read at startup; a new location takes effect at the next start. A test run can
+		/// start with <c>-cache-root &lt;folder&gt;</c> to use another folder without changing the setting.
+		/// </summary>
+		public static string Root => root ?? (root = CommandLineRoot() ?? (string.IsNullOrWhiteSpace(ConfiguredRoot) ? DefaultRoot : ConfiguredRoot));
+
+		private static string CommandLineRoot()
+		{
+			string[] args = Environment.GetCommandLineArgs();
+			for (int i = 0; i + 1 < args.Length; i++)
+			{
+				if (args[i] == "-cache-root" && !string.IsNullOrWhiteSpace(args[i + 1]))
+				{
+					return Path.GetFullPath(args[i + 1]);
+				}
+			}
+			return null;
+		}
 
 		/// <summary>The location in the settings (empty = default); may differ from <see cref="Root"/> until the next start.</summary>
 		public static string ConfiguredRoot => ReadSettings().cacheRoot ?? string.Empty;

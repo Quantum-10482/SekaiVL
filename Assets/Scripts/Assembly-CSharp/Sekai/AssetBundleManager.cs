@@ -796,9 +796,11 @@ namespace Sekai
 			onFinished?.Invoke(client);
 		}
 
+		/// <summary>One file per asset version and hash: the manifest at that address never changes.</summary>
 		private static string GetResourceListCachePath(string version)
 		{
-			return global::System.IO.Path.Combine(global::ReSekai.ReSekaiPaths.Manifest, version + ".bin");
+			string hash = EnvironmentConfig.AssetHash;
+			return global::System.IO.Path.Combine(global::ReSekai.ReSekaiPaths.Manifest, string.IsNullOrEmpty(hash) ? version + ".bin" : version + "_" + hash + ".bin");
 		}
 
 		/// <summary>The manifest of the last sync stays on disk so downloaded lives can be opened without network.</summary>
@@ -825,9 +827,20 @@ namespace Sekai
 				return false;
 			}
 			var crypt = global::CP.SingletonMonoBehaviour<global::Sekai.APIManager>.Instance.Crypt;
-			AssetBundleInfo info = await global::ReSekai.ReSekaiWeb.Run(() =>
-				global::CP.BinarySerializer.Deserialize<AssetBundleInfo>(crypt.DecryptBytes(global::System.IO.File.ReadAllBytes(path))));
-			if (info?.bundles == null || info.bundles.Count == 0)
+			AssetBundleInfo info;
+			try
+			{
+				info = await global::ReSekai.ReSekaiWeb.Run(() =>
+					global::CP.BinarySerializer.Deserialize<AssetBundleInfo>(crypt.DecryptBytes(global::System.IO.File.ReadAllBytes(path))));
+			}
+			catch (global::System.Exception exception) when (!(exception is global::System.OperationCanceledException))
+			{
+				// Cut off or damaged: downloaded again.
+				global::UnityEngine.Debug.LogWarning("[AssetBundleManager] saved manifest unreadable: " + exception.Message);
+				global::ReSekai.ReSekaiCache.TryDelete(path);
+				return false;
+			}
+			if (info?.bundles == null || info.bundles.Count == 0 || (!string.IsNullOrEmpty(info.version) && info.version != version))
 			{
 				return false;
 			}
@@ -1244,9 +1257,10 @@ namespace Sekai
 				}
 			}
 			if (serverAssetBundleInfo.bundles.TryGetValue(bundleName, out AssetBundleElement server) && !server.isBuiltin
-				// The index gives the game's file sizes; the mirror's decrypted copies differ by a few bytes, so with the
-				// mirror any stored copy counts (files are put in place only once downloaded in full).
-				&& global::ReSekai.ReSekaiCache.IsComplete(GetServerInfoAssetBundleName(bundleName), global::ReSekai.ReSekaiSource.Mirror ? 0L : server.fileSize))
+				// Stored by this or another app: the file name carries the bundle's version and files are put in place only
+				// once downloaded in full. The manifest's fileSize is not the size of the file on the CDN for most bundles,
+				// so it is not compared.
+				&& global::ReSekai.ReSekaiCache.IsComplete(GetServerInfoAssetBundleName(bundleName), 0L))
 			{
 				if (clientAssetBundleInfo.bundles.ContainsKey(bundleName))
 				{

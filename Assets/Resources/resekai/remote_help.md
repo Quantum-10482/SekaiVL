@@ -156,13 +156,14 @@ action 可选：
 - 返回 `{count, size, samples:[{time, chapter, camera, characters:[…]}]}`。
 - 不给任何时间参数就取当前时刻。调用结束后播放头回到原来的位置。
 
-### record `{action?="start", start, end, format?="mp4", height?=1080, fps?=60, audio?=true, use_keyframes?=false, quality?, output_dir?}`
-- 立刻返回 `{started, frames, output_size, render_size, quality, output_dir}`。之后用 status 的 recorder 看进度和结果：last_ok、last_result、last_output。
+### record `{action?="start", start, end, format?="mp4", height?=1080, fps?=60, audio?=true, use_keyframes?=false, quality?, output_dir?, panorama?="none", ipd?=6.4}`
+- 立刻返回 `{started, frames, output_size, render_size, quality, output_dir, panorama, renders_per_frame}`。之后用 status 的 recorder 看进度和结果：last_ok、last_result、last_output。
 - format 可选 mp4、jpg、png。height 可选 720、1080、1440、2160、2880、4320；jpg/png 还可以选 360、540，用来分析。
 - **use_keyframes 默认是 false，会用当前机位录。** 要按运镜录，必须传 true。
 - audio=true 时会先实时播放一遍这一段来录声音和 MC 口型，然后才逐帧渲染。这需要电脑有可用的音频输出；失败时改用 audio=false。
 - quality 是只用于这一次的画质，字段同 quality 工具，比如 `{"preset":"best"}`。
 - output_dir 是只用于这一次的输出文件夹，要写完整路径。
+- panorama 录全景：`360`（单眼 2:1）、`180`（单眼 1:1）、`vr180`（左右眼并排 2:1）、`360_3d`（左眼在上 1:1）。以机位为中心、朝机位的水平方向，画面保持水平；暗角、镜头光晕这类屏幕效果不录。height 取 1920、2880、3840（360_3d 取 3840、5760）。ipd 是 3D 的两眼距离（厘米）。mp4 会写入全景信息，文件名带 `_360`、`_180`、`_LR_180`、`_TB_360`。每帧要渲染 5–62 次，比普通录制慢得多。
 - `{"action":"cancel"}`：停止录制。已渲染的部分会保留，除非编码器 10 秒内收不完尾。
 - 速度参考：jpg 720p 每秒约 40 帧以上；mp4 4K 每秒几帧；8K 每帧约 0.5 秒（用显卡编码时）。
 
@@ -171,6 +172,11 @@ action 可选：
 - preset 可选 original、high、best、extreme。
 - 其余字段：super_sample、smaa、msaa、aniso、lod_bias、bloom、dither、monitor、codec（h264、h265、h265_gpu）、crf、ten_bit、chroma444、encoder_preset、png16。
 - 显卡内存不够时会自动降档，status 的 quality.active 显示实际用的设置。
+
+### vr `{mode?="off"|"preview"|"steamvr", scale?=0|1|2, wait?, action?, move?, look?, snapshot?=false, width?=1280}`（仅 Windows）
+- 用 VR 看演出：按真人大小站在观看位置上。`preview` 在窗口里左右眼并排（鼠标拖动转头），`steamvr` 送到头显（要先开好 SteamVR）。开 steamvr 后可以带 `wait`（秒）等它启动好。
+- `action`：`next_spot`/`prev_spot` 换观看位置（开始的位置、正面、近景、台上、左侧、右侧、高远），`recenter` 回到当前位置的起点，`turn_left`/`turn_right` 转身 30°。`move` 沿视线水平走 [右, 上, 前]（米），`look` [转身度数, 低头度数]（低头只用于预览）。
+- 返回 `{mode, rendering, status, eye_size, fps, refresh_hz, headset_tracked, hands, submitted, submit_error, spot, head, head_yaw, head_pitch}`；`snapshot:true` 另附窗口里的左右眼画面。开始录制会自动关掉 VR。
 
 ### practice `{mirror?, loop_start?, loop_end?, loop?, clear_loop?, gap?, bookmark?, index?, time?, label?, member?, solo?, stickers?, effects?, blur?}`
 学舞蹈用的练习功能，和界面「练习」抽屉是同一份。不给参数只返回状态（字段同 status 的 practice，另加 time、paused）。

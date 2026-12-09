@@ -259,16 +259,21 @@ namespace ReSekai
 			G.Text(mark, app.Code, 13, G.OnAccent, false, TextAnchor.MiddleCenter, false, ReSekaiFont.Display);
 			float x = mark.xMax + 12f;
 			float nameWidth = G.Measure(app.Product, 17, false, ReSekaiFont.Display);
+			// The app's version after its name (as on the settings page); left out where the header has no room for it.
+			string version = r.width >= 600f ? "v" + Application.version : null;
+			float versionWidth = version != null ? G.Measure(version, 12) + 8f : 0f;
 			if (compact)
 			{
 				G.Text(new Rect(x, r.y, nameWidth + 4f, r.height), app.Product, 17, G.TextColor, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Display);
-				x += nameWidth + 16f;
+				if (version != null) G.Text(new Rect(x + nameWidth + 8f, r.y + 2f, versionWidth, r.height), version, 12, G.TextDim);
+				x += nameWidth + versionWidth + 16f;
 			}
 			else
 			{
 				G.Text(new Rect(x, r.center.y - 20f, nameWidth + 4f, 22f), app.Product, 17, G.TextColor, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Display);
+				if (version != null) G.Text(new Rect(x + nameWidth + 8f, r.center.y - 18f, versionWidth, 22f), version, 12, G.TextDim);
 				G.Text(new Rect(x, r.center.y + 1f, 200f, 18f), app.Tagline, 12, G.TextDim);
-				x += Mathf.Max(nameWidth, G.Measure(app.Tagline, 12)) + 26f;
+				x += Mathf.Max(nameWidth + versionWidth, G.Measure(app.Tagline, 12)) + 26f;
 			}
 
 			// The two pages.

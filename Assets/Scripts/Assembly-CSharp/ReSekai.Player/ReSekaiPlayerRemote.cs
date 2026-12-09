@@ -103,7 +103,9 @@ namespace ReSekai
 					+ "\"audio\":{\"type\":\"boolean\",\"default\":true,\"description\":\"" + (ReSekaiPlayerApp.HasLipSync ? "录声音和 MC 口型" : "录声音") + "，要先实时播放一遍\"},"
 					+ "\"use_keyframes\":{\"type\":\"boolean\",\"default\":false,\"description\":\"按用户的镜头关键帧运动，否则用当前机位\"},"
 					+ "\"quality\":{\"type\":\"object\",\"description\":\"只用于这一次的画质，字段同 quality 工具；没给的取录制画质\"},"
-					+ "\"jitter\":{\"type\":\"integer\",\"enum\":[2,3,4],\"description\":\"测试用：强制每帧分 n×n 次渲染合成（平时只在显卡内存不够时自动用）\"}}"),
+					+ "\"jitter\":{\"type\":\"integer\",\"enum\":[2,3,4],\"description\":\"测试用：强制每帧分 n×n 次渲染合成（平时只在显卡内存不够时自动用）\"},"
+					+ "\"panorama\":{\"type\":\"string\",\"enum\":[\"none\",\"360\",\"180\",\"vr180\",\"360_3d\"],\"default\":\"none\",\"description\":\"全景：360 单眼 2:1、180 单眼 1:1、vr180 左右眼并排 2:1、360_3d 左眼在上 1:1；以机位为中心、朝机位水平方向。全景时 height 取 360/vr180: 1920、2880、3840，180: 1920、2880、3840，360_3d: 3840、5760\"},"
+					+ "\"ipd\":{\"type\":\"number\",\"default\":6.4,\"description\":\"3D 全景的两眼距离（厘米）\"}}"),
 				Description = "录制视频或图片序列，用当前机位（或跟随设置）。立刻返回，用 status 看进度和输出路径；cancel 会保留已渲染的部分（编码器 10 秒内收不完尾就不保留）。" },
 			new Tool { Name = "perf", Run = (r, c) => r.Perf(c),
 				Schema = Schema("{\"seconds\":{\"type\":\"number\",\"default\":5,\"description\":\"测多少秒（1–30）\"},"
@@ -125,6 +127,16 @@ namespace ReSekai
 					+ "\"ten_bit\":{\"type\":\"boolean\"},\"chroma444\":{\"type\":\"boolean\"},\"encoder_preset\":{\"type\":\"string\",\"enum\":[\"fast\",\"medium\",\"slow\",\"veryslow\"]},"
 					+ "\"png16\":{\"type\":\"boolean\",\"description\":\"PNG 序列存 16 位\"}}"),
 				Description = "查看或修改画质：观看用一套（要实时），录制用一套（不在乎速度）。不给参数只返回当前设置。" },
+			new Tool { Name = "vr", Run = (r, c) => r.VR(c),
+				Schema = Schema("{\"mode\":{\"type\":\"string\",\"enum\":[\"off\",\"preview\",\"steamvr\"],\"description\":\"preview 在窗口里左右眼并排，steamvr 送到头显\"},"
+					+ "\"scale\":{\"type\":\"integer\",\"enum\":[0,1,2],\"description\":\"清晰度：低、中、高\"},"
+					+ "\"wait\":{\"type\":\"number\",\"default\":0,\"description\":\"开 steamvr 时最多等它启动好多少秒（0–30）\"},"
+					+ "\"action\":{\"type\":\"string\",\"enum\":[\"next_spot\",\"prev_spot\",\"recenter\",\"turn_left\",\"turn_right\"],\"description\":\"换观看位置、回到当前位置的起点、转身 30°\"},"
+					+ "\"move\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"description\":\"沿视线水平走 [右, 上, 前]，米\"},"
+					+ "\"look\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"description\":\"[转身度数（正为向右）, 抬头低头度数（正为低头，只用于预览）]\"},"
+					+ "\"snapshot\":{\"type\":\"boolean\",\"default\":false,\"description\":\"返回窗口里的左右眼画面（JPG）\"},"
+					+ "\"width\":{\"type\":\"integer\",\"default\":1280,\"description\":\"snapshot 的宽度\"}}"),
+				Description = "VR（仅 Windows）：开关预览或 SteamVR、换观看位置、走动转身，返回状态（每眼分辨率、帧率、头显刷新率、送给 SteamVR 的帧数和错误码、手柄是否连上、头的位置和朝向）。" },
 		};
 
 		/// <summary>The player part of status, after the app's own screen and content fields.</summary>
@@ -756,6 +768,77 @@ namespace ReSekai
 			});
 		}
 
+		private IEnumerator VR(Call c)
+		{
+			IReSekaiPlayer p = ReadyPlayer();
+			ReSekaiVR vr = p is Component owner ? owner.GetComponent<ReSekaiVR>() : null;
+			if (vr == null) throw new InvalidOperationException("这个版本没有 VR（只有 Windows 版有）");
+			JObject a = c.Args;
+			if (a["scale"] != null) vr.ScaleIndex = (int)a["scale"];
+			if (a["mode"] != null)
+			{
+				string wanted = (string)a["mode"];
+				vr.SetMode(wanted == "off" ? ReSekaiVRMode.Off : wanted == "preview" ? ReSekaiVRMode.Preview
+					: wanted == "steamvr" ? ReSekaiVRMode.SteamVR : throw new ArgumentException("mode 不对"));
+				if (vr.Mode == ReSekaiVRMode.Off && wanted != "off") throw new InvalidOperationException(vr.StatusText ?? "开不了 VR");
+			}
+			float until = Time.realtimeSinceStartup + Mathf.Clamp((float?)a["wait"] ?? 0f, 0f, 30f);
+			while (vr.Mode == ReSekaiVRMode.SteamVR && !vr.IsRendering && Time.realtimeSinceStartup < until) yield return null;
+			// The first frames put the head at the spot.
+			for (int i = 0; i < 3; i++) yield return null;
+			if (vr.IsRendering)
+			{
+				switch ((string)a["action"])
+				{
+					case null: break;
+					case "next_spot": vr.NextSpot(1); break;
+					case "prev_spot": vr.NextSpot(-1); break;
+					case "recenter": vr.Recenter(); break;
+					case "turn_left": vr.Turn(-30f); break;
+					case "turn_right": vr.Turn(30f); break;
+					default: throw new ArgumentException("action 不对");
+				}
+				if (a["move"] is JArray move && move.Count == 3) vr.Move(new Vector3((float)move[0], (float)move[1], (float)move[2]));
+				if (a["look"] is JArray look && look.Count == 2) vr.Look((float)look[0], vr.PreviewPitch + (float)look[1]);
+				for (int i = 0; i < 3; i++) yield return null;
+			}
+			if (((bool?)a["snapshot"] ?? false) && vr.Mirror != null)
+			{
+				yield return new WaitForEndOfFrame();
+				Texture source = vr.Mirror;
+				int width = Mathf.Clamp((int?)a["width"] ?? 1280, 320, 2560);
+				int height = Mathf.Max(2, Mathf.RoundToInt(width * (float)source.height / source.width));
+				RenderTexture target = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+				var picture = new Texture2D(width, height, TextureFormat.RGB24, false);
+				try
+				{
+					Graphics.Blit(source, target);
+					RenderTexture previous = RenderTexture.active;
+					RenderTexture.active = target;
+					picture.ReadPixels(new Rect(0, 0, width, height), 0, 0, false);
+					RenderTexture.active = previous;
+					c.Image(picture.EncodeToJPG(85));
+				}
+				finally
+				{
+					RenderTexture.ReleaseTemporary(target);
+					Destroy(picture);
+				}
+			}
+			Vector3 head = vr.HeadPosition;
+			Vector3 angles = vr.HeadRotation.eulerAngles;
+			c.Json(new JObject
+			{
+				["mode"] = vr.Mode.ToString().ToLowerInvariant(), ["rendering"] = vr.IsRendering, ["status"] = vr.StatusText,
+				["eye_size"] = new JArray(vr.EyeSize.x, vr.EyeSize.y), ["fps"] = Math.Round(vr.FramesPerSecond, 1),
+				["refresh_hz"] = vr.RefreshHz, ["headset_tracked"] = vr.HeadsetTracked,
+				["hands"] = new JArray(vr.HandConnected(0), vr.HandConnected(1)),
+				["submitted"] = ReSekaiVR.SubmittedFrames, ["submit_error"] = ReSekaiVR.LastSubmitError, ["spot"] = vr.SpotLabel,
+				["head"] = new JArray(Math.Round(head.x, 3), Math.Round(head.y, 3), Math.Round(head.z, 3)),
+				["head_yaw"] = Math.Round(angles.y, 1), ["head_pitch"] = Math.Round(Mathf.DeltaAngle(0f, angles.x), 1)
+			});
+		}
+
 		// Three frames each: 0.05–0.3 s depending on the picture settings, so 200 stay well inside the call timeout.
 		private const int MaxSamples = 200;
 
@@ -849,9 +932,29 @@ namespace ReSekai
 
 			string format = (string)c.Args["format"] ?? "mp4";
 			if (format != "mp4" && format != "jpg" && format != "png") throw new ArgumentException("format 只能是 mp4、jpg、png");
-			int height = (int?)c.Args["height"] ?? 1080;
-			int[] heights = format == "mp4" ? new[] { 720, 1080, 1440, 2160, 2880, 4320 } : new[] { 360, 540, 720, 1080, 1440, 2160, 2880, 4320 };
-			if (!heights.Contains(height)) throw new ArgumentException($"{format} 的 height 只能是 {string.Join("、", heights)}");
+			string panoramaKey = (string)c.Args["panorama"] ?? "none";
+			int kindIndex = Array.IndexOf(ReSekaiPanorama.Keys, panoramaKey);
+			if (kindIndex < 0) throw new ArgumentException("panorama 只能是 " + string.Join("、", ReSekaiPanorama.Keys));
+			ReSekaiPanoramaKind panorama = ReSekaiPanorama.Kinds[kindIndex];
+			int width;
+			int height;
+			if (panorama != ReSekaiPanoramaKind.None)
+			{
+				Vector2Int[] sizes = ReSekaiPanorama.Sizes(panorama);
+				height = (int?)c.Args["height"] ?? sizes[0].y;
+				Vector2Int match = sizes.FirstOrDefault(sz => sz.y == height);
+				if (match == Vector2Int.zero) throw new ArgumentException($"{panoramaKey} 全景的 height 只能是 {string.Join("、", sizes.Select(sz => sz.y))}");
+				width = match.x;
+			}
+			else
+			{
+				height = (int?)c.Args["height"] ?? 1080;
+				int[] heights = format == "mp4" ? new[] { 720, 1080, 1440, 2160, 2880, 4320 } : new[] { 360, 540, 720, 1080, 1440, 2160, 2880, 4320 };
+				if (!heights.Contains(height)) throw new ArgumentException($"{format} 的 height 只能是 {string.Join("、", heights)}");
+				width = height * 16 / 9;
+			}
+			float ipdCm = (float?)c.Args["ipd"] ?? ReSekaiPanorama.DefaultIpd * 100f;
+			if (ipdCm < 0f || ipdCm > 30f) throw new ArgumentException("ipd 是厘米，0–30");
 			string outputDir = (string)c.Args["output_dir"];
 			if (!string.IsNullOrWhiteSpace(outputDir))
 			{
@@ -871,7 +974,9 @@ namespace ReSekai
 			rec.Mode = format == "jpg" ? ReSekaiOfflineRecorder.OutputMode.JpgSequence
 				: format == "png" ? ReSekaiOfflineRecorder.OutputMode.PngSequence : ReSekaiOfflineRecorder.OutputMode.Video;
 			rec.Height = height;
-			rec.Width = height * 16 / 9;
+			rec.Width = width;
+			rec.Panorama = panorama;
+			rec.Ipd = ipdCm / 100f;
 			rec.Fps = fps;
 			rec.IncludeAudio = (bool?)c.Args["audio"] ?? true;
 			if (rec.Mode == ReSekaiOfflineRecorder.OutputMode.Video && !rec.CanEncodeVideo) throw new InvalidOperationException(rec.VideoUnavailableReason);
@@ -888,11 +993,18 @@ namespace ReSekai
 			ReSekaiQualityProfile fitted = rec.Quality;
 			float scale = fitted.superSample;
 			int renderWidth = Mathf.RoundToInt(rec.Width * scale), renderHeight = Mathf.RoundToInt(rec.Height * scale);
+			if (panorama != ReSekaiPanoramaKind.None)
+			{
+				Vector2Int view = rec.PanoramaViewSize(quality);
+				renderWidth = view.x;
+				renderHeight = view.y;
+			}
 			c.Json(new JObject
 			{
 				["started"] = true, ["format"] = format, ["frames"] = rec.CountFrames(startMs, endMs), ["fps"] = rec.Fps,
 				["output_size"] = new JArray(rec.Width, rec.Height), ["render_size"] = new JArray(renderWidth, renderHeight),
 				["quality"] = fitted.Summary(), ["audio"] = rec.IncludeAudio,
+				["panorama"] = panoramaKey, ["renders_per_frame"] = ReSekaiPanorama.RenderCount(panorama, rec.Width, rec.Height),
 				["output_dir"] = string.IsNullOrWhiteSpace(outputDir) ? ReSekaiOfflineRecorder.OutputRoot : outputDir
 			});
 			c.Text($"已开始：{rec.Width}×{rec.Height} {rec.Fps} 帧，共 {rec.CountFrames(startMs, endMs)} 帧，按 {renderWidth}×{renderHeight} 渲染"

@@ -1115,6 +1115,25 @@ namespace ReSekai
 			{
 				player.FrontView.FadeEnabled = G.LSwitchRow("转场淡入淡出", player.FrontView.FadeEnabled, null, audience.HasValue);
 			}
+			DrawVR();
+		}
+
+		private ReSekaiVR vr;
+
+		private void DrawVR()
+		{
+			if (vr == null && player is Component owner) vr = owner.GetComponent<ReSekaiVR>();
+			if (vr == null) return;
+			GUILayout.Space(10f);
+			G.LLabel("VR");
+			int pick = G.LSegmented(ReSekaiVR.ModeLabels, (int)vr.Mode);
+			if (pick >= 0 && pick != (int)vr.Mode) vr.SetMode((ReSekaiVRMode)pick);
+			if (vr.StatusText != null) G.LCaption(vr.StatusText);
+			if (vr.Mode == ReSekaiVRMode.Off) return;
+			G.LLabel("清晰度");
+			pick = G.LSegmented(ReSekaiVR.ScaleLabels, vr.ScaleIndex);
+			if (pick >= 0) vr.ScaleIndex = pick;
+			G.LCaption(vr.Mode == ReSekaiVRMode.Preview ? ReSekaiVR.PreviewHelp : ReSekaiVR.HeadsetHelp);
 		}
 
 		// ---- 画质: one set for watching, one for recording
@@ -1207,6 +1226,13 @@ namespace ReSekai
 			if (forRecording)
 			{
 				ReSekaiOfflineRecorder rec = player.Recorder;
+				if (rec.Panorama != ReSekaiPanoramaKind.None)
+				{
+					Vector2Int view = rec.PanoramaViewSize(q);
+					Vector2Int baseView = ReSekaiPanorama.BaseViewSize(rec.Panorama, rec.Width, rec.Height);
+					G.LCaption($"录 {rec.Width}×{rec.Height} 全景时：每帧 {ReSekaiPanorama.RenderCount(rec.Panorama, rec.Width, rec.Height)} 次渲染，最大 {view.x}×{view.y}。{MsaaCut(q, baseView.x, baseView.y)}改动在下次开始录制时生效" + (rec.IsBusy ? "（这次录制照开始时的设置）" : string.Empty) + "。", G.TextDim);
+					return;
+				}
 				int grid = ReSekaiRenderQuality.JitterGrid(q, rec.Width, rec.Height, out float scale);
 				string how = grid > 1 ? $"每帧分 {grid * grid} 次按 {Mathf.RoundToInt(rec.Width * scale)}×{Mathf.RoundToInt(rec.Height * scale)} 渲染合成"
 					: $"按 {Mathf.RoundToInt(rec.Width * scale)}×{Mathf.RoundToInt(rec.Height * scale)} 渲染";
@@ -1265,18 +1291,31 @@ namespace ReSekai
 			G.LLabel("输出");
 			int pick = G.LSegmented(ModeLabels, Array.IndexOf(Modes, rec.Mode));
 			if (pick >= 0) rec.Mode = Modes[pick];
-			int sizeIndex = -1;
-			for (int i = 0; i < RecordSizes.Length; i++)
+			GUILayout.Space(4f);
+			G.LLabel("画面");
+			pick = G.LSegmented(ReSekaiPanorama.KindLabels, Array.IndexOf(ReSekaiPanorama.Kinds, rec.Panorama));
+			if (pick >= 0 && ReSekaiPanorama.Kinds[pick] != rec.Panorama)
 			{
-				if (rec.Width == RecordSizes[i].x && rec.Height == RecordSizes[i].y) sizeIndex = i;
+				rec.Panorama = ReSekaiPanorama.Kinds[pick];
+				Vector2Int first = rec.Panorama == ReSekaiPanoramaKind.None ? RecordSizes[1] : ReSekaiPanorama.Sizes(rec.Panorama)[0];
+				rec.Width = first.x;
+				rec.Height = first.y;
+			}
+			if (rec.Panorama != ReSekaiPanoramaKind.None) G.LCaption(PanoramaNote(rec.Panorama));
+			Vector2Int[] sizes = rec.Panorama == ReSekaiPanoramaKind.None ? RecordSizes : ReSekaiPanorama.Sizes(rec.Panorama);
+			string[] sizeLabels = rec.Panorama == ReSekaiPanoramaKind.None ? SizeLabels : ReSekaiPanorama.SizeLabels(rec.Panorama);
+			int sizeIndex = -1;
+			for (int i = 0; i < sizes.Length; i++)
+			{
+				if (rec.Width == sizes[i].x && rec.Height == sizes[i].y) sizeIndex = i;
 			}
 			GUILayout.Space(4f);
 			G.LLabel("分辨率", $"{rec.Width}×{rec.Height}");
-			pick = G.LSegmented(SizeLabels, sizeIndex);
+			pick = G.LSegmented(sizeLabels, sizeIndex);
 			if (pick >= 0)
 			{
-				rec.Width = RecordSizes[pick].x;
-				rec.Height = RecordSizes[pick].y;
+				rec.Width = sizes[pick].x;
+				rec.Height = sizes[pick].y;
 			}
 			GUILayout.Space(4f);
 			G.LLabel("帧率");
@@ -1328,6 +1367,19 @@ namespace ReSekai
 #endif
 		}
 
+		private static string PanoramaNote(ReSekaiPanoramaKind kind)
+		{
+			string what;
+			switch (kind)
+			{
+				case ReSekaiPanoramaKind.Mono360: what = "以机位为中心录下四周，B站、YouTube、手机和头显都能转着看。"; break;
+				case ReSekaiPanoramaKind.Mono180: what = "只录机位前方的半圈（单眼）。"; break;
+				case ReSekaiPanoramaKind.Stereo180: what = "左右眼各录前方半圈，用头显看有立体感。"; break;
+				default: what = "左右眼都录四周，用头显看有立体感；每帧要渲染约 60 次，比其他慢得多。"; break;
+			}
+			return what + "画面朝机位的水平方向、保持水平；暗角、镜头光晕这类屏幕效果不录。建议固定机位，戴头显时镜头移动容易晕。";
+		}
+
 		/// <summary>How much the recording will take and the button that starts it, at the bottom of the drawer. Returns its top.</summary>
 		private float DrawRecordFooter(Rect box)
 		{
@@ -1355,11 +1407,23 @@ namespace ReSekai
 			if (G.Button(new Rect(foot.x, foot.yMax - 48f, w, 48f), "开始录制", ReSekaiIcon.Record, Look.Accent, fontSize: 15, radius: 14f))
 			{
 				string audioNote = rec.IncludeAudio ? $"先实时播放 {ReSekaiClock.FormatClock(rangeEndMs - rangeStartMs)} 录声音，再逐帧渲染。" : "不含声音，MC 嘴不会动。";
-				int grid = ReSekaiRenderQuality.JitterGrid(ReSekaiRenderQuality.Record, rec.Width, rec.Height, out float scale);
-				string renderNote = grid > 1
-					? $"显卡内存放不下一次 {ReSekaiRenderQuality.Record.superSample:0.##}× 超采样：每帧分 {grid * grid} 次按 {Mathf.RoundToInt(rec.Width * scale)}×{Mathf.RoundToInt(rec.Height * scale)} 渲染再合成，画质不变，比一次渲染稍慢（像素总量一样，多出每次渲染的固定开销）。"
-					: scale > 1.01f ? $"按 {Mathf.RoundToInt(rec.Width * scale)}×{Mathf.RoundToInt(rec.Height * scale)} 渲染。" : string.Empty;
-				Ask($"{rec.Width}×{rec.Height} {rec.Fps} 帧，{frames} 帧，约 {Gb(bytes)}。{renderNote}{MsaaCut(ReSekaiRenderQuality.Record, rec.Width, rec.Height)}\n{audioNote}", () => rec.StartRender(rangeStartMs, rangeEndMs));
+				string renderNote;
+				if (rec.Panorama != ReSekaiPanoramaKind.None)
+				{
+					Vector2Int view = rec.PanoramaViewSize(ReSekaiRenderQuality.Record);
+					Vector2Int baseView = ReSekaiPanorama.BaseViewSize(rec.Panorama, rec.Width, rec.Height);
+					renderNote = $"{ReSekaiPanorama.Describe(rec.Panorama)}：每帧渲染 {ReSekaiPanorama.RenderCount(rec.Panorama, rec.Width, rec.Height)} 个方向（最大 {view.x}×{view.y}）再拼起来，比普通录制慢得多。"
+						+ MsaaCut(ReSekaiRenderQuality.Record, baseView.x, baseView.y);
+				}
+				else
+				{
+					int grid = ReSekaiRenderQuality.JitterGrid(ReSekaiRenderQuality.Record, rec.Width, rec.Height, out float scale);
+					renderNote = (grid > 1
+						? $"显卡内存放不下一次 {ReSekaiRenderQuality.Record.superSample:0.##}× 超采样：每帧分 {grid * grid} 次按 {Mathf.RoundToInt(rec.Width * scale)}×{Mathf.RoundToInt(rec.Height * scale)} 渲染再合成，画质不变，比一次渲染稍慢（像素总量一样，多出每次渲染的固定开销）。"
+						: scale > 1.01f ? $"按 {Mathf.RoundToInt(rec.Width * scale)}×{Mathf.RoundToInt(rec.Height * scale)} 渲染。" : string.Empty)
+						+ MsaaCut(ReSekaiRenderQuality.Record, rec.Width, rec.Height);
+				}
+				Ask($"{rec.Width}×{rec.Height} {rec.Fps} 帧，{frames} 帧，约 {Gb(bytes)}。{renderNote}\n{audioNote}", () => rec.StartRender(rangeStartMs, rangeEndMs));
 			}
 			GUI.enabled = enabled;
 			return foot.y - 10f;

@@ -118,12 +118,31 @@ namespace ReSekai
 				StopResolve();
 				ReleaseDisplay();
 			}
-			if (renderDisplay == null) return;
-			renderDisplay.texture = DisplayTexture;
-			renderDisplay.enabled = rt != null;
-			if (rt != null && rt.height > 0)
+			ShowPicture();
+		}
+
+		private Texture overrideTexture;
+
+		/// <summary>Shown instead of the render while set (VR: both eyes side by side).</summary>
+		public Texture OverrideTexture
+		{
+			get => overrideTexture;
+			set
 			{
-				aspectFitter.aspectRatio = (float)rt.width / rt.height;
+				overrideTexture = value;
+				ShowPicture();
+			}
+		}
+
+		private void ShowPicture()
+		{
+			if (renderDisplay == null) return;
+			Texture shown = overrideTexture != null ? overrideTexture : DisplayTexture;
+			renderDisplay.texture = shown;
+			renderDisplay.enabled = shown != null;
+			if (shown != null && shown.height > 0)
+			{
+				aspectFitter.aspectRatio = (float)shown.width / shown.height;
 			}
 		}
 
