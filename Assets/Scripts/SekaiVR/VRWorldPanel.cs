@@ -6,6 +6,10 @@ using UnityEngine.UI;
 
 namespace Sekai.VR
 {
+	// ⏸ PAUSED 2026-12-09: kept for reference only. Official mobile is expected to ship VR viewing
+	// + layer toggles, so a self-built XR panel is likely redundant. Do NOT extend; revisit only if
+	// we build a Quest passthrough layer that still needs a pokeable control surface.
+	//
 	// World-space uGUI panel — the pokeable target for VR hand-tracking / controllers (requirement
 	// #4). Built at runtime with only UnityEngine.UI (compiles without the XR packages). It carries a
 	// GraphicRaycaster, so once the editor adds an XRUIInput + a TrackedDeviceGraphicRaycaster and a

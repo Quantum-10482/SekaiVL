@@ -10,6 +10,12 @@ namespace Sekai.VR
 	// project's own immediate-mode toolkit (ReSekaiGui) so it matches the native HUD style
 	// (rounded floating card, line icons, auto-fade) instead of a raw debug panel.
 	//
+	// ⏸ PAUSED 2026-12-09: the official mobile build is expected to ship its own VR viewing +
+	// layer toggles (character/effect/audience/stage/stage-screen), so most of this panel will be
+	// redundant. Kept (not deleted) as reference; do NOT extend. Possible surviving increment =
+	// AR passthrough only (unconfirmed). Ground-align + background-transparency hooks may still be
+	// ours if official doesn't cover them.
+	//
 	// NOTE: this is the OnGUI (flat / PC / touch) panel. In a stereo VR build a hand/controller
 	// ray cannot hit OnGUI; the world-space uGUI variant (VRWorldPanel) is the XR-pokeable target.
 	[DisallowMultipleComponent]
@@ -28,9 +34,17 @@ namespace Sekai.VR
 		private float fade = 1f;
 		private float idle;
 
+		// ⏸ Auto-injection disabled while the layer panel is paused pending official mobile support.
+		// Flip to true to re-enable this self-built panel (kept for reference / testing).
+		public const bool AutoInstallEnabled = false;
+
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
 		private static void Bootstrap()
 		{
+			if (!AutoInstallEnabled)
+			{
+				return;
+			}
 			if (FindObjectOfType<LayerPanel>() != null)
 			{
 				return;
