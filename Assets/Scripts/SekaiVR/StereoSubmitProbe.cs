@@ -58,7 +58,6 @@ namespace Sekai.VR
 
 		private float lastLog;
 		private bool submitEverSucceeded;
-		private readonly List<Camera> s_buf = new List<Camera>(16);
 
 		private void Start()
 		{
@@ -214,14 +213,14 @@ namespace Sekai.VR
 		private void Frame()
 		{
 			// Keep Unity XR auto-render OFF every frame: the dashboard can (re)enable cameras after boot, and
-			// any enabled camera would be rendered through SekaiRenderer under multiview -> GL spam + black.
-			Camera.GetAllCameras(s_buf);
-			for (int i = 0; i < s_buf.Count; i++)
+			// any ENABLED camera is what XR would render through SekaiRenderer under multiview -> GL spam + black.
+			// Camera.allCameras == exactly the enabled set, so disable every one of them except our probe cam.
+			Camera[] enabled = Camera.allCameras;
+			for (int i = 0; i < enabled.Length; i++)
 			{
-				Camera c = s_buf[i];
+				Camera c = enabled[i];
 				if (c != null && c != probeCam && c.enabled) { c.enabled = false; Debug.Log("[SekaiVR][probe] late-disabled cam " + SafePath(c)); }
 			}
-			s_buf.Clear();
 
 			Vector3 basePos = probeCam.transform.parent != null ? probeCam.transform.parent.position : Vector3.zero;
 			Vector3 rightVec = Vector3.right;
