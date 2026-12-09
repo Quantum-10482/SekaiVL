@@ -19,7 +19,7 @@ namespace Sekai.VR
 				return;
 			}
 			GameObject go = new GameObject("SekaiVR XR Root");
-			Object.DontDestroyOnLoad(go);
+			UnityEngine.Object.DontDestroyOnLoad(go);
 			go.AddComponent<XRBootstrapperRunner>();
 		}
 	}
