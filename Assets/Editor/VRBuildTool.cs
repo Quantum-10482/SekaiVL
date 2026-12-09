@@ -3,6 +3,8 @@ using UnityEditor;
 using UnityEditor.Android;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEditor.XR.Management;
+using UnityEditor.XR.Management.Metadata;
 using UnityEngine;
 
 // Editor-only build helper. Uses only always-available PlayerSettings/BuildPipeline APIs so it
@@ -22,6 +24,10 @@ public static class VRBuildTool
 	public static void ConfigureAndroidPlayer()
 	{
 		EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
+
+		// Assign the OpenXR loader to the Android build target (XR Plug-in Management). Without this the
+		// built APK has NO XR runtime native libs and hangs on the Meta VR-launch animation.
+		EnableOpenXRAndroid();
 
 		// Meta Oculus Utilities + OpenXR require Linear color space (build fails otherwise).
 		PlayerSettings.colorSpace = ColorSpace.Linear;
@@ -52,6 +58,26 @@ public static class VRBuildTool
 
 		AssetDatabase.SaveAssets();
 		Debug.Log("[SekaiVR] Android player configured: IL2CPP / arm64 / API29-33 / input=both.");
+	}
+
+	private static void EnableOpenXRAndroid()
+	{
+		try
+		{
+			var settings = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(BuildTargetGroup.Android);
+			if (settings == null) { Debug.LogWarning("[SekaiVR] no XRGeneralSettings for Android"); return; }
+			if (!settings.HasManagerSettingsForBuildTarget(BuildTargetGroup.Android))
+			{
+				settings.CreateDefaultManagerSettingsForBuildTarget(BuildTargetGroup.Android);
+			}
+			var mgr = settings.ManagerSettingsForBuildTarget(BuildTargetGroup.Android);
+			bool assigned = XRPackageMetadataStore.AssignLoader(mgr, "Unity.XR.OpenXR.OpenXRLoader", BuildTargetGroup.Android);
+			Debug.Log("[SekaiVR] OpenXR loader assigned to Android = " + assigned);
+		}
+		catch (System.Exception e)
+		{
+			Debug.LogError("[SekaiVR] EnableOpenXRAndroid failed: " + e.Message);
+		}
 	}
 
 	[MenuItem("SekaiVR/Configure Windows Player")]
