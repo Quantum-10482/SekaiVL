@@ -1,14 +1,18 @@
 using System;
 using Sekai.Core.VirtualLive;
 using UnityEngine;
+using UnityEngine.XR.Management;
 
 namespace Sekai.VR
 {
-	// Phase-1/2 XR rig bootstrap for Quest. Prefers Meta's OVRCameraRig (from com.meta.xr.sdk.core,
-	// resolved via reflection so this compiles even if the SDK is absent) because OVRPassthroughLayer
-	// underlay is designed around it; falls back to a generic Unity XROrigin (stereo only) otherwise.
-	// The live Sekai camera (created at runtime) is reparented under the rig's center-eye anchor so
-	// it is head-tracked. All reflection is guarded; failures never hang startup.
+	// Plan A: the app boots as a normal 2D window (dashboard OnGUI + touch; no XR). XR is started only
+	// when a live performance begins: start the OpenXR session, build the eye-camera rig, and hand the
+	// live camera to it. This decouples the 2D launcher from the VR/passthrough module.
+	//
+	// Requires XRGeneralSettings.InitManagerOnStart == false (set by VRBuildTool) so Unity does NOT
+	// auto-start XR at boot. Runtime start uses public APIs (InitializeLoaderSync/StartSubsystems).
+	// NOTE: "2D boot -> switch to immersive XR at runtime on Quest" is the device-verified premise; if
+	// Oculus refuses the promotion, fall back to an always-immersive launch with a world-space dashboard.
 	public static class XRBootstrapper
 	{
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -26,44 +30,14 @@ namespace Sekai.VR
 
 	internal sealed class XRBootstrapperRunner : MonoBehaviour
 	{
-		private bool metaRig;              // true = using OVRCameraRig; false = generic XROrigin
-		private Transform centerEye;       // OVRCameraRig center eye anchor (meta) 
-		private object xrOrigin;           // generic Unity.XR.CoreUtils.XROrigin (fallback)
 		private VirtualLiveController controller;
 		private Camera bound;
+		private bool xrStarted;
+		private bool rigBuilt;
+		private Transform centerEye;
+		private object xrOrigin;
 		private float lastScan;
 		private float lastErr;
-
-		private void Awake()
-		{
-			try
-			{
-				Type ovrRig = FindType("OVRCameraRig");
-				if (ovrRig != null)
-				{
-					gameObject.AddComponent(ovrRig);          // OVRCameraRig builds its anchors in Awake
-					metaRig = true;
-					centerEye = FindCenterEyeAnchor();
-					// Attach the passthrough underlay layer to the rig.
-					PassthroughLayerInstaller.TryAttachOnRig(gameObject);
-					Debug.Log("[SekaiVR] using Meta OVRCameraRig for stereo+passthrough");
-					return;
-				}
-			}
-			catch (Exception e) { LogErr("meta rig", e); }
-
-			// Fallback: generic Unity XR Origin (stereo only, no passthrough).
-			try
-			{
-				Type originType = FindType("XROrigin");
-				if (originType != null)
-				{
-					xrOrigin = gameObject.AddComponent(originType);
-					Debug.Log("[SekaiVR] using generic XROrigin (stereo only)");
-				}
-			}
-			catch (Exception e) { LogErr("generic rig", e); }
-		}
 
 		private void Update()
 		{
@@ -71,44 +45,85 @@ namespace Sekai.VR
 			{
 				if (Time.unscaledTime - lastScan < 0.5f) return;
 				lastScan = Time.unscaledTime;
-				if (bound != null) return;
 
 				controller = FindObjectOfType<VirtualLiveController>();
 				if (controller == null || controller.VirtualLiveCameraManager == null) return;
 				Camera cam = controller.VirtualLiveCameraManager.Camera;
 				if (cam == null) return;
 
-				if (metaRig && centerEye != null)
+				if (!xrStarted)
 				{
-					cam.transform.SetParent(centerEye, worldPositionStays: false);
-					cam.transform.localPosition = Vector3.zero;
-					cam.transform.localRotation = Quaternion.identity;
+					StartXRSession();
+					xrStarted = true;
 				}
-				else if (xrOrigin != null)
+				if (!rigBuilt)
 				{
-					cam.transform.SetParent(transform, worldPositionStays: true);
-					var prop = xrOrigin.GetType().GetProperty("Camera");
-					if (prop != null && prop.CanWrite) prop.SetValue(xrOrigin, cam);
+					BuildRig();
+					rigBuilt = true;
 				}
-				bound = cam;
-				Debug.Log("[SekaiVR] bound live camera to " + (metaRig ? "OVRCameraRig center eye" : "XROrigin"));
+				if (bound == null)
+				{
+					Bind(cam);
+				}
 			}
-			catch (Exception e) { LogErr("bind", e); }
+			catch (Exception e) { LogErr(e); }
+		}
+
+		private void StartXRSession()
+		{
+			var mgr = XRGeneralSettings.Instance != null ? XRGeneralSettings.Instance.Manager : null;
+			if (mgr == null) { Debug.LogWarning("[SekaiVR] no XR manager"); return; }
+			if (!mgr.isInitializationComplete)
+			{
+				mgr.InitializeLoaderSync();
+			}
+			mgr.StartSubsystems();
+			Debug.Log("[SekaiVR] XR session started at live (activeLoaders=" + mgr.activeLoaders.Count + ")");
+		}
+
+		private void BuildRig()
+		{
+			// Prefer Meta OVRCameraRig (eye cameras + OVRPassthroughLayer); else generic XROrigin.
+			Type ovrRig = FindType("OVRCameraRig");
+			if (ovrRig != null)
+			{
+				gameObject.AddComponent(ovrRig);
+				centerEye = FindCenterEyeAnchor();
+				PassthroughLayerInstaller.TryAttachOnRig(gameObject);
+				Debug.Log("[SekaiVR] OVRCameraRig built at live");
+				return;
+			}
+			Type originType = FindType("XROrigin");
+			if (originType != null)
+			{
+				xrOrigin = gameObject.AddComponent(originType);
+				Debug.Log("[SekaiVR] generic XROrigin built at live");
+			}
+		}
+
+		private void Bind(Camera cam)
+		{
+			if (centerEye != null)
+			{
+				cam.transform.SetParent(centerEye, worldPositionStays: false);
+				cam.transform.localPosition = Vector3.zero;
+				cam.transform.localRotation = Quaternion.identity;
+			}
+			else if (xrOrigin != null)
+			{
+				cam.transform.SetParent(transform, worldPositionStays: true);
+				var prop = xrOrigin.GetType().GetProperty("Camera");
+				if (prop != null && prop.CanWrite) prop.SetValue(xrOrigin, cam);
+			}
+			bound = cam;
+			Debug.Log("[SekaiVR] live camera bound to XR rig");
 		}
 
 		private Transform FindCenterEyeAnchor()
 		{
-			// OVRCameraRig exposes TrackingSpace/CenterEyeAnchor; find by name under the rig.
 			Transform[] all = GetComponentsInChildren<Transform>(true);
-			foreach (Transform t in all)
-			{
-				if (t.name == "CenterEyeAnchor") return t;
-			}
-			// Some layouts name it "CenterEyeAnchor" under "TrackingSpace"; if not found, use any eye anchor.
-			foreach (Transform t in all)
-			{
-				if (t.name.IndexOf("EyeAnchor", StringComparison.OrdinalIgnoreCase) >= 0) return t;
-			}
+			foreach (Transform t in all) if (t.name == "CenterEyeAnchor") return t;
+			foreach (Transform t in all) if (t.name.IndexOf("EyeAnchor", StringComparison.OrdinalIgnoreCase) >= 0) return t;
 			return transform;
 		}
 
@@ -116,22 +131,18 @@ namespace Sekai.VR
 		{
 			foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
 			{
-				Type[] types;
-				try { types = asm.GetTypes(); } catch { continue; }
-				foreach (Type t in types)
-				{
-					if (t.Name == simpleName) return t;
-				}
+				Type[] types; try { types = asm.GetTypes(); } catch { continue; }
+				foreach (Type t in types) if (t.Name == simpleName) return t;
 			}
 			return null;
 		}
 
-		private void LogErr(string where, Exception e)
+		private void LogErr(Exception e)
 		{
 			if (Time.unscaledTime - lastErr > 3f)
 			{
 				lastErr = Time.unscaledTime;
-				Debug.LogWarning("[SekaiVR] XRBootstrapper " + where + ": " + e.Message);
+				Debug.LogWarning("[SekaiVR] XRBootstrapper: " + e.Message);
 			}
 		}
 	}

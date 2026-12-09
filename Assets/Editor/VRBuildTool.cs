@@ -73,8 +73,17 @@ public static class VRBuildTool
 			}
 			var mgr = perTarget.ManagerSettingsForBuildTarget(BuildTargetGroup.Android);
 			bool assigned = XRPackageMetadataStore.AssignLoader(mgr, "Unity.XR.OpenXR.OpenXRLoader", BuildTargetGroup.Android);
+
+			// Plan A: do NOT auto-start XR at boot -> app runs as a 2D window (dashboard + touch).
+			// XR is started at runtime when a live performance begins (XRBootstrapper).
+			var genSettings = perTarget.SettingsForBuildTarget(BuildTargetGroup.Android);
+			if (genSettings != null)
+			{
+				genSettings.InitManagerOnStart = false;
+			}
+
 			AssetDatabase.SaveAssets();
-			Debug.Log("[SekaiVR] OpenXR loader assigned to Android = " + assigned);
+			Debug.Log("[SekaiVR] OpenXR loader assigned=" + assigned + ", InitManagerOnStart=false (2D boot)");
 
 			EnableMetaXRFeatureSet();
 		}
