@@ -79,16 +79,31 @@ namespace Sekai.VR
 
 		private static void TrySetUnderlay(Component layer)
 		{
-			// Meta: layer.CompositingLayer = OVRPassthroughLayer.LayerType_Background (underlay).
-			string[] names = { "CompositingLayer", "compositingLayer" };
-			foreach (string n in names)
+			// Meta XR Core SDK v74: OVRPassthroughLayer.overlayType (public field, type
+			// OVROverlay.OverlayType { Overlay, Underlay }). Underlay = real world behind content.
+			var field = layer.GetType().GetField("overlayType");
+			if (field != null && field.FieldType.IsEnum)
 			{
-				var field = layer.GetType().GetField(n);
-				if (field != null && field.FieldType.IsEnum)
+				foreach (string name in new[] { "Underlay", "underlay" })
 				{
-					// Background/Underlay is usually enum value 0.
-					Array vals = Enum.GetValues(field.FieldType);
-					if (vals.Length > 0) field.SetValue(layer, vals.GetValue(0));
+					foreach (object v in Enum.GetValues(field.FieldType))
+					{
+						if (string.Equals(v.ToString(), name, System.StringComparison.OrdinalIgnoreCase))
+						{
+							field.SetValue(layer, v);
+							return;
+						}
+					}
+				}
+			}
+			// Older/alt naming (CompositingLayer) fallback.
+			foreach (string n in new[] { "CompositingLayer", "compositingLayer" })
+			{
+				var f2 = layer.GetType().GetField(n);
+				if (f2 != null && f2.FieldType.IsEnum)
+				{
+					Array vals = Enum.GetValues(f2.FieldType);
+					if (vals.Length > 0) f2.SetValue(layer, vals.GetValue(0));
 					return;
 				}
 			}

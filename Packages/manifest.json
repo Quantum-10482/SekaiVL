@@ -1,5 +1,6 @@
 {
   "dependencies": {
+    "com.meta.xr.sdk.core": "74.0.0",
     "com.unity.inputsystem": "1.14.0",
     "com.unity.xr.interaction.toolkit": "2.6.4",
     "com.unity.xr.management": "4.4.1",
@@ -29,5 +30,12 @@
     "com.unity.modules.vr": "1.0.0",
     "com.unity.modules.wind": "1.0.0",
     "com.unity.modules.xr": "1.0.0"
-  }
+  },
+  "scopedRegistries": [
+    {
+      "name": "Meta XR",
+      "url": "https://npm.developer.oculus.com",
+      "scopes": [ "com.meta.xr", "com.meta" ]
+    }
+  ]
 }
