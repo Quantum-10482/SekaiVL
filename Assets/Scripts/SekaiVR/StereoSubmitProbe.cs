@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -58,6 +59,14 @@ namespace Sekai.VR
 
 		private float lastLog;
 		private bool submitEverSucceeded;
+		private bool submitFailLogged;
+
+		// offline eye-image dump (so stereo can be judged WITHOUT wearing the headset)
+		private string pngDir;
+		private int dumpSamples;
+		private float lastDump;
+		private const int MAX_SAMPLES = 6;
+		private const float DUMP_EVERY = 1.2f;
 
 		private void Start()
 		{
@@ -98,6 +107,11 @@ namespace Sekai.VR
 			          " rightPtr=0x" + rightPtr.ToInt64().ToString("X"));
 			if (leftPtr == IntPtr.Zero || rightPtr == IntPtr.Zero)
 				Debug.LogError("[SekaiVR][probe] WARN: a native eye texture handle is ZERO -> submit will likely fail.");
+
+			// Offline dump dir: app-private, permission-free on Android, pullable via adb without root.
+			pngDir = Application.persistentDataPath + "/stereo_probe";
+			try { Directory.CreateDirectory(pngDir); Debug.Log("[SekaiVR][probe] PNG dir: " + pngDir); }
+			catch (Exception e) { Debug.LogWarning("[SekaiVR][probe] cannot create PNG dir: " + e.Message); pngDir = null; }
 		}
 
 		private void DisableForeignCameras()
@@ -241,6 +255,9 @@ namespace Sekai.VR
 
 			bool ok = Submit();
 			if (ok) submitEverSucceeded = true;
+			else if (!submitFailLogged) { submitFailLogged = true; Debug.LogError("[SekaiVR][probe] EnqueueSubmitLayer returned FALSE (compositor rejected the layer) at frame=" + frame); }
+
+			MaybeDump(ok);
 
 			if (Time.unscaledTime - lastLog > 1.5f)
 			{
@@ -271,6 +288,89 @@ namespace Sekai.VR
 
 			object r = submitLayer.Invoke(null, args);
 			return r is bool && (bool)r;
+		}
+
+		// ---------------------------------------------------------------- offline eye dump
+		private void MaybeDump(bool submitOk)
+		{
+			if (pngDir == null || dumpSamples >= MAX_SAMPLES) return;
+			if (frame < 6) return;                                  // let the XR session settle first
+			if (Time.unscaledTime - lastDump < DUMP_EVERY) return;  // throttle
+			lastDump = Time.unscaledTime;
+			dumpSamples++;
+			int id = dumpSamples;
+			Texture2D L = null, R = null, sbs = null;
+			try
+			{
+				L = ReadTex(left);
+				R = ReadTex(right);
+				if (L == null || R == null || L.width != R.width || L.height != R.height)
+				{
+					Debug.LogError("[SekaiVR][probe] dump sample#" + id + " FAILED: eye ReadPixels returned null/mismatch (L=" + (L != null) + " R=" + (R != null) + ")");
+					return;
+				}
+				File.WriteAllBytes(Path.Combine(pngDir, string.Format("probe_eyeL_{0:D3}.png", id)), L.EncodeToPNG());
+				File.WriteAllBytes(Path.Combine(pngDir, string.Format("probe_eyeR_{0:D3}.png", id)), R.EncodeToPNG());
+
+				// one stitched side-by-side file for quick eyeballing
+				Color32[] lp = L.GetPixels32();
+				Color32[] rp = R.GetPixels32();
+				sbs = new Texture2D(L.width * 2, L.height, TextureFormat.RGBA32, false);
+				sbs.SetPixels32(0, 0, L.width, L.height, lp);
+				sbs.SetPixels32(L.width, 0, R.width, R.height, rp);
+				sbs.Apply(false);
+				File.WriteAllBytes(Path.Combine(pngDir, string.Format("probe_sbs_{0:D3}.png", id)), sbs.EncodeToPNG());
+
+				// parallax verdict WITHOUT needing to pull/eyeball: how much do the two eye buffers differ?
+				float mad = MeanAbsDiff(lp, rp);
+				Debug.Log("[SekaiVR][probe] DUMPED #" + id + " submitOk=" + submitOk +
+				          " LxR=" + L.width + "x" + L.height +
+				          " LR_meanAbsDiff=" + mad.ToString("F2") + "  (>0 => eyes differ => parallax present)" +
+				          " -> " + pngDir);
+			}
+			catch (Exception e) { Debug.LogError("[SekaiVR][probe] dump threw: " + e); }
+			finally
+			{
+				if (L != null) UnityEngine.Object.Destroy(L);
+				if (R != null) UnityEngine.Object.Destroy(R);
+				if (sbs != null) UnityEngine.Object.Destroy(sbs);
+			}
+		}
+
+		private Texture2D ReadTex(RenderTexture rt)
+		{
+			if (rt == null || !rt.IsCreated()) return null;
+			RenderTexture prev = RenderTexture.active;
+			Texture2D tex = null;
+			try
+			{
+				RenderTexture.active = rt;
+				tex = new Texture2D(rt.width, rt.height, TextureFormat.RGBA32, false);
+				tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0, false);
+				tex.Apply(false, false);
+				return tex;
+			}
+			catch (Exception e)
+			{
+				Debug.LogWarning("[SekaiVR][probe] ReadTex threw: " + e.Message);
+				if (tex != null) UnityEngine.Object.Destroy(tex);
+				return null;
+			}
+			finally { RenderTexture.active = prev; }
+		}
+
+		// Mean absolute RGB difference between two equal pixel buffers, on a strided sample (cheap).
+		private static float MeanAbsDiff(Color32[] a, Color32[] b)
+		{
+			int n = Mathf.Min(a.Length, b.Length);
+			long sum = 0; int cnt = 0;
+			for (int i = 0; i < n; i += 37)
+			{
+				Color32 x = a[i], y = b[i];
+				sum += Mathf.Abs(x.r - y.r) + Mathf.Abs(x.g - y.g) + Mathf.Abs(x.b - y.b);
+				cnt++;
+			}
+			return cnt > 0 ? (float)sum / cnt : 0f;
 		}
 
 		// ---------------------------------------------------------------- ovr reflection
