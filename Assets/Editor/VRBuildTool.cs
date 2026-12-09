@@ -23,6 +23,9 @@ public static class VRBuildTool
 	{
 		EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
 
+		// Meta Oculus Utilities + OpenXR require Linear color space (build fails otherwise).
+		PlayerSettings.colorSpace = ColorSpace.Linear;
+
 		// Use Unity's BUNDLED Android toolchain on D (has build-tools 34 / platform 33-35 / NDK / OpenJDK),
 		// NOT the external C:\Users\MrQua\AppData\Local\Android\Sdk — C: is nearly full and the external
 		// SDK may lack the needed build-tools.
