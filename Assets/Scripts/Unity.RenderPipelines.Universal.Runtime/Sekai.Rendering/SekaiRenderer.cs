@@ -347,7 +347,7 @@ namespace Sekai.Rendering
 			}
 			else
 			{
-				global::UnityEngine.Experimental.Rendering.GraphicsFormat requestHDRFormat = global::UnityEngine.Rendering.Universal.UniversalRenderPipeline.MakeRenderTextureGraphicsFormat(asset3.supportsHDR, asset3.hdrColorBufferPrecision, needsAlpha: false);
+				global::UnityEngine.Experimental.Rendering.GraphicsFormat requestHDRFormat = global::UnityEngine.Rendering.Universal.UniversalRenderPipeline.MakeRenderTextureGraphicsFormat(asset3.supportsHDR, asset3.hdrColorBufferPrecision, needsAlpha: SekaiPassthrough.Enabled);
 				postProcessParams2 = new global::UnityEngine.Rendering.Universal.PostProcessParams
 				{
 					blitMaterial = blitMaterial,
