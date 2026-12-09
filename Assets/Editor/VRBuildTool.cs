@@ -23,6 +23,14 @@ public static class VRBuildTool
 	{
 		EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
 
+		// Use Unity's BUNDLED Android toolchain on D (has build-tools 34 / platform 33-35 / NDK / OpenJDK),
+		// NOT the external C:\Users\MrQua\AppData\Local\Android\Sdk — C: is nearly full and the external
+		// SDK may lack the needed build-tools.
+		const string apx = @"D:/UnityCN/2022.3.62f3c1/Editor/Data/PlaybackEngines/AndroidPlayer";
+		AndroidExternalToolsSettings.sdkRootPath = apx + "/SDK";
+		AndroidExternalToolsSettings.ndkRootPath = apx + "/NDK";
+		AndroidExternalToolsSettings.jdkRootPath = apx + "/OpenJDK";
+
 		PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
 		PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
 		// Quest 3 runs Android 10+ (API 29).

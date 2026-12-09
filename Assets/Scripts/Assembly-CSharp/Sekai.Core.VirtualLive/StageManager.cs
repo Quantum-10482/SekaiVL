@@ -1627,6 +1627,9 @@ namespace Sekai.Core.VirtualLive
 		}
 
 		// ================= SekaiVR ground alignment (additive) =================
+		// ⏸ CANCELLED 2026-12-09 by user: official build already has reset/spots. Self-built
+		// "stage floor -> XR ground" dropped. Kept for reference only; never called (LayerPanel
+		// auto-install is off). Revisit only if characters float under passthrough later.
 		private bool baseRootCaptured;
 		private float baseRootY;
 
