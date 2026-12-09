@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using UnityEngine;
 
 namespace Sekai.VR
@@ -13,8 +14,18 @@ namespace Sekai.VR
 	//   - AndroidManifest: com.oculus.feature.PASSTHROUGH + MANAGE_SESSIONS (Meta SDK injects these).
 	public static class PassthroughLayerInstaller
 	{
-		private const string OvrPassthroughLayer = "Unity.XR.Oculus.OVRPassthroughLayer, Unity.XR.Oculus";
-		private const string OvrManagerType = "Unity.XR.Oculus.OVRManager, Unity.XR.Oculus";
+		// Resolve Meta SDK types by SIMPLE name across all loaded assemblies, so namespace/assembly
+		// differences between Meta XR SDK versions (v60..v74) don't break the lookup.
+		private static Type FindType(string simpleName)
+		{
+			Type[] all = System.AppDomain.CurrentDomain.GetAssemblies()
+				.SelectMany(a => { try { return a.GetTypes(); } catch { return new Type[0]; } });
+			foreach (Type t in all)
+			{
+				if (t.Name == simpleName) return t;
+			}
+			return null;
+		}
 
 		// Attempt to enable a passthrough underlay on the given camera's rig. Returns true if the Meta
 		// SDK was found and wiring was applied. Safe to call repeatedly (idempotent).
@@ -22,7 +33,7 @@ namespace Sekai.VR
 		{
 			if (xrCamera == null) return false;
 
-			Type layerType = Type.GetType(OvrPassthroughLayer);
+			Type layerType = FindType("OVRPassthroughLayer");
 			if (layerType == null)
 			{
 				// Meta XR SDK (com.meta.xr.sdk.core) not installed yet -> nothing to attach.
@@ -47,7 +58,7 @@ namespace Sekai.VR
 
 		private static void TryEnableOvrManager(Camera cam)
 		{
-			Type ovr = Type.GetType(OvrManagerType);
+			Type ovr = FindType("OVRManager");
 			if (ovr == null) return;
 
 			// transparentlyDisplaysPassthrough exists as a static field or property on OVRManager across
