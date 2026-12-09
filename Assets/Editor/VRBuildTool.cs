@@ -17,10 +17,14 @@ public static class VRBuildTool
 	private const string CoreScene = "Assets/Sekai/Scenes/Core.unity";
 
 	private const string OutDir = @"D:\QuestBuild\out";
-	// Architecture A: 2D boot + manual-per-eye live XR (Meta OVRPlugin), so the Unity XR loader is
-	// OFF (it would auto-inject the Oculus VR manifest category and force immersive launch + GL conflict).
-	// Flip true only if we later rely on Unity's automatic XR stereo instead of manual per-eye.
-	private const bool USE_UNITY_XR_LOADER = false;
+	// PROBE: Multi Pass render path. Hypothesis: GL_INVALID_OPERATION came from Unity XR auto-stereo =
+	// Single Pass Instanced (multiview), which SekaiRenderer's custom-MRT features don't support.
+	// Multi Pass = two normal single-view renders (SekaiRenderer runs each eye as an ordinary pass),
+	// Unity still auto-submits stereo. If this removes the GL spam + gives real stereo, we skip the
+	// manual compositor entirely. Re-enable Unity XR loader + immersive launch for this.
+	private const bool USE_UNITY_XR_LOADER = true;
+	private const bool AUTO_START_XR = true;
+	private const bool XR_MULTI_PASS = true;
 	private const string OutApk = OutDir + @"\SekaiVL-Quest.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
@@ -90,11 +94,21 @@ public static class VRBuildTool
 				Debug.Log("[SekaiVR] Unity XR loaders cleared (2D boot, no VR manifest injection)");
 			}
 
-			// Plan A: do NOT auto-start XR at boot -> app runs as a 2D window (dashboard + touch).
+			// Auto-start XR at boot (immersive) for the Multi Pass probe.
 			var genSettings = perTarget.SettingsForBuildTarget(BuildTargetGroup.Android);
 			if (genSettings != null)
 			{
-				genSettings.InitManagerOnStart = false;
+				genSettings.InitManagerOnStart = AUTO_START_XR;
+			}
+
+			// Multi Pass render path (probe): two single-view eye renders, not multiview.
+			if (XR_MULTI_PASS)
+			{
+				PlayerSettings.stereoRenderingPath = StereoRenderingPath.MultiPass;
+			}
+			else
+			{
+				PlayerSettings.stereoRenderingPath = StereoRenderingPath.SinglePass;
 			}
 
 			AssetDatabase.SaveAssets();

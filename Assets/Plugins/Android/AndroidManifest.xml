@@ -1,33 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Architecture A, 2D-BOOT variant. Both the Unity OpenXR loader (ModifyAndroidManifestOculus) and the
-     Meta Core SDK preprocessor (OVRManifestPreprocessor/AndroidManifest.OVRSubmission.xml) inject the
-     Oculus VR intent-filter/category, forcing an immersive launch. tools:node="removeAll" strips every
-     injected <intent-filter> from the launcher activity, then we re-add ONLY a plain MAIN+LAUNCHER filter
-     -> the Quest launcher treats it as a normal 2D window (dashboard OnGUI + touch), no XR session at boot.
-     For live-VR (manual per-eye + OVRPlugin) re-enable the VR intent-filter. -->
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"
-          xmlns:tools="http://schemas.android.com/tools">
-  <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" android:version="1"
-                tools:node="remove" />
+<!-- Multi Pass PROBE: immersive VR launch (VR intent-filter + vr_only restored) so a real XR session
+     starts, with stereoRenderingPath=MultiPass (set in VRBuildTool) to test whether avoiding multiview
+     removes the GL_INVALID_OPERATION while still giving real stereo. If it works we skip the manual
+     compositor entirely. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-feature android:name="android.hardware.vr.headtracking" android:required="true" android:version="1" />
+  <uses-feature android:name="org.khronos.openxr.space_bounding" android:required="false" />
+  <uses-feature android:name="com.oculus.feature.PASSTHROUGH" android:required="false" />
+  <uses-feature android:name="com.oculus.hardware.feature.PASSTHROUGH" android:required="false" />
   <uses-permission android:name="com.oculus.permission.USE_SCENE" />
 
   <application>
     <meta-data android:name="com.oculus.supportedDevices" android:value="quest2|quest3|quest3s|questpro" />
-    <!-- strip immersive-launch hints injected by the SDKs -->
-    <meta-data android:name="com.oculus.vr.focus.package" tools:node="remove" />
-    <meta-data android:name="com.oculus.intent.category.VR" tools:node="remove" />
+    <meta-data android:name="com.oculus.vr.focus.package" android:value="com.oculus.vrshellext" />
+    <meta-data android:name="com.oculus.intent.category.VR" android:value="vr_only" />
 
     <activity
       android:name="com.unity3d.player.UnityPlayerActivity"
       android:configChanges="fontScale|keyboard|keyboardHidden|locale|mnc|mcc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|touchscreen"
       android:launchMode="singleTask"
-      android:screenOrientation="landscape"
-      tools:node="merge">
-      <!-- remove all SDK-injected intent-filters, then declare the single 2D launcher filter -->
-      <intent-filter tools:node="removeAll" />
+      android:screenOrientation="landscape">
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="com.oculus.intent.category.VR" />
       </intent-filter>
       <meta-data android:name="unityplayer.ForwardNativeEventsToDalvik" android:value="true" />
     </activity>
