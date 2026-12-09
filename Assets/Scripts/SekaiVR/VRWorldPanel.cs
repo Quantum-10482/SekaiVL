@@ -106,7 +106,7 @@ namespace Sekai.VR
 				return;
 			}
 			GameObject go = new GameObject("SekaiVR WorldPanel");
-			Object.DontDestroyOnLoad(go);
+			UnityEngine.Object.DontDestroyOnLoad(go);
 			go.AddComponent<VRWorldPanel>();
 		}
 
