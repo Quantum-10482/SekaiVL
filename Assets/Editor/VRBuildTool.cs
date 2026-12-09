@@ -17,6 +17,10 @@ public static class VRBuildTool
 	private const string CoreScene = "Assets/Sekai/Scenes/Core.unity";
 
 	private const string OutDir = @"D:\QuestBuild\out";
+	// Architecture A: 2D boot + manual-per-eye live XR (Meta OVRPlugin), so the Unity XR loader is
+	// OFF (it would auto-inject the Oculus VR manifest category and force immersive launch + GL conflict).
+	// Flip true only if we later rely on Unity's automatic XR stereo instead of manual per-eye.
+	private const bool USE_UNITY_XR_LOADER = false;
 	private const string OutApk = OutDir + @"\SekaiVL-Quest.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
@@ -72,10 +76,21 @@ public static class VRBuildTool
 				perTarget.CreateDefaultManagerSettingsForBuildTarget(BuildTargetGroup.Android);
 			}
 			var mgr = perTarget.ManagerSettingsForBuildTarget(BuildTargetGroup.Android);
-			bool assigned = XRPackageMetadataStore.AssignLoader(mgr, "Unity.XR.OpenXR.OpenXRLoader", BuildTargetGroup.Android);
+
+			if (USE_UNITY_XR_LOADER)
+			{
+				bool assigned = XRPackageMetadataStore.AssignLoader(mgr, "Unity.XR.OpenXR.OpenXRLoader", BuildTargetGroup.Android);
+				Debug.Log("[SekaiVR] OpenXR loader assigned=" + assigned);
+			}
+			else
+			{
+				// 2D-boot / manual-per-eye path: NO Unity XR loader -> OpenXR won't inject the
+				// com.oculus.intent.category.VR manifest entry -> app launches as a plain 2D window.
+				mgr.TrySetLoaders(new System.Collections.Generic.List<UnityEngine.XR.Management.XRLoader>());
+				Debug.Log("[SekaiVR] Unity XR loaders cleared (2D boot, no VR manifest injection)");
+			}
 
 			// Plan A: do NOT auto-start XR at boot -> app runs as a 2D window (dashboard + touch).
-			// XR is started at runtime when a live performance begins (XRBootstrapper).
 			var genSettings = perTarget.SettingsForBuildTarget(BuildTargetGroup.Android);
 			if (genSettings != null)
 			{
@@ -83,9 +98,9 @@ public static class VRBuildTool
 			}
 
 			AssetDatabase.SaveAssets();
-			Debug.Log("[SekaiVR] OpenXR loader assigned=" + assigned + ", InitManagerOnStart=false (2D boot)");
+			Debug.Log("[SekaiVR] InitManagerOnStart=false (2D boot), USE_UNITY_XR_LOADER=" + USE_UNITY_XR_LOADER);
 
-			EnableMetaXRFeatureSet();
+			if (USE_UNITY_XR_LOADER) EnableMetaXRFeatureSet();
 		}
 		catch (System.Exception e)
 		{
