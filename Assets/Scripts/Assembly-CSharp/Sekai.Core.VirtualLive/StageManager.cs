@@ -1630,34 +1630,42 @@ namespace Sekai.Core.VirtualLive
 		private bool baseRootCaptured;
 		private float baseRootY;
 
-		// Estimate the stage floor world Y from the stage model's renderer bounds (bottom-most,
-		// ignoring huge bounds that are almost certainly environment domes / sky). Returned as an
-		// offset relative to Root so it survives later Root repositioning. includeInactive keeps it
-		// valid even after the stage layer is hidden (requirement: grounded with stage off too).
+		// Estimate the stage floor world Y. Preferred: the lowest character root (performers stand on
+		// the floor, so their feet Y == stage floor) — this is how upstream ReSekaiVR.StageSpot finds the
+		// stage level and it survives the stage mesh being hidden. Fallback: stage renderer bounds
+		// bottom (ignoring env-dome-sized bounds). Returned relative to Root so it survives reposition.
 		public float MeasureStageFloorLocalY()
 		{
-			if (stageObject.stage == null || Root == null)
+			if (Root == null)
 			{
 				return global::Sekai.VR.VRConfig.AutoGroundOffset;
 			}
-			global::UnityEngine.Renderer[] rs = stageObject.stage.GetComponentsInChildren<global::UnityEngine.Renderer>(true);
-			if (rs == null || rs.Length == 0)
+			// 1) character feet (most direct, matches upstream StageSpot).
+			float floorY = float.PositiveInfinity;
+			global::Sekai.Core.CharacterModel[] cm = characterModels;
+			for (int i = 0; i < cm.Length; i++)
+			{
+				if (cm[i] == null) continue;
+				float y = cm[i].transform.position.y;
+				if (y < floorY) floorY = y;
+			}
+			// 2) fallback: stage mesh bounds bottom.
+			if (float.IsPositiveInfinity(floorY) && stageObject.stage != null)
+			{
+				global::UnityEngine.Renderer[] rs = stageObject.stage.GetComponentsInChildren<global::UnityEngine.Renderer>(true);
+				for (int i = 0; i < rs.Length; i++)
+				{
+					if (rs[i] == null) continue;
+					global::UnityEngine.Bounds b = rs[i].bounds;
+					if (b.size.x > 200f || b.size.y > 200f || b.size.z > 200f) continue; // skip env dome
+					if (b.min.y < floorY) floorY = b.min.y;
+				}
+			}
+			if (float.IsPositiveInfinity(floorY))
 			{
 				return global::Sekai.VR.VRConfig.AutoGroundOffset;
 			}
-			float minY = float.PositiveInfinity;
-			for (int i = 0; i < rs.Length; i++)
-			{
-				if (rs[i] == null) continue;
-				global::UnityEngine.Bounds b = rs[i].bounds;
-				if (b.size.x > 200f || b.size.y > 200f || b.size.z > 200f) continue; // skip env dome
-				if (b.min.y < minY) minY = b.min.y;
-			}
-			if (float.IsPositiveInfinity(minY))
-			{
-				return global::Sekai.VR.VRConfig.AutoGroundOffset;
-			}
-			return minY - Root.position.y;
+			return floorY - Root.position.y;
 		}
 
 		// Shift the live-content Root so the measured stage floor sits at world Y=0 (the XR floor).
