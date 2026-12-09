@@ -30,6 +30,12 @@ public static class VRBuildTool
 		PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel33;
 		// Accept both input handlers; LayerPanel uses the legacy Input Manager.
 		PlayerSettings.activeInputHandler = (int)ActiveInputHandler.Both;
+		// The custom Sekai shaders are GLES3-authored (renderloop.shader header; upstream ReSekaiVR notes
+		// "shaders run only on OpenGL"). Force OpenGLES3 so the shaders compile on Quest, not Vulkan.
+		PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new UnityEngine.Rendering.GraphicsDeviceType[]
+		{
+			UnityEngine.Rendering.GraphicsDeviceType.OpenGLES3
+		});
 
 		PlayerSettings.companyName = "SekaiVL-VR";
 		PlayerSettings.productName = "SekaiVL Quest";
