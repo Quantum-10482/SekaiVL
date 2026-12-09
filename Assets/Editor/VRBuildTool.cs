@@ -64,14 +64,16 @@ public static class VRBuildTool
 	{
 		try
 		{
-			var settings = XRGeneralSettingsPerBuildTarget.XRGeneralSettingsForBuildTarget(BuildTargetGroup.Android);
-			if (settings == null) { Debug.LogWarning("[SekaiVR] no XRGeneralSettings for Android"); return; }
-			if (!settings.HasManagerSettingsForBuildTarget(BuildTargetGroup.Android))
+			var perTarget = AssetDatabase.LoadAssetAtPath<XRGeneralSettingsPerBuildTarget>(
+				"Assets/XR/XRGeneralSettingsPerBuildTarget.asset");
+			if (perTarget == null) { Debug.LogWarning("[SekaiVR] XRGeneralSettingsPerBuildTarget asset not found"); return; }
+			if (!perTarget.HasManagerSettingsForBuildTarget(BuildTargetGroup.Android))
 			{
-				settings.CreateDefaultManagerSettingsForBuildTarget(BuildTargetGroup.Android);
+				perTarget.CreateDefaultManagerSettingsForBuildTarget(BuildTargetGroup.Android);
 			}
-			var mgr = settings.ManagerSettingsForBuildTarget(BuildTargetGroup.Android);
+			var mgr = perTarget.ManagerSettingsForBuildTarget(BuildTargetGroup.Android);
 			bool assigned = XRPackageMetadataStore.AssignLoader(mgr, "Unity.XR.OpenXR.OpenXRLoader", BuildTargetGroup.Android);
+			AssetDatabase.SaveAssets();
 			Debug.Log("[SekaiVR] OpenXR loader assigned to Android = " + assigned);
 		}
 		catch (System.Exception e)
