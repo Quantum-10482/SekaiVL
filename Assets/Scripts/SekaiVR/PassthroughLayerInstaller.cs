@@ -18,7 +18,7 @@ namespace Sekai.VR
 		// differences between Meta XR SDK versions (v60..v74) don't break the lookup.
 		private static Type FindType(string simpleName)
 		{
-			Type[] all = System.AppDomain.CurrentDomain.GetAssemblies()
+			var all = System.AppDomain.CurrentDomain.GetAssemblies()
 				.SelectMany(a => { try { return a.GetTypes(); } catch { return new Type[0]; } });
 			foreach (Type t in all)
 			{
