@@ -45,7 +45,7 @@ public static class VRBuildTool
 		});
 
 		PlayerSettings.companyName = "SekaiVL-VR";
-		PlayerSettings.productName = "SekaiVL Quest";
+		PlayerSettings.productName = "SekaiVL"; // MUST be a ReSekaiApp whitelist value (else ReSekaiApp.Current throws every OnGUI frame -> black dashboard)
 
 		AssetDatabase.SaveAssets();
 		Debug.Log("[SekaiVR] Android player configured: IL2CPP / arm64 / API29-33 / input=both.");
@@ -58,7 +58,7 @@ public static class VRBuildTool
 		PlayerSettings.SetScriptingBackend(BuildTargetGroup.Standalone, ScriptingImplementation.Mono2x);
 		PlayerSettings.SetArchitecture(BuildTargetGroup.Standalone, 1); // x86_64
 		PlayerSettings.companyName = "SekaiVL-VR";
-		PlayerSettings.productName = "SekaiVL PC";
+		PlayerSettings.productName = "SekaiVL"; // whitelist value; display/package name can differ but productName must match ReSekaiApp
 		AssetDatabase.SaveAssets();
 		Debug.Log("[SekaiVR] Windows player configured: Mono / x86_64 / input=both.");
 	}
