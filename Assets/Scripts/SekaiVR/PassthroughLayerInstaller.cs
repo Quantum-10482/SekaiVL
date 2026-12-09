@@ -27,11 +27,11 @@ namespace Sekai.VR
 			return null;
 		}
 
-		// Attempt to enable a passthrough underlay on the given camera's rig. Returns true if the Meta
-		// SDK was found and wiring was applied. Safe to call repeatedly (idempotent).
-		public static bool TryAttach(Camera xrCamera)
+		// Attach a passthrough underlay layer to the XR rig GameObject (OVRCameraRig). Returns true if
+		// the Meta SDK was found and wiring applied. Idempotent.
+		public static bool TryAttachOnRig(GameObject rig)
 		{
-			if (xrCamera == null) return false;
+			if (rig == null) return false;
 
 			Type layerType = FindType("OVRPassthroughLayer");
 			if (layerType == null)
@@ -40,23 +40,20 @@ namespace Sekai.VR
 				return false;
 			}
 
-			// Set OVRManager.transparentlyDisplaysPassthrough = true on the rig object (or a sibling).
-			TryEnableOvrManager(xrCamera);
+			TryEnableOvrManager(rig);
 
-			GameObject host = xrCamera.gameObject;
-			Component existing = host.GetComponent(layerType);
+			Component existing = rig.GetComponent(layerType);
 			if (existing != null) return true;
 
-			Component added = host.AddComponent(layerType);
-			// CompositingLayer == Background / "underlay" enum: Meta's enum name is CompositingLayerType
-			// (Background). Set via reflection to avoid a compile-time dependency; fall back to default.
+			Component added = rig.AddComponent(layerType);
+			// overlayType = Underlay so real world renders beneath the virtual content.
 			TrySetUnderlay(added);
 
-			Debug.Log("[SekaiVR] OVRPassthroughLayer attached (reflection) on " + host.name);
+			Debug.Log("[SekaiVR] OVRPassthroughLayer(underlay) attached to rig " + rig.name);
 			return true;
 		}
 
-		private static void TryEnableOvrManager(Camera cam)
+		private static void TryEnableOvrManager(GameObject rig)
 		{
 			Type ovr = FindType("OVRManager");
 			if (ovr == null) return;

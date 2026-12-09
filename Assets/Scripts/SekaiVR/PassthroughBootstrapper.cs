@@ -57,11 +57,8 @@ namespace Sekai.VR
 					c.clearFlags = global::UnityEngine.CameraClearFlags.SolidColor;
 					c.backgroundColor = new global::UnityEngine.Color(0f, 0f, 0f, 0f);
 				}
-
-				if (cams.Length > 0)
-				{
-					Sekai.VR.PassthroughLayerInstaller.TryAttach(cams[0]);
-				}
+				// OVRPassthroughLayer(underlay) is attached by XRBootstrapper on the rig; this runner
+				// only makes the render transparent (clear a=0 + no skybox).
 			}
 			catch (System.Exception e)
 			{
