@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Quest VR launcher declarations for a generic OpenXR (non-Meta-SDK) build.
-     Without the com.oculus.intent.category.VR category + supportedDevices, the Quest
-     launcher treats the app as a flat 2D activity (observed). Unity/AGP merges this into
-     the generated manifest by activity name. Package is supplied by the Gradle applicationId. -->
+<!-- Architecture A, 2D-BOOT variant: the app launches as a normal 2D window (dashboard OnGUI + touch),
+     NOT forced immersive. InitManagerOnStart=false (VRBuildTool) so Unity does not auto-start XR.
+     The Oculus VR launch bits (VR intent-filter + vr_only + required headtracking) are DISABLED here so
+     the Quest launcher does not demand an XR session that the app doesn't start at boot -> no black screen.
+     When the live "manual per-eye + OpenXR/Meta compositor" module is ready, re-enable the commented VR
+     intent-filter/meta-data so the app can enter immersive VR at runtime. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <uses-feature android:name="android.hardware.vr.headtracking" android:required="true" android:version="1" />
+  <!-- headtracking not required for 2D boot; re-enable required=true for live-VR -->
+  <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" android:version="1" />
   <uses-feature android:name="org.khronos.openxr.space_bounding" android:required="false" />
   <uses-feature android:name="com.oculus.feature.PASSTHROUGH" android:required="false" />
   <uses-feature android:name="com.oculus.hardware.feature.PASSTHROUGH" android:required="false" />
@@ -12,8 +15,7 @@
 
   <application>
     <meta-data android:name="com.oculus.supportedDevices" android:value="quest2|quest3|quest3s|questpro" />
-    <meta-data android:name="com.oculus.vr.focus.package" android:value="com.oculus.vrshellext" />
-    <meta-data android:name="com.oculus.intent.category.VR" android:value="vr_only" />
+    <!-- 2D boot: do NOT declare vr_only / focus package (forces immersive launch). Re-enable for live-VR. -->
 
     <activity
       android:name="com.unity3d.player.UnityPlayerActivity"
@@ -24,10 +26,12 @@
         <action android:name="android.intent.action.MAIN" />
         <category android:name="android.intent.category.LAUNCHER" />
       </intent-filter>
+      <!-- live-VR: re-add this intent-filter so the app can enter immersive VR at runtime
       <intent-filter>
         <action android:name="android.intent.action.MAIN" />
         <category android:name="com.oculus.intent.category.VR" />
       </intent-filter>
+      -->
       <meta-data android:name="unityplayer.ForwardNativeEventsToDalvik" android:value="true" />
     </activity>
   </application>
