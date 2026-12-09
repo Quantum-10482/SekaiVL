@@ -26,6 +26,9 @@ public static class VRBuildTool
 	private const bool AUTO_START_XR = true;
 	private const bool XR_MULTI_PASS = true;
 	private const string OutApk = OutDir + @"\SekaiVL-Quest.apk";
+	// Chart-free stereo SUBMIT probe build (Task 1 / Plan B isolation). Separate path so the real build is
+	// never overwritten and the probe package is unambiguous for adb install.
+	private const string OutApkProbe = OutDir + @"\SekaiVL-Quest-probe.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -205,7 +208,16 @@ public static class VRBuildTool
 	[MenuItem("SekaiVR/Build Quest APK (Android)")]
 	public static void BuildAndroid()
 	{
-		BuildAndroidCore();
+		BuildAndroidCore(OutApk);
+	}
+
+	[MenuItem("SekaiVR/Build Quest PROBE APK (chart-free stereo submit)")]
+	public static void BuildAndroidProbe()
+	{
+		// Only the stereo-submit probe; the probe is on-by-default via PlayerPrefs SEKAI_PROBE_STEREO.
+		PlayerPrefs.SetInt("SEKAI_PROBE_STEREO", 1);
+		PlayerPrefs.Save();
+		BuildAndroidCore(OutApkProbe);
 	}
 
 	[MenuItem("SekaiVR/Build PC (Windows)")]
@@ -217,24 +229,24 @@ public static class VRBuildTool
 	[MenuItem("SekaiVR/Build BOTH (Quest + PC)")]
 	public static void BuildBoth()
 	{
-		BuildAndroidCore();
+		BuildAndroidCore(OutApk);
 		BuildWindowsCore();
 	}
 
-	private static void BuildAndroidCore()
+	private static void BuildAndroidCore(string outApk)
 	{
 		ConfigureAndroidPlayer();
 		RegisterScenes();
-		EnsureDir(OutApk);
+		EnsureDir(outApk);
 
 		BuildPlayerOptions opts = new BuildPlayerOptions
 		{
 			scenes = new[] { BootScene, CoreScene },
-			locationPathName = OutApk,
+			locationPathName = outApk,
 			target = BuildTarget.Android,
 			options = BuildOptions.None,
 		};
-		Report(BuildPipeline.BuildPlayer(opts), OutApk);
+		Report(BuildPipeline.BuildPlayer(opts), outApk);
 	}
 
 	private static void BuildWindowsCore()
