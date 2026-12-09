@@ -75,11 +75,70 @@ public static class VRBuildTool
 			bool assigned = XRPackageMetadataStore.AssignLoader(mgr, "Unity.XR.OpenXR.OpenXRLoader", BuildTargetGroup.Android);
 			AssetDatabase.SaveAssets();
 			Debug.Log("[SekaiVR] OpenXR loader assigned to Android = " + assigned);
+
+			EnableMetaXRFeatureSet();
 		}
 		catch (System.Exception e)
 		{
 			Debug.LogError("[SekaiVR] EnableOpenXRAndroid failed: " + e.Message);
 		}
+	}
+
+	// Enable Meta's OpenXR feature set so OVRGradleGeneration packages Plugins/AndroidOpenXR/OVRPlugin.aar
+	// (needed for OVRPassthroughLayer). MetaXRFeatureEnabler only does this on an editor update tick, which
+	// batchmode may not fire -> we do it explicitly via reflection (decoupled from Meta editor asm).
+	private static void EnableMetaXRFeatureSet()
+	{
+		try
+		{
+			System.Type mgrType = FindEditorType("OpenXRFeatureSetManager");
+			System.Type metaSetType = FindEditorType("MetaXRFeatureSet");
+			if (mgrType == null || metaSetType == null)
+			{
+				Debug.LogWarning("[SekaiVR] MetaXRFeatureSet / OpenXRFeatureSetManager type not found (Core SDK present?)");
+				return;
+			}
+			string featureSetId = metaSetType.GetField("featureSetId", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)?.GetValue(null) as string;
+			if (string.IsNullOrEmpty(featureSetId)) { Debug.LogWarning("[SekaiVR] MetaXRFeatureSet.featureSetId empty"); return; }
+
+			var getMethod = mgrType.GetMethod("GetFeatureSetWithId");
+			var setMethod = mgrType.GetMethod("SetFeaturesFromEnabledFeatureSets");
+			foreach (var group in new[] { BuildTargetGroup.Android, BuildTargetGroup.Standalone })
+			{
+				object fs = getMethod.Invoke(null, new object[] { group, featureSetId });
+				if (fs == null) continue;
+				var enabledProp = fs.GetType().GetProperty("isEnabled");
+				if (enabledProp != null && !(bool)enabledProp.GetValue(fs))
+				{
+					enabledProp.SetValue(fs, true);
+					Debug.Log("[SekaiVR] MetaXRFeatureSet enabled for " + group);
+				}
+			}
+			if (setMethod != null)
+			{
+				setMethod.Invoke(null, new object[] { BuildTargetGroup.Android });
+				setMethod.Invoke(null, new object[] { BuildTargetGroup.Standalone });
+			}
+			AssetDatabase.SaveAssets();
+		}
+		catch (System.Exception e)
+		{
+			Debug.LogWarning("[SekaiVR] EnableMetaXRFeatureSet: " + e.Message);
+		}
+	}
+
+	private static System.Type FindEditorType(string simpleName)
+	{
+		foreach (var asm in System.AppDomain.CurrentDomain.GetAssemblies())
+		{
+			System.Type[] types;
+			try { types = asm.GetTypes(); } catch { continue; }
+			foreach (var t in types)
+			{
+				if (t.Name == simpleName) return t;
+			}
+		}
+		return null;
 	}
 
 	[MenuItem("SekaiVR/Configure Windows Player")]
