@@ -34,9 +34,10 @@ namespace Sekai.VR
 		private float fade = 1f;
 		private float idle;
 
-		// ⏸ Auto-injection disabled while the layer panel is paused pending official mobile support.
-		// Flip to true to re-enable this self-built panel (kept for reference / testing).
-		public static readonly bool AutoInstallEnabled = false;
+		// UNFROZEN 2026-12-09: user wants our own layer panel now (not waiting for official mobile).
+		// This OnGUI panel runs the toggle-apply logic on every platform; on Android it draws no UI
+		// (the world-space VRWorldPanel is the Quest UI) — see OnGUI's platform gate.
+		public static readonly bool AutoInstallEnabled = true;
 
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
 		private static void Bootstrap()
@@ -86,6 +87,11 @@ namespace Sekai.VR
 			stage.SetCharactersVisible(VRConfig.ShowCharacters);
 			stage.SetEffectsVisible(VRConfig.ShowEffects);
 			stage.SetLightsVisible(VRConfig.ShowLights);
+			stage.SetStageScreenVisible(VRConfig.ShowStageScreen);
+			if (controller.Avatar != null)
+			{
+				controller.Avatar.AudienceVisible = VRConfig.ShowAudience;
+			}
 
 			if (VRConfig.GroundAlignEnabled)
 			{
@@ -129,6 +135,13 @@ namespace Sekai.VR
 		private void OnGUI()
 		{
 			G.Begin();
+
+			// On Quest the world-space VRWorldPanel is the UI; skip the flat OnGUI there.
+			if (Application.platform == RuntimePlatform.Android)
+			{
+				G.End();
+				return;
+			}
 
 			// Background UI is platform-split (user correction): Quest/Android = transparency only
 			// (no colour presets); PC/Windows = colour change (delivery #1). Layers + ground always.
@@ -187,6 +200,8 @@ namespace Sekai.VR
 			VRConfig.ShowEffects = Switch(new Rect(x, row, box.width - 32f, rowH), "特效  Effects", VRConfig.ShowEffects, 4); row += rowH + gap;
 			VRConfig.ShowLights = Switch(new Rect(x, row, box.width - 32f, rowH), "灯光  Lights", VRConfig.ShowLights, 5); row += rowH + gap;
 			VRConfig.ShowBackground = Switch(new Rect(x, row, box.width - 32f, rowH), "背景网格  Background", VRConfig.ShowBackground, 6); row += rowH + gap;
+			VRConfig.ShowAudience = Switch(new Rect(x, row, box.width - 32f, rowH), "观众席  Audience", VRConfig.ShowAudience, 8); row += rowH + gap;
+			VRConfig.ShowStageScreen = Switch(new Rect(x, row, box.width - 32f, rowH), "舞台屏幕  Stage screen", VRConfig.ShowStageScreen, 9); row += rowH + gap;
 
 			if (!isQuest)
 			{

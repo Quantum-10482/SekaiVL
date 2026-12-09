@@ -86,9 +86,28 @@ namespace Sekai.VR
 			AddToggle("Effects", ref y, () => VRConfig.ShowEffects, v => { VRConfig.ShowEffects = v; VRConfig.Save(); });
 			AddToggle("Lights", ref y, () => VRConfig.ShowLights, v => { VRConfig.ShowLights = v; VRConfig.Save(); });
 			AddToggle("Background", ref y, () => VRConfig.ShowBackground, v => { VRConfig.ShowBackground = v; VRConfig.Save(); });
+			AddToggle("Audience", ref y, () => VRConfig.ShowAudience, v => { VRConfig.ShowAudience = v; VRConfig.Save(); });
+			AddToggle("Stage Screen", ref y, () => VRConfig.ShowStageScreen, v => { VRConfig.ShowStageScreen = v; VRConfig.Save(); });
 			AddToggle("Ground Align", ref y, () => VRConfig.GroundAlignEnabled, v => { VRConfig.GroundAlignEnabled = v; VRConfig.Save(); });
-			// No background-colour buttons here: Quest build is transparency-only (AR passthrough).
-			// Colour change (delivery #1) lives on the PC/Windows panel only (user correction).
+			// Quest layer panel: transparency toggle (passthrough). No bg-colour buttons (Quest =
+			// transparency only; colour change lives on the PC panel).
+		}
+
+		// Auto-spawn this world panel on Android (Quest) only; PC uses the OnGUI LayerPanel.
+		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+		private static void Bootstrap()
+		{
+			if (Application.platform != RuntimePlatform.Android)
+			{
+				return;
+			}
+			if (FindObjectOfType<VRWorldPanel>() != null)
+			{
+				return;
+			}
+			GameObject go = new GameObject("SekaiVR WorldPanel");
+			Object.DontDestroyOnLoad(go);
+			go.AddComponent<VRWorldPanel>();
 		}
 
 		private void AddTitle()

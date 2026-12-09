@@ -1607,6 +1607,17 @@ namespace Sekai.Core.VirtualLive
 			}
 		}
 
+		// Stage video screens = the SubCamera / monitor feed. Official has no show/hide toggle for this
+		// (only 大屏清晰度 = ReSekaiRenderQuality.monitor resolution), so we toggle the sub-camera root.
+		public void SetStageScreenVisible(bool visible)
+		{
+			SetActiveSafe(SubCameraRootObject, visible);
+			if (SubCamera != null)
+			{
+				SetActiveSafe(SubCamera.gameObject, visible);
+			}
+		}
+
 		// Apply the configured clear colour / passthrough alpha to every camera under the stage.
 		public void ApplyBackgroundToCameras()
 		{

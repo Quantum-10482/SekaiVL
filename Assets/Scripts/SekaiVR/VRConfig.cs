@@ -22,11 +22,14 @@ namespace Sekai.VR
 		public static bool ShowEffects = true;
 		public static bool ShowLights = true;
 		public static bool ShowBackground = true;   // env/skybox meshes; camera clear still applies
+		public static bool ShowAudience = true;      // audience seats (player.AudienceVisible / FarAvatarGroup)
+		public static bool ShowStageScreen = true;   // stage video screens = SubCamera/monitor feed (no native toggle; ours)
 
-		// ---- Ground alignment (VR "stand on the floor") ----
-		// Shifts the live-content root so the measured stage-floor lands at world Y=0 (XR floor),
-		// so characters are grounded whether or not the stage mesh is shown.
-		public static bool GroundAlignEnabled = true;
+
+		// ---- Ground alignment ----
+		// ⏸ OFF by default 2026-12-09: user cancelled self-built ground align (official has reset).
+		// Kept available; only enable if characters are found to float under passthrough.
+		public static bool GroundAlignEnabled = false;
 		public static float AutoGroundOffset = 0f;   // measured stage-floor local Y (cached)
 		public static float GroundTune = 0f;          // manual micro-adjust in meters
 		public const float EyeHeight = 1.6f;
@@ -52,6 +55,8 @@ namespace Sekai.VR
 			PlayerPrefs.SetInt(Pfx + "fx", ShowEffects ? 1 : 0);
 			PlayerPrefs.SetInt(Pfx + "light", ShowLights ? 1 : 0);
 			PlayerPrefs.SetInt(Pfx + "bg", ShowBackground ? 1 : 0);
+			PlayerPrefs.SetInt(Pfx + "aud", ShowAudience ? 1 : 0);
+			PlayerPrefs.SetInt(Pfx + "screen", ShowStageScreen ? 1 : 0);
 			PlayerPrefs.SetInt(Pfx + "ga", GroundAlignEnabled ? 1 : 0);
 			PlayerPrefs.SetFloat(Pfx + "gauto", AutoGroundOffset);
 			PlayerPrefs.SetFloat(Pfx + "gtune", GroundTune);
@@ -73,7 +78,9 @@ namespace Sekai.VR
 			ShowEffects = PlayerPrefs.GetInt(Pfx + "fx", 1) != 0;
 			ShowLights = PlayerPrefs.GetInt(Pfx + "light", 1) != 0;
 			ShowBackground = PlayerPrefs.GetInt(Pfx + "bg", 1) != 0;
-			GroundAlignEnabled = PlayerPrefs.GetInt(Pfx + "ga", 1) != 0;
+			ShowAudience = PlayerPrefs.GetInt(Pfx + "aud", 1) != 0;
+			ShowStageScreen = PlayerPrefs.GetInt(Pfx + "screen", 1) != 0;
+			GroundAlignEnabled = PlayerPrefs.GetInt(Pfx + "ga", 0) != 0;
 			AutoGroundOffset = PlayerPrefs.GetFloat(Pfx + "gauto", 0f);
 			GroundTune = PlayerPrefs.GetFloat(Pfx + "gtune", 0f);
 		}
