@@ -45,27 +45,37 @@ namespace Sekai.VR
 
 		private void Update()
 		{
-			if (origin == null)
+			try
 			{
-				return;
-			}
-			if (Time.unscaledTime - lastScan > 0.5f)
-			{
-				lastScan = Time.unscaledTime;
-				if (bound == null)
+				if (origin == null)
 				{
-					controller = FindObjectOfType<VirtualLiveController>();
-					if (controller != null && controller.VirtualLiveCameraManager != null)
+					return;
+				}
+				if (Time.unscaledTime - lastScan > 0.5f)
+				{
+					lastScan = Time.unscaledTime;
+					if (bound == null)
 					{
-						Camera cam = controller.VirtualLiveCameraManager.Camera;
-						if (cam != null)
+						controller = FindObjectOfType<VirtualLiveController>();
+						if (controller != null && controller.VirtualLiveCameraManager != null)
 						{
-							bind(cam);
+							Camera cam = controller.VirtualLiveCameraManager.Camera;
+							if (cam != null)
+							{
+								bind(cam);
+							}
 						}
 					}
 				}
 			}
+			catch (System.Exception e)
+			{
+				// Never let XR rig wiring hang/crash startup; log once-ish and continue.
+				if (Time.unscaledTime - lastErr > 3f) { lastErr = Time.unscaledTime; Debug.LogWarning("[SekaiVR] XRBootstrapper: " + e.Message); }
+			}
 		}
+
+		private float lastErr;
 
 		private void bind(Camera cam)
 		{

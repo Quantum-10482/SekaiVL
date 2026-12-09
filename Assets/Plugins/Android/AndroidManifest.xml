@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quest VR launcher declarations for a generic OpenXR (non-Meta-SDK) build.
+     Without the com.oculus.intent.category.VR category + supportedDevices, the Quest
+     launcher treats the app as a flat 2D activity (observed). Unity/AGP merges this into
+     the generated manifest by activity name. Package is supplied by the Gradle applicationId. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-feature android:name="android.hardware.vr.headtracking" android:required="true" android:version="1" />
+  <uses-feature android:name="org.khronos.openxr.space_bounding" android:required="false" />
+  <uses-feature android:name="com.oculus.feature.PASSTHROUGH" android:required="false" />
+
+  <application>
+    <meta-data android:name="com.oculus.supportedDevices" android:value="quest2|quest3|quest3s|questpro" />
+    <meta-data android:name="com.oculus.vr.focus.package" android:value="com.oculus.vrshellext" />
+    <meta-data android:name="com.oculus.intent.category.VR" android:value="vr_only" />
+
+    <activity
+      android:name="com.unity3d.player.UnityPlayerActivity"
+      android:configChanges="fontScale|keyboard|keyboardHidden|locale|mnc|mcc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|touchscreen"
+      android:launchMode="singleTask"
+      android:screenOrientation="landscape">
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="android.intent.category.LAUNCHER" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.MAIN" />
+        <category android:name="com.oculus.intent.category.VR" />
+      </intent-filter>
+      <meta-data android:name="unityplayer.ForwardNativeEventsToDalvik" android:value="true" />
+    </activity>
+  </application>
+</manifest>

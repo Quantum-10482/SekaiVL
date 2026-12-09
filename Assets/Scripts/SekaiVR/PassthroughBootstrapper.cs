@@ -34,35 +34,41 @@ namespace Sekai.VR
 
 		private void LateUpdate()
 		{
-			if (Time.unscaledTime - lastScan > ScanInterval)
+			try
 			{
-				lastScan = Time.unscaledTime;
-				controller = FindObjectOfType<VirtualLiveController>();
-			}
+				if (Time.unscaledTime - lastScan > ScanInterval)
+				{
+					lastScan = Time.unscaledTime;
+					controller = FindObjectOfType<VirtualLiveController>();
+				}
 
-			bool live = controller != null;
-			global::Sekai.Rendering.SekaiPassthrough.Enabled = live;
-			if (!live)
-			{
-				return;
-			}
+				bool live = controller != null;
+				global::Sekai.Rendering.SekaiPassthrough.Enabled = live;
+				if (!live)
+				{
+					return;
+				}
 
-			RenderSettings.skybox = null;
-			global::UnityEngine.Camera[] cams = controller.GetComponentsInChildren<global::UnityEngine.Camera>(true);
-			for (int i = 0; i < cams.Length; i++)
-			{
-				global::UnityEngine.Camera c = cams[i];
-				c.clearFlags = global::UnityEngine.CameraClearFlags.SolidColor;
-				c.backgroundColor = new global::UnityEngine.Color(0f, 0f, 0f, 0f);
-			}
+				RenderSettings.skybox = null;
+				global::UnityEngine.Camera[] cams = controller.GetComponentsInChildren<global::UnityEngine.Camera>(true);
+				for (int i = 0; i < cams.Length; i++)
+				{
+					global::UnityEngine.Camera c = cams[i];
+					c.clearFlags = global::UnityEngine.CameraClearFlags.SolidColor;
+					c.backgroundColor = new global::UnityEngine.Color(0f, 0f, 0f, 0f);
+				}
 
-			// Phase-2 scaffold: once Meta XR Core SDK is present, attach the OVRPassthroughLayer
-			// (underlay) to the live camera. Inert via reflection when the SDK is absent (compiles/runs
-			// today as a no-op).
-			if (cams.Length > 0)
+				if (cams.Length > 0)
+				{
+					Sekai.VR.PassthroughLayerInstaller.TryAttach(cams[0]);
+				}
+			}
+			catch (System.Exception e)
 			{
-				Sekai.VR.PassthroughLayerInstaller.TryAttach(cams[0]);
+				if (Time.unscaledTime - lastErr > 3f) { lastErr = Time.unscaledTime; Debug.LogWarning("[SekaiVR] PassthroughRunner: " + e.Message); }
 			}
 		}
+
+		private float lastErr;
 	}
 }
