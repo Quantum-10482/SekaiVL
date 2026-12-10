@@ -105,9 +105,13 @@ public static class VRBuildTool
 				// (kills SekaiRenderer-under-XR GL spam). Immersive launch still happens because our explicit
 				// Assets/Plugins/Android/AndroidManifest.xml declares com.oculus.intent.category.VR + vr_only.
 				// Meta OVRPlugin (libOVRPlugin.so packaged manually) owns the session via OVRManager.
-				bool unassigned = XRPackageMetadataStore.UnassignLoader(mgr, "Unity.XR.OpenXR.OpenXRLoader", BuildTargetGroup.Android);
+				// XRPackageMetadataStore has no UnassignLoader in XR Management 4.4.1 -> clear m_Loaders directly.
+				var lf = typeof(UnityEngine.XR.Management.XRManagerSettings).GetField("m_Loaders",
+					System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+				System.Collections.IList loaders = lf != null ? lf.GetValue(mgr) as System.Collections.IList : null;
+				if (loaders != null) { loaders.Clear(); UnityEditor.EditorUtility.SetDirty(mgr); }
 				mgr.TrySetLoaders(new System.Collections.Generic.List<UnityEngine.XR.Management.XRLoader>());
-				Debug.Log("[SekaiVR] Unity XR loader UNASSIGNED=" + unassigned + " + loaders cleared (B2 manual-per-eye, OVRPlugin session)");
+				Debug.Log("[SekaiVR] Unity XR loaders cleared (B2 manual-per-eye, OVRPlugin session); m_Loaders reflected=" + (loaders != null));
 			}
 
 			// Auto-start XR at boot (immersive) for the Multi Pass probe.
