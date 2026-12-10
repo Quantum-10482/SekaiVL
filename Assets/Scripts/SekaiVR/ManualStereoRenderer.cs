@@ -20,6 +20,8 @@ namespace Sekai.VR
 		private static void Init()
 		{
 			if (Application.platform != RuntimePlatform.Android) return;
+			// Off by default from C1: OVRPlugin manual path is dead (v74 no session); raw OpenXR driver supersedes it.
+			if (PlayerPrefs.GetInt("SEKAI_MANUAL_OVR", 0) != 1) return;
 			GameObject go = new GameObject("SekaiVR ManualStereo");
 			UnityEngine.Object.DontDestroyOnLoad(go);
 			go.AddComponent<ManualStereoRenderer>();

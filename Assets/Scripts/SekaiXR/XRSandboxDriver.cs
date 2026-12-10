@@ -1,0 +1,872 @@
+// XRSandbox manual per-eye stereo proof. Main thread resolves poses (xrWaitFrame/xrLocateViews); the
+// render thread (hidden trigger camera OnPostRender) owns every GL-touching OpenXR call (session create,
+// Begin/EndFrame, swapchain acquire + glBlitFramebuffer submit). Pure C# P/Invoke, zero native Unity plugin.
+using System;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text;
+using AOT;
+using UnityEngine;
+
+namespace XRSandbox
+{
+    [DefaultExecutionOrder(-100)]
+    public sealed class XRSandboxDriver : MonoBehaviour
+    {
+        private const string GLES_EXT = "XR_KHR_opengl_es_enable";
+
+        // ---- OpenXR session state ----
+        private ulong _instance, _systemId, _session, _viewSpace, _locSpace;
+        private IntPtr _loaderAndroidPtr;
+        private AndroidJavaClass _upClass;
+        private AndroidJavaObject _activityObj;
+        private OpenXR.XrSwapchainImageOpenGLESKHR[][] _swapImages = new OpenXR.XrSwapchainImageOpenGLESKHR[2][];
+        private ulong[] _swapchain = new ulong[2];
+        private long _predictedTime;
+        private bool _instanceReady, _sessionReady, _running;
+        private bool _initTried;
+        private volatile bool _begun;
+        private IntPtr _evtBuf;
+        private const int EVT_SIZE = 4016;   // XrEventDataBuffer: 4 + pad + 8 + 4000, aligned
+        private int _sessionState = 1;       // IDLE
+
+        // ---- scene ----
+        private Camera _eyeCamL, _eyeCamR, _triggerCam;
+        private RenderTexture _rtL, _rtR;
+        private uint _texL, _texR;
+        private int _eyeW, _eyeH;
+
+        // ---- per-frame located raw views (native coords, for the layer) ----
+        private OpenXR.XrView[] _views = new OpenXR.XrView[2];
+        private bool _hasPose;
+        private bool _shouldRender;
+        private int _blitErrors;
+        private int _frameIdCounter;
+
+        // render-thread bridge (OnPostRender is MAIN thread on Android; the IssuePluginEvent callback runs on the
+        // render thread where the EGL/GLES context is current).
+        private static XRSandboxDriver _active;
+        private RenderEventDelegate _renderEvent;
+        private IntPtr _renderEventPtr;
+        private const int FRAME_EVT = 777;
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void RenderEventDelegate(int eventId);
+
+        // ---- dump / log ----
+        private string _pngDir;
+        private int _frame, _dumpSamples;
+        private float _lastLog, _lastDump;
+        private int _errCount;
+        private const int MAX_SAMPLES = 8;
+
+        private void Start()
+        {
+            _active = this;
+            _renderEvent = new RenderEventDelegate(OnRenderEvent);
+            _renderEventPtr = Marshal.GetFunctionPointerForDelegate(_renderEvent);
+            Log("render-event ptr=0x" + _renderEventPtr.ToInt64().ToString("X"));
+            try { MainInit(); }
+            catch (Exception e) { Err("MainInit threw: " + e); }
+        }
+
+        // =================================================================== main-thread init
+        private void MainInit()
+        {
+            Log("Start. gles ext target=" + GLES_EXT);
+
+            if (!ResolveGlobalApi()) { Err("GIPA global resolve failed"); return; }
+
+            // MANDATORY on Android with the Khronos loader: xrInitializeLoaderKHR BEFORE xrCreateInstance,
+            // with the JavaVM + Activity GlobalRef. Missing this => XR_ERROR_INITIALIZATION_FAILED(-6).
+            if (!InitLoaderAndroid()) { Err("xrInitializeLoaderKHR failed"); return; }
+
+            // enumerate extensions FIRST, pick the GLES extension name the runtime actually advertises
+            string glesExt = DetectGlesExtension();
+
+            // instance
+            if (!CreateInstance(glesExt)) { Err("xrCreateInstance failed"); return; }
+
+            // resolve instance-scoped api
+            if (!ResolveInstanceApi()) { Err("GIPA instance resolve failed"); return; }
+
+            // system
+            var sgi = new OpenXR.XrSystemGetInfo { type = XR_SYSTEM_GET_INFO_TYPE, next = IntPtr.Zero, formFactor = OpenXR.XR_FORM_FACTOR_HEAD_MOUNTED_DISPLAY };
+            int r = OpenXR.GetSystemFn(_instance, ref sgi, out _systemId);
+            Log("xrGetSystem=" + OpenXR.ResultName(r) + " systemId=" + _systemId);
+            if (r != OpenXR.XR_SUCCESS) { Err("xrGetSystem failed"); return; }
+
+            // system properties (tracking support)
+            var sp = new OpenXR.XrSystemProperties { type = XR_SYSTEM_PROPERTIES_TYPE };
+            r = OpenXR.GetSystemPropertiesFn(_instance, _systemId, out sp);
+            Log("xrGetSystemProperties=" + OpenXR.ResultName(r) + " name='" + sp.systemName + "' orientTrack=" + sp.trackingProperties.orientationTracking + " posTrack=" + sp.trackingProperties.positionTracking);
+
+            // MANDATORY before xrCreateSession: query the GLES graphics requirements (else XR_ERROR_GRAPHICS_REQUIREMENTS_CALL_MISSING -50).
+            if (OpenXR.GetGraphicsRequirementsOpenGLESFn != null)
+            {
+                var req = new OpenXR.XrGraphicsRequirementsOpenGLESKHR { type = OpenXR.XR_TYPE_GRAPHICS_REQUIREMENTS_OPENGL_ES_KHR };
+                int rg = OpenXR.GetGraphicsRequirementsOpenGLESFn(_instance, _systemId, out req);
+                Log("xrGetGraphicsRequirementsOpenGLES=" + OpenXR.ResultName(rg) + " min=" + req.minApiVersionSupported + " max=" + req.maxApiVersionSupported);
+            }
+            else Err("GetGraphicsRequirementsOpenGLESFn null");
+
+            // eye view sizes (no GL needed)
+            var (ok, w, h) = EnumerateEyeViews();
+            if (!ok) { Err("xrEnumerateViewConfigurationViews failed"); return; }
+            _eyeW = w; _eyeH = h;
+            Log("eye size recommended=" + _eyeW + "x" + _eyeH);
+
+            // Unity scene
+            BuildScene();
+
+            // Fork integration: suppress the app's own cameras (dashboard Main Camera, UI/live cameras) so only
+            // our eye cameras + trigger render. Prevents multi-camera SekaiRenderer interference + keeps Unity
+            // from rendering anything to the Screen (we present via swapchain only).
+            DisableForeignCameras();
+
+            _instanceReady = true;
+            Log("MainInit DONE (instance + scene ready). session deferred to render thread.");
+        }
+
+        // =================================================================== render-thread session init
+        private void InitSession()
+        {
+            if (_sessionReady) return;
+
+            IntPtr display = GLES.eglGetCurrentDisplay();
+            IntPtr context = GLES.eglGetCurrentContext();
+            Log("egl display=0x" + display.ToInt64().ToString("X") + " context=0x" + context.ToInt64().ToString("X"));
+            if (display == IntPtr.Zero || context == IntPtr.Zero) { Err("no current EGL context on render thread"); return; }
+
+            var binding = new OpenXR.XrGraphicsBindingOpenGLESAndroidKHR
+            {
+                type = OpenXR.XR_TYPE_GRAPHICS_BINDING_OPENGL_ES_ANDROID_KHR,
+                next = IntPtr.Zero,
+                display = display,
+                config = IntPtr.Zero,   // EGLConfig may be NULL for OpenGLES per ext notes
+                context = context
+            };
+            IntPtr bindingPtr = Marshal.AllocHGlobal(Marshal.SizeOf<OpenXR.XrGraphicsBindingOpenGLESAndroidKHR>());
+            Marshal.StructureToPtr(binding, bindingPtr, false);
+
+            var sci = new OpenXR.XrSessionCreateInfo
+            {
+                type = OpenXR.XR_TYPE_SESSION_CREATE_INFO,
+                next = bindingPtr,
+                createFlags = 0,
+                systemId = _systemId
+            };
+            int r = OpenXR.CreateSessionFn(_instance, ref sci, out _session);
+            Marshal.FreeHGlobal(bindingPtr);
+            Log("xrCreateSession=" + OpenXR.ResultName(r) + " session=" + _session);
+            if (r != OpenXR.XR_SUCCESS) { Err("xrCreateSession failed"); return; }
+
+            // reference space: LOCAL (fallback VIEW)
+            _locSpace = MakeReferenceSpace(OpenXR.XR_REFERENCE_SPACE_TYPE_LOCAL);
+            if (_locSpace == OpenXR.XR_NULL_HANDLE)
+            {
+                Log("LOCAL refspace unavailable -> VIEW");
+                _locSpace = MakeReferenceSpace(OpenXR.XR_REFERENCE_SPACE_TYPE_VIEW);
+            }
+            if (_locSpace == OpenXR.XR_NULL_HANDLE) { Err("no reference space"); return; }
+            _viewSpace = _locSpace;
+
+            // swapchain formats
+            long chosen = PickSwapchainFormat();
+            if (chosen == 0) { Err("no usable swapchain format"); return; }
+            Log("swapchain format=0x" + chosen.ToString("X"));
+
+            // two swapchains (one per eye)
+            for (int eye = 0; eye < 2; eye++)
+            {
+                var swci = new OpenXR.XrSwapchainCreateInfo
+                {
+                    type = OpenXR.XR_TYPE_SWAPCHAIN_CREATE_INFO,
+                    next = IntPtr.Zero,
+                    createFlags = 0,
+                    usageFlags = OpenXR.XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT | OpenXR.XR_SWAPCHAIN_USAGE_SAMPLED_BIT | OpenXR.XR_SWAPCHAIN_USAGE_TRANSFER_DST_BIT,
+                    format = chosen,
+                    sampleCount = 1,
+                    width = (uint)_eyeW,
+                    height = (uint)_eyeH,
+                    faceCount = 1,
+                    arraySize = 1,
+                    mipCount = 1
+                };
+                r = OpenXR.CreateSwapchainFn(_session, ref swci, out _swapchain[eye]);
+                Log("xrCreateSwapchain[" + eye + "]=" + OpenXR.ResultName(r) + " h=" + _swapchain[eye]);
+                if (r != OpenXR.XR_SUCCESS) { Err("swapchain create failed"); return; }
+
+                // enumerate images
+                uint cnt = 0;
+                r = OpenXR.EnumerateSwapchainImagesFn(_swapchain[eye], 0, out cnt, IntPtr.Zero);
+                if (r != OpenXR.XR_SUCCESS || cnt == 0) { Err("swapchain image count failed " + OpenXR.ResultName(r)); return; }
+                int stride = Marshal.SizeOf<OpenXR.XrSwapchainImageOpenGLESKHR>();
+                IntPtr buf = Marshal.AllocHGlobal((int)cnt * stride);
+                // Each image struct's .type must be pre-set to XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR or the
+                // runtime rejects the fill with XR_ERROR_VALIDATION_FAILURE(-1).
+                for (int i = 0; i < cnt; i++)
+                {
+                    var z = new OpenXR.XrSwapchainImageOpenGLESKHR { type = OpenXR.XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR };
+                    Marshal.StructureToPtr(z, IntPtr.Add(buf, i * stride), false);
+                }
+                r = OpenXR.EnumerateSwapchainImagesFn(_swapchain[eye], cnt, out cnt, buf);
+                if (r != OpenXR.XR_SUCCESS) { Marshal.FreeHGlobal(buf); Err("swapchain images failed " + OpenXR.ResultName(r)); return; }
+                _swapImages[eye] = new OpenXR.XrSwapchainImageOpenGLESKHR[cnt];
+                for (int i = 0; i < cnt; i++)
+                {
+                    var img = Marshal.PtrToStructure<OpenXR.XrSwapchainImageOpenGLESKHR>(IntPtr.Add(buf, i * stride));
+                    _swapImages[eye][i] = img;
+                }
+                Marshal.FreeHGlobal(buf);
+                Log("swapchain[" + eye + "] images=" + cnt + " tex0=" + _swapImages[eye][0].image);
+            }
+
+            // Resources (session + refspace + swapchains + images) created. BeginSession is retried per-frame
+            // in RunFrame until the session reaches READY (needs the app focused/resumed = headset worn).
+            GLES.InitFbo();
+            _sessionReady = true;
+            _running = true;
+            Log("SESSION RESOURCES READY (beginSession deferred to focus)");
+        }
+
+        // =================================================================== per-frame
+        // MAIN THREAD: pump OpenXR events (Meta rejects xrPollEvent from the render thread) + drive the
+        // session lifecycle IDLE->READY->...->FOCUSED, and call xrBeginSession once the session is begin-able.
+        private void Update()
+        {
+            if (!_sessionReady) return;
+            PumpEvents();
+
+            if (!_begun && (_sessionState == OpenXR.XR_SESSION_STATE_IDLE || _sessionState == OpenXR.XR_SESSION_STATE_READY))
+            {
+                var sbi = new OpenXR.XrSessionBeginInfo { type = OpenXR.XR_TYPE_SESSION_BEGIN_INFO, next = IntPtr.Zero, primaryViewConfigurationType = OpenXR.XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO };
+                int rb2 = OpenXR.BeginSessionFn(_session, ref sbi);
+                if (rb2 == OpenXR.XR_SUCCESS) { _begun = true; Log("xrBeginSession SUCCESS"); }
+                else LogThrottled("xrBeginSession=" + OpenXR.ResultName(rb2) + " state=" + OpenXR.SessionStateName(_sessionState));
+            }
+            if (_sessionState == OpenXR.XR_SESSION_STATE_STOPPING)
+            {
+                Log("session STOPPING -> xrEndSession");
+                try { OpenXR.EndSessionFn(_session); } catch { }
+                _begun = false;
+            }
+        }
+
+        // MAIN THREAD: apply the previous render-thread frame's poses to the eye cameras (they render in the
+        // render phase after this), and do the offline dumps (RenderTexture/Texture2D APIs are main-thread).
+        private void LateUpdate()
+        {
+            if (!_sessionReady) return;
+            DisableForeignCameras();
+            if (_hasPose) ApplyEyeCameras();
+            MaybeDump();
+            if (Time.unscaledTime - _lastLog > 1.5f)
+            {
+                _lastLog = Time.unscaledTime;
+                Log("frame(main)=" + _frame + " sessionReady=" + _sessionReady + " hasPose=" + _hasPose +
+                    " shouldRender=" + _shouldRender + " blitErr=" + _blitErrors);
+            }
+        }
+
+        // MAIN THREAD (trigger camera): the eye cameras (lower depth) already rendered this frame; queue a
+        // render-thread callback that runs after the camera finishes, so the GL/EGL context is current there.
+        private void OnPostRender()
+        {
+            if (!_instanceReady || _renderEventPtr == IntPtr.Zero) return;
+            GL.IssuePluginEvent(_renderEventPtr, FRAME_EVT);
+        }
+
+        // RENDER THREAD entry (via GL.IssuePluginEvent). This is the ONLY place touching the GL context.
+        [MonoPInvokeCallback(typeof(RenderEventDelegate))]
+        private static void OnRenderEvent(int evtId)
+        {
+            var d = _active;
+            if (d == null || evtId != FRAME_EVT) return;
+            try { d.RunFrame(); }
+            catch (Exception e) { d.Err("RunFrame threw: " + e); }
+        }
+
+        private void RunFrame()
+        {
+            if (!_sessionReady)
+            {
+                if (!_initTried) { _initTried = true; InitSession(); }
+                return;
+            }
+
+            // Frame loop runs only after the session is begun (main-thread Update pumps events + begins it).
+            if (!_begun) return;
+
+            var fwi = new OpenXR.XrFrameWaitInfo { type = OpenXR.XR_TYPE_FRAME_WAIT_INFO, next = IntPtr.Zero };
+            var fs = new OpenXR.XrFrameState { type = OpenXR.XR_TYPE_FRAME_STATE };
+            int rw = OpenXR.WaitFrameFn(_session, ref fwi, out fs);
+            if (rw != OpenXR.XR_SUCCESS) { LogThrottled("xrWaitFrame=" + OpenXR.ResultName(rw)); return; }
+            _predictedTime = fs.predictedDisplayTime;
+            _shouldRender = fs.shouldRender != 0;
+
+            long frameId;
+            var fbi = new OpenXR.XrFrameBeginInfo { type = OpenXR.XR_TYPE_FRAME_BEGIN_INFO, next = IntPtr.Zero };
+            int rb = OpenXR.BeginFrameFn(_session, ref fbi, out frameId);
+
+            IntPtr layersPtr = IntPtr.Zero;
+            uint layerCount = 0;
+            if (_shouldRender && rb >= 0)
+            {
+                if (Locate()) layerCount = RenderAndBuildLayer(out layersPtr);
+            }
+
+            var fei = new OpenXR.XrFrameEndInfo
+            {
+                type = OpenXR.XR_TYPE_FRAME_END_INFO,
+                next = IntPtr.Zero,
+                displayTime = _predictedTime,
+                environmentBlendMode = OpenXR.XR_ENVIRONMENT_BLEND_MODE_OPAQUE,
+                layerCount = layerCount,
+                layers = layersPtr
+            };
+            int re = OpenXR.EndFrameFn(_session, ref fei);
+            if (layersPtr != IntPtr.Zero) FreeLayer(layersPtr);
+            if (re != OpenXR.XR_SUCCESS) LogThrottled("xrEndFrame=" + OpenXR.ResultName(re) + " begin=" + OpenXR.ResultName(rb) + " @f=" + _frame);
+
+            _frame++;
+        }
+
+        private void PumpEvents()
+        {
+            if (OpenXR.PollEventFn == null) return;
+            if (_evtBuf == IntPtr.Zero)
+            {
+                _evtBuf = Marshal.AllocHGlobal(EVT_SIZE);
+                // zero-fill: xrPollEvent validates that .next == NULL (AllocHGlobal leaves garbage -> -1)
+                for (int i = 0; i < EVT_SIZE; i += 4) Marshal.WriteInt32(_evtBuf, i, 0);
+            }
+            for (int guard = 0; guard < 32; guard++)
+            {
+                Marshal.WriteInt32(_evtBuf, 0, OpenXR.XR_TYPE_EVENT_DATA_BUFFER);
+                int r = OpenXR.PollEventFn(_instance, _evtBuf);
+                if (r != OpenXR.XR_SUCCESS)
+                {
+                    if (r != OpenXR.XR_EVENT_UNAVAILABLE) LogThrottled("xrPollEvent=" + OpenXR.ResultName(r));
+                    break;
+                }
+                int type = Marshal.ReadInt32(_evtBuf, 0);
+                if (type == OpenXR.XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED)
+                {
+                    int state = Marshal.ReadInt32(_evtBuf, 24);   // type@0,next@8,session@16,state@24
+                    if (state != _sessionState || state == OpenXR.XR_SESSION_STATE_FOCUSED)
+                        Log("SESSION_STATE -> " + OpenXR.SessionStateName(state));
+                    _sessionState = state;
+                }
+                else Log("xrEvent type=" + type);
+            }
+        }
+
+        private bool Locate()
+        {
+            var vli = new OpenXR.XrViewLocateInfo { type = OpenXR.XR_TYPE_VIEW_LOCATE_INFO, next = IntPtr.Zero, viewConfigurationType = OpenXR.XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, displayTime = _predictedTime, space = _locSpace };
+            var vs = new OpenXR.XrViewState { type = OpenXR.XR_TYPE_VIEW_STATE };
+            int count = 2;
+            uint outCount = 0;
+            int stride = Marshal.SizeOf<OpenXR.XrView>();
+            IntPtr buf = Marshal.AllocHGlobal(stride * count);
+            for (int i = 0; i < count; i++) { Marshal.StructureToPtr(new OpenXR.XrView { type = OpenXR.XR_TYPE_VIEW }, IntPtr.Add(buf, i * stride), false); }
+            int r = OpenXR.LocateViewsFn(_session, ref vli, ref vs, (uint)count, out outCount, buf);
+            if (r != OpenXR.XR_SUCCESS || outCount != 2)
+            {
+                Marshal.FreeHGlobal(buf);
+                LogThrottled("xrLocateViews=" + OpenXR.ResultName(r) + " count=" + outCount);
+                return false;
+            }
+            if ((vs.viewStateFlags & (OpenXR.XR_VIEW_STATE_ORIENTATION_VALID_BIT | OpenXR.XR_VIEW_STATE_POSITION_VALID_BIT)) != (OpenXR.XR_VIEW_STATE_ORIENTATION_VALID_BIT | OpenXR.XR_VIEW_STATE_POSITION_VALID_BIT))
+            {
+                LogThrottled("views not fully valid flags=0x" + vs.viewStateFlags.ToString("X"));
+            }
+            for (int i = 0; i < 2; i++) _views[i] = Marshal.PtrToStructure<OpenXR.XrView>(IntPtr.Add(buf, i * stride));
+            Marshal.FreeHGlobal(buf);
+            _hasPose = true;
+            return true;
+        }
+
+        // render-thread: blit each eye RT into its swapchain image, build + return a pointer to a single
+        // projection layer. Returns layerCount (0/1); sets outPtr to the layers array pointer.
+        private uint RenderAndBuildLayer(out IntPtr outLayersPtr)
+        {
+            outLayersPtr = IntPtr.Zero;
+            int[] acquireIdx = new int[2];
+            uint[] dstTex = new uint[2];
+            for (int eye = 0; eye < 2; eye++)
+            {
+                var acq = new OpenXR.XrSwapchainImageAcquireInfo { type = OpenXR.XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO, next = IntPtr.Zero };
+                int r = OpenXR.AcquireSwapchainImageFn(_swapchain[eye], ref acq, out uint idx);
+                if (r != OpenXR.XR_SUCCESS) { LogThrottled("acquire[" + eye + "]=" + OpenXR.ResultName(r)); return 0; }
+                var wait = new OpenXR.XrSwapchainImageWaitInfo { type = OpenXR.XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO, next = IntPtr.Zero, timeout = TimeoutInfinite() };
+                r = OpenXR.WaitSwapchainImageFn(_swapchain[eye], ref wait);
+                if (r != OpenXR.XR_SUCCESS) { LogThrottled("waitSw[" + eye + "]=" + OpenXR.ResultName(r)); return 0; }
+                acquireIdx[eye] = (int)idx;
+                dstTex[eye] = _swapImages[eye][idx].image;
+            }
+
+            // blit
+            uint srcL = _texL, srcR = _texR;
+            string e1, e2;
+            bool okL = GLES.BlitRgba(srcL, dstTex[0], _eyeW, _eyeH, out e1);
+            bool okR = GLES.BlitRgba(srcR, dstTex[1], _eyeW, _eyeH, out e2);
+            if (!okL || !okR) { _blitErrors++; LogThrottled("blit L=" + okL + "(" + e1 + ") R=" + okR + "(" + e2 + ")"); }
+
+            // release
+            for (int eye = 0; eye < 2; eye++)
+            {
+                var rel = new OpenXR.XrSwapchainImageReleaseInfo { type = OpenXR.XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO, next = IntPtr.Zero };
+                OpenXR.ReleaseSwapchainImageFn(_swapchain[eye], ref rel);
+            }
+
+            // build 2 contiguous projection views + 1 projection layer, then a layers[] array of 1 pointer.
+            int viewStride = Marshal.SizeOf<OpenXR.XrCompositionLayerProjectionView>();
+            IntPtr viewsBuf = Marshal.AllocHGlobal(viewStride * 2);
+            for (int eye = 0; eye < 2; eye++)
+            {
+                var pv = new OpenXR.XrCompositionLayerProjectionView
+                {
+                    type = OpenXR.XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW,
+                    next = IntPtr.Zero,
+                    pose = _views[eye].pose,
+                    fov = _views[eye].fov,
+                    subImage = new OpenXR.XrSwapchainSubImage
+                    {
+                        swapchain = _swapchain[eye],
+                        imageRect = new OpenXR.XrRect2Di { offset = new OpenXR.XrOffset2Di { x = 0, y = 0 }, extent = new OpenXR.XrExtent2Di { width = _eyeW, height = _eyeH } },
+                        imageArrayIndex = 0
+                    }
+                };
+                Marshal.StructureToPtr(pv, IntPtr.Add(viewsBuf, eye * viewStride), false);
+            }
+
+            var proj = new OpenXR.XrCompositionLayerProjection
+            {
+                type = OpenXR.XR_TYPE_COMPOSITION_LAYER_PROJECTION,
+                next = IntPtr.Zero,
+                layerFlags = 0,
+                space = _locSpace,
+                viewCount = 2,
+                views = viewsBuf
+            };
+            IntPtr projPtr = Marshal.AllocHGlobal(Marshal.SizeOf<OpenXR.XrCompositionLayerProjection>());
+            Marshal.StructureToPtr(proj, projPtr, false);
+
+            IntPtr layersArr = Marshal.AllocHGlobal(IntPtr.Size);
+            Marshal.WriteIntPtr(layersArr, projPtr);
+
+            // stash for cleanup: we free projPtr + viewsBuf in FreeLayer(layersArr)
+            _lastProjPtr = projPtr;
+            _lastViewsBuf = viewsBuf;
+            outLayersPtr = layersArr;
+            return 1;
+        }
+
+        private IntPtr _lastProjPtr, _lastViewsBuf;
+        private void FreeLayer(IntPtr layersArr)
+        {
+            if (_lastViewsBuf != IntPtr.Zero) { Marshal.FreeHGlobal(_lastViewsBuf); _lastViewsBuf = IntPtr.Zero; }
+            if (_lastProjPtr != IntPtr.Zero) { Marshal.FreeHGlobal(_lastProjPtr); _lastProjPtr = IntPtr.Zero; }
+            Marshal.FreeHGlobal(layersArr);
+        }
+
+        // =================================================================== pose -> Unity camera
+        // Keep ONLY our eye cameras + trigger camera enabled; disable every other camera in the app (dashboard
+        // Main Camera, live/UI cameras) each frame so nothing else renders to Screen or fights our swapchain path.
+        private void DisableForeignCameras()
+        {
+            Camera[] cams = Camera.allCameras; // == enabled cameras
+            for (int i = 0; i < cams.Length; i++)
+            {
+                Camera c = cams[i];
+                if (c == null || c == _eyeCamL || c == _eyeCamR || c == _triggerCam) continue;
+                if (c.enabled) { c.enabled = false; LogThrottled("disabled foreign cam " + c.name); }
+            }
+        }
+
+        private void ApplyEyeCameras()
+        {
+            // raw XR (right-handed, -Z forward) -> Unity (left-handed, +Z forward): mirror Z.
+            if (_eyeCamL != null) ApplyOne(_eyeCamL, _rtL, _views[0]);
+            if (_eyeCamR != null) ApplyOne(_eyeCamR, _rtR, _views[1]);
+        }
+
+        private void ApplyOne(Camera cam, RenderTexture rt, OpenXR.XrView v)
+        {
+            Vector3 pos = new Vector3(v.pose.position.x, v.pose.position.y, -v.pose.position.z);
+            Quaternion rot = new Quaternion(-v.pose.orientation.x, -v.pose.orientation.y, v.pose.orientation.z, v.pose.orientation.w);
+            cam.transform.SetPositionAndRotation(pos, rot);
+            cam.projectionMatrix = FovToProjection(v.fov, cam.nearClipPlane, cam.farClipPlane);
+            cam.targetTexture = rt;
+        }
+
+        private static Matrix4x4 FovToProjection(OpenXR.XrFovf fov, float near, float far)
+        {
+            float l = (float)Math.Tan(fov.angleLeft) * near;   // negative
+            float r = (float)Math.Tan(fov.angleRight) * near;  // positive
+            float b = (float)Math.Tan(fov.angleDown) * near;   // negative
+            float t = (float)Math.Tan(fov.angleUp) * near;     // positive
+            return Matrix4x4.Frustum(l, r, b, t, near, far);
+        }
+
+        // =================================================================== api resolution
+        private bool ResolveGlobalApi()
+        {
+            OpenXR.CreateInstanceFn = OpenXR.Resolve<OpenXR.XrCreateInstance>(0, "xrCreateInstance");
+            OpenXR.DestroyInstanceFn = OpenXR.Resolve<OpenXR.XrDestroyInstanceFn>(0, "xrDestroyInstance");
+            OpenXR.EnumerateInstanceExtensionPropertiesFn = OpenXR.Resolve<OpenXR.XrEnumerateInstanceExtensionPropertiesFn>(0, "xrEnumerateInstanceExtensionProperties");
+            Log("global api: CreateInstance=" + (OpenXR.CreateInstanceFn != null) + " EnumExt=" + (OpenXR.EnumerateInstanceExtensionPropertiesFn != null));
+            return OpenXR.CreateInstanceFn != null;
+        }
+
+        private bool ResolveInstanceApi()
+        {
+            ulong i = _instance;
+            OpenXR.GetSystemFn = OpenXR.Resolve<OpenXR.XrGetSystemFn>(i, "xrGetSystem");
+            OpenXR.GetSystemPropertiesFn = OpenXR.Resolve<OpenXR.XrGetSystemPropertiesFn>(i, "xrGetSystemProperties");
+            OpenXR.GetGraphicsRequirementsOpenGLESFn = OpenXR.Resolve<OpenXR.XrGetGraphicsRequirementsOpenGLESFn>(i, "xrGetOpenGLESGraphicsRequirementsKHR");
+            OpenXR.GetInstancePropertiesFn = OpenXR.Resolve<OpenXR.XrGetInstancePropertiesFn>(i, "xrGetInstanceProperties");
+            OpenXR.EnumerateViewConfigurationViewsFn = OpenXR.Resolve<OpenXR.XrEnumerateViewConfigurationViewsFn>(i, "xrEnumerateViewConfigurationViews");
+            OpenXR.CreateSessionFn = OpenXR.Resolve<OpenXR.XrCreateSessionFn>(i, "xrCreateSession");
+            OpenXR.CreateReferenceSpaceFn = OpenXR.Resolve<OpenXR.XrCreateReferenceSpaceFn>(i, "xrCreateReferenceSpace");
+            OpenXR.CreateSwapchainFn = OpenXR.Resolve<OpenXR.XrCreateSwapchainFn>(i, "xrCreateSwapchain");
+            OpenXR.EnumerateSwapchainFormatsFn = OpenXR.Resolve<OpenXR.XrEnumerateSwapchainFormatsFn>(i, "xrEnumerateSwapchainFormats");
+            OpenXR.EnumerateSwapchainImagesFn = OpenXR.Resolve<OpenXR.XrEnumerateSwapchainImagesFn>(i, "xrEnumerateSwapchainImages");
+            OpenXR.BeginSessionFn = OpenXR.Resolve<OpenXR.XrBeginSessionFn>(i, "xrBeginSession");
+            OpenXR.PollEventFn = OpenXR.Resolve<OpenXR.XrPollEventFn>(i, "xrPollEvent");
+            OpenXR.SyncActionsFn = OpenXR.Resolve<OpenXR.XrSyncActionsFn>(i, "xrSyncActions");
+            OpenXR.WaitFrameFn = OpenXR.Resolve<OpenXR.XrWaitFrameFn>(i, "xrWaitFrame");
+            OpenXR.BeginFrameFn = OpenXR.Resolve<OpenXR.XrBeginFrameFn>(i, "xrBeginFrame");
+            OpenXR.EndFrameFn = OpenXR.Resolve<OpenXR.XrEndFrameFn>(i, "xrEndFrame");
+            OpenXR.LocateViewsFn = OpenXR.Resolve<OpenXR.XrLocateViewsFn>(i, "xrLocateViews");
+            OpenXR.AcquireSwapchainImageFn = OpenXR.Resolve<OpenXR.XrAcquireSwapchainImageFn>(i, "xrAcquireSwapchainImage");
+            OpenXR.WaitSwapchainImageFn = OpenXR.Resolve<OpenXR.XrWaitSwapchainImageFn>(i, "xrWaitSwapchainImage");
+            OpenXR.ReleaseSwapchainImageFn = OpenXR.Resolve<OpenXR.XrReleaseSwapchainImageFn>(i, "xrReleaseSwapchainImage");
+            bool ok = OpenXR.GetSystemFn != null && OpenXR.CreateSessionFn != null && OpenXR.WaitFrameFn != null && OpenXR.LocateViewsFn != null && OpenXR.EndFrameFn != null;
+            Log("instance api resolved ok=" + ok);
+            return ok;
+        }
+
+        private bool InitLoaderAndroid()
+        {
+            OpenXR.InitializeLoaderFn = OpenXR.Resolve<OpenXR.XrInitializeLoaderKHRFn>(0, "xrInitializeLoaderKHR");
+            Log("xrInitializeLoaderKHR fn resolved=" + (OpenXR.InitializeLoaderFn != null));
+            if (OpenXR.InitializeLoaderFn == null) { Err("no xrInitializeLoaderKHR export"); return false; }
+
+            IntPtr vm = AndroidJNI.GetJavaVM();
+
+            // Keep the AndroidJavaObject alive (its m_jobject is the global ref we hand to the loader;
+            // disposing it would invalidate the pointer). The loader NewGlobalRef's it internally but the
+            // pointer must remain valid at least across xrInitializeLoaderKHR.
+            _upClass = new AndroidJavaClass("com.unity3d.player.UnityPlayer");
+            _activityObj = _upClass.GetStatic<AndroidJavaObject>("currentActivity");
+            IntPtr activityGlobal = _activityObj != null ? _activityObj.GetRawObject() : IntPtr.Zero;
+            Log("android vm=0x" + vm.ToInt64().ToString("X") + " activityGlobal=0x" + activityGlobal.ToInt64().ToString("X"));
+            if (vm == IntPtr.Zero || activityGlobal == IntPtr.Zero) { Err("bad JavaVM/Activity ref"); return false; }
+
+            // instance-create pNext struct (XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR, activity field)
+            var inst = new OpenXR.XrInstanceCreateInfoAndroidKHR
+            {
+                type = OpenXR.XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR,
+                next = IntPtr.Zero,
+                applicationVM = vm,
+                applicationActivity = activityGlobal
+            };
+            _loaderAndroidPtr = Marshal.AllocHGlobal(Marshal.SizeOf<OpenXR.XrInstanceCreateInfoAndroidKHR>());
+            Marshal.StructureToPtr(inst, _loaderAndroidPtr, false);
+
+            // loader-init struct (XR_TYPE_LOADER_INIT_INFO_ANDROID_KHR, context field) -> xrInitializeLoaderKHR
+            var linit = new OpenXR.XrLoaderInitInfoAndroidKHR
+            {
+                type = OpenXR.XR_TYPE_LOADER_INIT_INFO_ANDROID_KHR,
+                next = IntPtr.Zero,
+                applicationVM = vm,
+                applicationActivity = activityGlobal   // Activity is-a Context, valid as applicationContext
+            };
+            int lsize = Marshal.SizeOf<OpenXR.XrLoaderInitInfoAndroidKHR>();
+            IntPtr initPtr = Marshal.AllocHGlobal(lsize);
+            Marshal.StructureToPtr(linit, initPtr, false);
+
+            int r = OpenXR.InitializeLoaderFn(initPtr);
+            Log("xrInitializeLoaderKHR(type=1000089000)=" + OpenXR.ResultName(r));
+            Marshal.FreeHGlobal(initPtr);
+            return r == OpenXR.XR_SUCCESS;
+        }
+
+        private bool CreateInstance(string glesExt)
+        {
+            string[] exts = _loaderAndroidPtr != IntPtr.Zero
+                ? new[] { OpenXR.ANDROID_CREATE_INSTANCE_EXT, glesExt }
+                : new[] { glesExt };
+            IntPtr[] namePtrs = new IntPtr[exts.Length];
+            for (int i = 0; i < exts.Length; i++)
+            {
+                byte[] b = Encoding.ASCII.GetBytes(exts[i] + "\0");
+                namePtrs[i] = Marshal.AllocHGlobal(b.Length);
+                Marshal.Copy(b, 0, namePtrs[i], b.Length);
+            }
+            IntPtr extArr = Marshal.AllocHGlobal(IntPtr.Size * exts.Length);
+            for (int i = 0; i < namePtrs.Length; i++) Marshal.WriteIntPtr(extArr, i * IntPtr.Size, namePtrs[i]);
+
+            var ici = new OpenXR.XrInstanceCreateInfo
+            {
+                type = OpenXR.XR_TYPE_INSTANCE_CREATE_INFO,
+                next = _loaderAndroidPtr,
+                createFlags = 0,
+                applicationInfo = new OpenXR.XrApplicationInfo
+                {
+                    applicationName = "XRSandbox",
+                    applicationVersion = 1,
+                    engineName = "Unity",
+                    engineVersion = 2022,
+                    apiVersion = MakeXrVersion(1, 0, 0)
+                },
+                enabledApiLayerCount = 0,
+                enabledApiLayerNames = IntPtr.Zero,
+                enabledExtensionCount = (uint)exts.Length,
+                enabledExtensionNames = extArr
+            };
+            int r = OpenXR.CreateInstanceFn(ref ici, out _instance);
+            Log("xrCreateInstance=" + OpenXR.ResultName(r) + " instance=" + _instance);
+            Marshal.FreeHGlobal(extArr);
+            foreach (var p in namePtrs) Marshal.FreeHGlobal(p);
+            return r == OpenXR.XR_SUCCESS;
+        }
+
+        private string DetectGlesExtension()
+        {
+            const string NEW_EXT = "XR_KHR_graphics_opengles";
+            if (OpenXR.EnumerateInstanceExtensionPropertiesFn == null) { Log("no enumExt fn"); return GLES_EXT; }
+            uint cnt = 0;
+            int r = OpenXR.EnumerateInstanceExtensionPropertiesFn(IntPtr.Zero, 0, out cnt, IntPtr.Zero);
+            if (r != OpenXR.XR_SUCCESS || cnt == 0) { Log("enumExt count=" + cnt + " r=" + OpenXR.ResultName(r)); return GLES_EXT; }
+            int stride = Marshal.SizeOf<OpenXR.XrExtensionProperties>();
+            IntPtr buf = Marshal.AllocHGlobal((int)cnt * stride);
+            r = OpenXR.EnumerateInstanceExtensionPropertiesFn(IntPtr.Zero, cnt, out cnt, buf);
+            bool hasOld = false, hasNew = false;
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < cnt && i < 80; i++)
+            {
+                var ep = Marshal.PtrToStructure<OpenXR.XrExtensionProperties>(IntPtr.Add(buf, i * stride));
+                if (ep.extensionName == GLES_EXT) hasOld = true;
+                if (ep.extensionName == NEW_EXT) hasNew = true;
+                if (i < 40) sb.Append(ep.extensionName).Append(' ');
+            }
+            Marshal.FreeHGlobal(buf);
+            Log("extensions(" + cnt + "): " + sb);
+            Log("GLES old=" + hasOld + " new=" + hasNew);
+            if (hasOld) return GLES_EXT;
+            if (hasNew) return NEW_EXT;
+            LogThrottled("WARN no GLES ext found; instance create likely fails");
+            return GLES_EXT;
+        }
+
+        private (bool, int, int) EnumerateEyeViews()
+        {
+            uint cnt = 0;
+            int r = OpenXR.EnumerateViewConfigurationViewsFn(_instance, _systemId, OpenXR.XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 0, out cnt, IntPtr.Zero);
+            if (r != OpenXR.XR_SUCCESS || cnt == 0) { Log("enumViews r=" + OpenXR.ResultName(r) + " cnt=" + cnt); return (false, 0, 0); }
+            int stride = Marshal.SizeOf<OpenXR.XrViewConfigurationView>();
+            IntPtr buf = Marshal.AllocHGlobal((int)cnt * stride);
+            for (int i = 0; i < cnt; i++) Marshal.StructureToPtr(new OpenXR.XrViewConfigurationView { type = OpenXR.XR_TYPE_VIEW_CONFIGURATION_VIEW }, IntPtr.Add(buf, i * stride), false);
+            r = OpenXR.EnumerateViewConfigurationViewsFn(_instance, _systemId, OpenXR.XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, cnt, out cnt, buf);
+            if (r != OpenXR.XR_SUCCESS || cnt == 0) { Marshal.FreeHGlobal(buf); return (false, 0, 0); }
+            var v = Marshal.PtrToStructure<OpenXR.XrViewConfigurationView>(buf);
+            Marshal.FreeHGlobal(buf);
+            return (true, (int)v.recommendedImageRectWidth, (int)v.recommendedImageRectHeight);
+        }
+
+        private long PickSwapchainFormat()
+        {
+            uint cnt = 0;
+            int r = OpenXR.EnumerateSwapchainFormatsFn(_session, 0, out cnt, IntPtr.Zero);
+            if (r != OpenXR.XR_SUCCESS || cnt == 0) { Log("enumFormats r=" + OpenXR.ResultName(r) + " cnt=" + cnt); return 0; }
+            long[] formats = new long[cnt];
+            IntPtr buf = Marshal.AllocHGlobal((int)cnt * 8);
+            r = OpenXR.EnumerateSwapchainFormatsFn(_session, cnt, out cnt, buf);
+            for (int i = 0; i < cnt; i++) formats[i] = Marshal.ReadInt64(buf, i * 8);
+            Marshal.FreeHGlobal(buf);
+            Log("formats: " + string.Join(",", Array.ConvertAll(formats, f => "0x" + f.ToString("X"))));
+            long srgb = 0x8C49; // GL_SRGB8_ALPHA8
+            long rgba = 0x8058; // GL_RGBA8
+            foreach (var f in formats) if (f == rgba) return rgba;
+            foreach (var f in formats) if (f == srgb) return srgb;
+            return formats.Length > 0 ? formats[0] : 0;
+        }
+
+        private ulong MakeReferenceSpace(int type)
+        {
+            var rsci = new OpenXR.XrReferenceSpaceCreateInfo
+            {
+                type = OpenXR.XR_TYPE_REFERENCE_SPACE_CREATE_INFO,
+                next = IntPtr.Zero,
+                referenceSpaceType = type,
+                poseInReferenceSpace = new OpenXR.XrPosef { orientation = new OpenXR.XrQuaternionf { x = 0, y = 0, z = 0, w = 1 }, position = new OpenXR.XrVector3f { x = 0, y = 0, z = 0 } }
+            };
+            int r = OpenXR.CreateReferenceSpaceFn(_session, ref rsci, out ulong space);
+            Log("xrCreateReferenceSpace type=" + type + " " + OpenXR.ResultName(r) + " space=" + space);
+            return r == OpenXR.XR_SUCCESS ? space : OpenXR.XR_NULL_HANDLE;
+        }
+
+        // =================================================================== scene build
+        private void BuildScene()
+        {
+            _rtL = new RenderTexture(_eyeW, _eyeH, 24, RenderTextureFormat.ARGB32) { name = "SbEyeL", antiAliasing = 1 };
+            _rtR = new RenderTexture(_eyeW, _eyeH, 24, RenderTextureFormat.ARGB32) { name = "SbEyeR", antiAliasing = 1 };
+            _rtL.Create(); _rtR.Create();
+            _texL = (uint)(_rtL.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
+            _texR = (uint)(_rtR.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
+            Log("eyeRT native tex L=" + _texL + " R=" + _texR);
+
+            // eye cameras
+            _eyeCamL = MakeEyeCam("EyeCamL", _rtL, 0);
+            _eyeCamR = MakeEyeCam("EyeCamR", _rtR, 1);
+
+            // trigger camera lives on THIS driver GameObject; its OnPostRender = the render-thread XR entry
+            _triggerCam = gameObject.AddComponent<Camera>();
+            _triggerCam.enabled = true;
+            _triggerCam.cullingMask = 0;
+            _triggerCam.clearFlags = CameraClearFlags.SolidColor;
+            _triggerCam.backgroundColor = Color.black;
+            _triggerCam.depth = 2;
+            _triggerCam.allowHDR = false;
+            _triggerCam.allowMSAA = false;
+            _triggerCam.targetTexture = null;
+
+            // light
+            var lightGo = new GameObject("DirLight");
+            var lt = lightGo.AddComponent<Light>();
+            lt.type = LightType.Directional;
+            lt.intensity = 1.1f;
+            lightGo.transform.rotation = Quaternion.Euler(50f, -30f, 0f);
+
+            // parallax cubes + refs (reuse handoff scene layout)
+            MakeCube("Near_GREEN", new Color(0.1f, 0.9f, 0.2f), new Vector3(0.0f, 1.4f, 1.2f), 0.45f);
+            MakeCube("Mid_RED", new Color(0.9f, 0.15f, 0.15f), new Vector3(0.55f, 1.4f, 2.6f), 0.4f);
+            MakeCube("Far_BLUE", new Color(0.2f, 0.3f, 0.95f), new Vector3(-0.55f, 1.4f, 5.0f), 0.4f);
+            MakeCube("Ref_WHITE", Color.white, new Vector3(0.0f, 1.4f, 8.5f), 0.06f, 3.0f, 0.06f);
+            MakeCube("Axis_MAGENTA", new Color(0.9f, 0.1f, 0.9f), new Vector3(0.0f, 1.4f, 0.8f), 0.18f);
+
+            _pngDir = Application.persistentDataPath + "/xr_sandbox";
+            try { Directory.CreateDirectory(_pngDir); Log("PNG dir: " + _pngDir); } catch { _pngDir = null; }
+        }
+
+        private Camera MakeEyeCam(string name, RenderTexture rt, int depth)
+        {
+            var go = new GameObject(name);
+            var cam = go.AddComponent<Camera>();
+            cam.enabled = true;
+            cam.targetTexture = rt;
+            cam.depth = depth;
+            cam.clearFlags = CameraClearFlags.SolidColor;
+            cam.backgroundColor = new Color(0.03f, 0.03f, 0.06f, 1f);
+            cam.nearClipPlane = 0.05f;
+            cam.farClipPlane = 100f;
+            cam.allowHDR = false;
+            cam.allowMSAA = false;
+            cam.forceIntoRenderTexture = true;
+            return cam;
+        }
+
+        private void MakeCube(string name, Color c, Vector3 pos, float size) { MakeCube(name, c, pos, size, size, size); }
+        private void MakeCube(string name, Color c, Vector3 pos, float sx, float sy, float sz)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            go.name = name;
+            go.transform.position = pos;
+            go.transform.localScale = new Vector3(sx, sy, sz);
+            var col = go.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            var r = go.GetComponent<Renderer>();
+            if (r != null)
+            {
+                Shader sh = Shader.Find("Universal Render Pipeline/Lit") ?? Shader.Find("Unlit/Color") ?? Shader.Find("Standard");
+                if (sh != null) { var m = new Material(sh); m.color = c; if (m.HasProperty("_Color")) m.SetColor("_Color", c); if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", c); r.sharedMaterial = m; }
+                else LogThrottled("no usable shader for " + name);
+            }
+        }
+
+        // =================================================================== dump
+        private void MaybeDump()
+        {
+            if (_pngDir == null || _dumpSamples >= MAX_SAMPLES) return;
+            if (_frame < 5) return;
+            if (Time.unscaledTime - _lastDump < 1.0f) return;
+            _lastDump = Time.unscaledTime;
+            _dumpSamples++;
+            int id = _dumpSamples;
+            try
+            {
+                Texture2D L = ReadTex(_rtL), R = ReadTex(_rtR);
+                if (L == null || R == null) { LogThrottled("dump null L=" + (L != null) + " R=" + (R != null)); return; }
+                File.WriteAllBytes(Path.Combine(_pngDir, "sb_eyeL_" + id.ToString("D3") + ".png"), L.EncodeToPNG());
+                File.WriteAllBytes(Path.Combine(_pngDir, "sb_eyeR_" + id.ToString("D3") + ".png"), R.EncodeToPNG());
+                var lp = L.GetPixels32(); var rp = R.GetPixels32();
+                float mad = MeanAbsDiff(lp, rp);
+                var sbs = new Texture2D(L.width * 2, L.height, TextureFormat.RGBA32, false);
+                sbs.SetPixels32(0, 0, L.width, L.height, lp);
+                sbs.SetPixels32(L.width, 0, R.width, R.height, rp);
+                sbs.Apply(false);
+                File.WriteAllBytes(Path.Combine(_pngDir, "sb_sbs_" + id.ToString("D3") + ".png"), sbs.EncodeToPNG());
+                Log("DUMPED #" + id + " LxR=" + L.width + "x" + L.height + " LR_meanAbsDiff=" + mad.ToString("F2") + " (>0=parallax)");
+                Destroy(L); Destroy(R); Destroy(sbs);
+            }
+            catch (Exception e) { Err("dump threw: " + e); }
+        }
+
+        private Texture2D ReadTex(RenderTexture rt)
+        {
+            if (rt == null || !rt.IsCreated()) return null;
+            RenderTexture prev = RenderTexture.active;
+            try
+            {
+                RenderTexture.active = rt;
+                var tex = new Texture2D(rt.width, rt.height, TextureFormat.RGBA32, false);
+                tex.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0, false);
+                tex.Apply(false, false);
+                return tex;
+            }
+            catch (Exception e) { LogThrottled("ReadTex threw: " + e.Message); return null; }
+            finally { RenderTexture.active = prev; }
+        }
+
+        private static float MeanAbsDiff(Color32[] a, Color32[] b)
+        {
+            int n = Mathf.Min(a.Length, b.Length); long sum = 0; int cnt = 0;
+            for (int i = 0; i < n; i += 37)
+            {
+                var x = a[i]; var y = b[i];
+                sum += Mathf.Abs(x.r - y.r) + Mathf.Abs(x.g - y.g) + Mathf.Abs(x.b - y.b); cnt++;
+            }
+            return cnt > 0 ? (float)sum / cnt : 0f;
+        }
+
+        // =================================================================== misc
+        private static ulong MakeXrVersion(int major, int minor, int patch)
+            => ((ulong)major << 48) | ((ulong)minor << 40) | (ulong)patch;
+
+        private static long TimeoutInfinite()
+            => unchecked((long)0xFFFFFFFFFFFFFFFF); // XR_INFINITE_DURATION (-1)
+
+        // structureType constants not in OpenXR.cs (core enums)
+        private const int XR_SYSTEM_GET_INFO_TYPE = 4;
+        private const int XR_SYSTEM_PROPERTIES_TYPE = 5;
+        private const int XR_FRAME_DISCARDED = 1; // XR_FRAME_DISCARDED? (success-range)
+
+        private void Log(string s) { Debug.Log("[XRsb] " + s); }
+        private void LogThrottled(string s) { if (Time.unscaledTime - _lastLog > 0.8f) { _lastLog = Time.unscaledTime; Debug.Log("[XRsb] " + s); } }
+        private void Err(string s) { _errCount++; Debug.LogError("[XRsb][ERR#" + _errCount + "] " + s); }
+
+        private void OnDestroy()
+        {
+            try
+            {
+                if (_rtL != null) { _rtL.Release(); Destroy(_rtL); }
+                if (_rtR != null) { _rtR.Release(); Destroy(_rtR); }
+                if (_session != 0 && OpenXR.EndSessionFn != null) OpenXR.EndSessionFn(_session);
+            }
+            catch (Exception e) { Log("OnDestroy: " + e.Message); }
+        }
+    }
+}

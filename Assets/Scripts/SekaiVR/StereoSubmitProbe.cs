@@ -32,9 +32,9 @@ namespace Sekai.VR
 		private static void Init()
 		{
 			if (Application.platform != RuntimePlatform.Android) return;
-			// B2 (manual-per-eye) build: probe ON by default. libOVRPlugin.so is now packaged by hand; Unity XR
-			// loader is OFF (VRBuildTool) so this probe is the ONLY renderer/submitter against the OVRPlugin session.
-			if (PlayerPrefs.GetInt("SEKAI_PROBE_STEREO", 1) != 1) { Debug.Log("[SekaiVR][probe] disabled by flag"); return; }
+			// OFF by default from C1 on: the OVRPlugin manual-submit path is dead (v74 has no managed session APIs)
+			// and this probe disables allCameras, which would fight the raw-OpenXR driver. Use XRSandboxDriver now.
+			if (PlayerPrefs.GetInt("SEKAI_PROBE_STEREO", 0) != 1) { Debug.Log("[SekaiVR][probe] disabled by flag"); return; }
 			GameObject go = new GameObject("SekaiVR StereoSubmitProbe");
 			UnityEngine.Object.DontDestroyOnLoad(go);
 			go.AddComponent<StereoSubmitProbe>();

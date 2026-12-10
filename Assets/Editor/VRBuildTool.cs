@@ -39,6 +39,9 @@ public static class VRBuildTool
 	// B2 = manual per-eye via Meta OVRPlugin (libOVRPlugin.so packaged by hand; Unity XR loader OFF so
 	// OVRManager/OVRPlugin owns the session). StereoSubmitProbe renders each eye single-view + EnqueueSubmitLayer.
 	private const string OutApkB2 = OutDir + @"\SekaiVL-Quest-B2.apk";
+	// C1 = raw-OpenXR manual per-eye driver (ported from D:\XRSandbox) validated INSIDE the full fork.
+	// Synthetic parallax content first (loop-in-fork proof); live-camera wiring is C2 (needs a cached chart).
+	private const string OutApkC1 = OutDir + @"\SekaiVL-Quest-C1.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -261,6 +264,17 @@ public static class VRBuildTool
 		PlayerPrefs.SetInt("SEKAI_PROBE_STEREO", 1);
 		PlayerPrefs.Save();
 		BuildAndroidCore(OutApkB2);
+	}
+
+	[MenuItem("SekaiVR/Build Quest C1 APK (raw OpenXR driver in fork)")]
+	public static void BuildAndroidC1()
+	{
+		// Raw OpenXR driver ON; the dead OVRPlugin probe + ManualStereo OFF (they disable cameras and would fight).
+		PlayerPrefs.DeleteKey("SEKAI_OPENXR");        // driver default = on (1)
+		PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");  // probe default = off (0)
+		PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");    // manual OVRPlugin default = off (0)
+		PlayerPrefs.Save();
+		BuildAndroidCore(OutApkC1);
 	}
 
 	[MenuItem("SekaiVR/Build PC (Windows)")]
