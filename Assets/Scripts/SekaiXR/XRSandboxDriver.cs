@@ -549,8 +549,9 @@ namespace XRSandbox
                 _marker.transform.position = mid + avgF * 2.5f;
                 _marker.SetActive(true);
             }
-            if (_eyeCamL != null) _eyeCamL.Render();
-            if (_eyeCamR != null) _eyeCamR.Render();
+            // C1g: NO manual cam.Render(). Eye cams are enabled=true => URP auto-renders them into their
+            // targetTexture each frame (manual Camera.Render() only cleared without drawing geometry on GLES).
+            // Pose/target for THIS frame was just set; rendering happens in the render phase (after LateUpdate).
 
             _eyeRenderCalls++;
             if (_eyeRenderCalls <= 3 || Time.unscaledTime - _lastRtProbe > 2f)
@@ -874,7 +875,7 @@ namespace XRSandbox
         {
             var go = new GameObject(name);
             var cam = go.AddComponent<Camera>();
-            cam.enabled = false;           // manual render only (Unity won't auto-render these in this fork)
+            cam.enabled = true;            // C1g: URP auto-render into targetTexture (manual Render cleared-only on GLES)
             cam.targetTexture = rt;
             cam.depth = depth;
             if (_stockRendererIndex >= 0)

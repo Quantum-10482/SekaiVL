@@ -60,6 +60,10 @@ public static class VRBuildTool
 	// frame) + pure-black eye clear. Separates "frustum/pose miss" (marker appears, MAD>0) from "manual Render draws
 	// no geometry at all" (still black) -> latter means switch to camera Stack / RenderSingleCamera in C1g.
 	private const string OutApkC1f = OutDir + @"\SekaiVL-Quest-C1f.apk";
+	// C1g = C1f but eye cams enabled=true (URP auto-render) instead of manual camera.Render(). C1f proved manual
+	// Render only clears (no geometry) on GLES; C1c's auto-render "failure" was untested with a centered marker
+	// (likely just frustum-miss due to the ~30deg head pitch). This isolates auto vs manual rendering.
+	private const string OutApkC1g = OutDir + @"\SekaiVL-Quest-C1g.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -343,6 +347,16 @@ public static class VRBuildTool
 		PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
 		PlayerPrefs.Save();
 		BuildAndroidCore(OutApkC1f);
+	}
+
+	[MenuItem("SekaiVR/Build Quest C1g APK (eye cams enabled=true auto-render)")]
+	public static void BuildAndroidC1g()
+	{
+		PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+		PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+		PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+		PlayerPrefs.Save();
+		BuildAndroidCore(OutApkC1g);
 	}
 
 	[MenuItem("SekaiVR/Build PC (Windows)")]
