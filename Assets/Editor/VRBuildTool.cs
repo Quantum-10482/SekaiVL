@@ -17,13 +17,13 @@ public static class VRBuildTool
 	private const string CoreScene = "Assets/Sekai/Scenes/Core.unity";
 
 	private const string OutDir = @"D:\QuestBuild\out";
-	// PROBE: Multi Pass render path. Hypothesis: GL_INVALID_OPERATION came from Unity XR auto-stereo =
-	// Single Pass Instanced (multiview), which SekaiRenderer's custom-MRT features don't support.
-	// Multi Pass = two normal single-view renders (SekaiRenderer runs each eye as an ordinary pass),
-	// Unity still auto-submits stereo. If this removes the GL spam + gives real stereo, we skip the
-	// manual compositor entirely. Re-enable Unity XR loader + immersive launch for this.
-	private const bool USE_UNITY_XR_LOADER = true;
-	private const bool AUTO_START_XR = true;
+	// B2 = manual per-eye (author ReSekaiVR model, Quest port). B1/B1b proved SekaiRenderer is fundamentally
+	// incompatible with Unity XR auto-stereo (features off -> GL still ~1094/20s). So we turn the Unity XR
+	// loader OFF entirely (kills auto-render + its GL spam) and let Meta OVRPlugin own the session; the app
+	// still launches immersive via the explicit VR manifest category. StereoSubmitProbe renders each eye via
+	// a plain single-view camera.Render() (known-safe) and submits with OVRPlugin.EnqueueSubmitLayer.
+	private const bool USE_UNITY_XR_LOADER = false;
+	private const bool AUTO_START_XR = false;
 	private const bool XR_MULTI_PASS = true;
 	private const string OutApk = OutDir + @"\SekaiVL-Quest.apk";
 	// Chart-free stereo SUBMIT probe build (Task 1 / Plan B isolation). Separate path so the real build is
@@ -36,6 +36,9 @@ public static class VRBuildTool
 	// B1b = B1 + per-pass execution logging in ScriptableRenderer.ExecuteBlock (XR-gated) to attribute the
 	// residual GL_INVALID_OPERATION to the exact pass class that runs right before the first error.
 	private const string OutApkB1b = OutDir + @"\SekaiVL-Quest-B1b.apk";
+	// B2 = manual per-eye via Meta OVRPlugin (libOVRPlugin.so packaged by hand; Unity XR loader OFF so
+	// OVRManager/OVRPlugin owns the session). StereoSubmitProbe renders each eye single-view + EnqueueSubmitLayer.
+	private const string OutApkB2 = OutDir + @"\SekaiVL-Quest-B2.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -98,10 +101,13 @@ public static class VRBuildTool
 			}
 			else
 			{
-				// 2D-boot / manual-per-eye path: NO Unity XR loader -> OpenXR won't inject the
-				// com.oculus.intent.category.VR manifest entry -> app launches as a plain 2D window.
+				// B2 manual-per-eye path: NO Unity XR loader -> Unity never auto-renders/owns the XR session
+				// (kills SekaiRenderer-under-XR GL spam). Immersive launch still happens because our explicit
+				// Assets/Plugins/Android/AndroidManifest.xml declares com.oculus.intent.category.VR + vr_only.
+				// Meta OVRPlugin (libOVRPlugin.so packaged manually) owns the session via OVRManager.
+				bool unassigned = XRPackageMetadataStore.UnassignLoader(mgr, "Unity.XR.OpenXR.OpenXRLoader", BuildTargetGroup.Android);
 				mgr.TrySetLoaders(new System.Collections.Generic.List<UnityEngine.XR.Management.XRLoader>());
-				Debug.Log("[SekaiVR] Unity XR loaders cleared (2D boot, no VR manifest injection)");
+				Debug.Log("[SekaiVR] Unity XR loader UNASSIGNED=" + unassigned + " + loaders cleared (B2 manual-per-eye, OVRPlugin session)");
 			}
 
 			// Auto-start XR at boot (immersive) for the Multi Pass probe.
@@ -242,6 +248,15 @@ public static class VRBuildTool
 		PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
 		PlayerPrefs.Save();
 		BuildAndroidCore(OutApkB1b);
+	}
+
+	[MenuItem("SekaiVR/Build Quest B2 APK (manual per-eye via OVRPlugin)")]
+	public static void BuildAndroidB2()
+	{
+		// Probe must be ON for B2 (it is the manual per-eye renderer/submitter against the OVRPlugin session).
+		PlayerPrefs.SetInt("SEKAI_PROBE_STEREO", 1);
+		PlayerPrefs.Save();
+		BuildAndroidCore(OutApkB2);
 	}
 
 	[MenuItem("SekaiVR/Build PC (Windows)")]

@@ -32,9 +32,9 @@ namespace Sekai.VR
 		private static void Init()
 		{
 			if (Application.platform != RuntimePlatform.Android) return;
-			// OFF by default from B1 build on (libOVRPlugin.so never got packaged -> the manual-submit probe is a
-			// dead end). Re-enable via: adb shell "setprop ..." not applicable -> PlayerPrefs.SetInt("SEKAI_PROBE_STEREO",1).
-			if (PlayerPrefs.GetInt("SEKAI_PROBE_STEREO", 0) != 1) { Debug.Log("[SekaiVR][probe] disabled by flag"); return; }
+			// B2 (manual-per-eye) build: probe ON by default. libOVRPlugin.so is now packaged by hand; Unity XR
+			// loader is OFF (VRBuildTool) so this probe is the ONLY renderer/submitter against the OVRPlugin session.
+			if (PlayerPrefs.GetInt("SEKAI_PROBE_STEREO", 1) != 1) { Debug.Log("[SekaiVR][probe] disabled by flag"); return; }
 			GameObject go = new GameObject("SekaiVR StereoSubmitProbe");
 			UnityEngine.Object.DontDestroyOnLoad(go);
 			go.AddComponent<StereoSubmitProbe>();
@@ -93,6 +93,10 @@ namespace Sekai.VR
 				Debug.LogError("[SekaiVR][probe] ABORT: no OVRPlugin.EnqueueSubmitLayer (Meta SDK missing/reflected wrong) -> cannot test submit path");
 				return;
 			}
+
+			// B2: with the Unity XR loader OFF, nothing opens an OVRPlugin/OpenXR session unless we bootstrap it.
+			// Meta's OVRManager drives OVRPlugin init + session + frame events -> required for EnqueueSubmitLayer.
+			EnsureOVRSession();
 
 			BuildTestScene();
 
@@ -256,9 +260,10 @@ namespace Sekai.VR
 			probeCam.transform.position = basePos;
 			probeCam.targetTexture = null;
 
-			bool ok = Submit();
+			bool sessionReady = IsReady();
+			bool ok = sessionReady && Submit();
 			if (ok) submitEverSucceeded = true;
-			else if (!submitFailLogged) { submitFailLogged = true; Debug.LogError("[SekaiVR][probe] EnqueueSubmitLayer returned FALSE (compositor rejected the layer) at frame=" + frame); }
+			else if (sessionReady && !submitFailLogged) { submitFailLogged = true; Debug.LogError("[SekaiVR][probe] EnqueueSubmitLayer returned FALSE (compositor rejected the layer) at frame=" + frame); }
 
 			MaybeDump(ok);
 
@@ -267,7 +272,7 @@ namespace Sekai.VR
 				lastLog = Time.unscaledTime;
 				string init = ProbeInitialized();
 				string pose = ProbeEyePoses();
-				Debug.Log("[SekaiVR][probe] frame=" + frame + " submit=" + ok +
+				Debug.Log("[SekaiVR][probe] frame=" + frame + " ready=" + sessionReady + " submit=" + ok +
 				          " everOK=" + submitEverSucceeded + " init=" + init + " " + pose);
 			}
 			frame++;
@@ -416,6 +421,33 @@ namespace Sekai.VR
 			try { foreach (Type t in ovrPluginType.Assembly.GetTypes()) if (t.Name == simple) return t; }
 			catch { }
 			return null;
+		}
+
+		// Add Meta's OVRManager (global namespace) so OVRPlugin opens/owns an OpenXR session without Unity XR.
+		private void EnsureOVRSession()
+		{
+			Type mgrType = FindType("OVRManager");
+			if (mgrType == null) { Debug.LogError("[SekaiVR][probe] OVRManager type not found -> no OVRPlugin session (check Meta SDK asm)"); return; }
+			if (FindObjectOfType(mgrType) != null) { Debug.Log("[SekaiVR][probe] OVRManager already present"); return; }
+			Component c = gameObject.AddComponent(mgrType);
+			Debug.Log("[SekaiVR][probe] added OVRManager=" + (c != null) + " (drives OVRPlugin/OpenXR session)");
+		}
+
+		private bool IsReady()
+		{
+			if (getInitialized == null) return true; // method absent -> don't block, let Submit log its own outcome
+			try
+			{
+				object v = getInitialized.Invoke(null, null);
+				if (v is bool) return (bool)v;
+				if (v != null)
+				{
+					FieldInfo b = v.GetType().GetField("Value");
+					if (b != null) { object bv = b.GetValue(v); return bv != null && Convert.ToInt64(bv) != 0; }
+				}
+			}
+			catch { }
+			return false;
 		}
 
 		private object MakePosefIdentity()
