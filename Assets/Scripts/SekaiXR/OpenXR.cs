@@ -441,8 +441,10 @@ namespace XRSandbox
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrWaitSwapchainImageFn(ulong swapchain, ref XrSwapchainImageWaitInfo info);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrReleaseSwapchainImageFn(ulong swapchain, ref XrSwapchainImageReleaseInfo info);
 
-        // Direct exports from libopenxr_loader.so.
-        [DllImport("openxr_loader", CallingConvention = CallingConvention.Cdecl)]
+        // Direct exports from the bundled OpenXR loader. NOTE: file renamed to libsekaixr_loader.so because the
+        // Unity OpenXR package (com.unity.xr.openxr) makes Unity strip a lib literally named libopenxr_loader.so
+        // from the APK; a unique name packs fine and System.loadLibrary maps "sekaixr_loader" -> libsekaixr_loader.so.
+        [DllImport("sekaixr_loader", CallingConvention = CallingConvention.Cdecl)]
         public static extern int xrGetInstanceProcAddr(ulong instance,
             [MarshalAs(UnmanagedType.LPStr)] string name, out IntPtr function);
 
