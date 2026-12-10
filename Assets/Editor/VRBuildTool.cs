@@ -56,6 +56,10 @@ public static class VRBuildTool
 	// C1e = C1d + RT-pixel probes (hasPose/eyeRenderCalls/view poses/eye-RT nonBgPx+avgRGB, unconditional + post-render).
 	// Logging only - separates "manual Render never ran" from "ran but RT not written" from "written but culled empty".
 	private const string OutApkC1e = OutDir + @"\SekaiVL-Quest-C1e.apk";
+	// C1f = C1e + guaranteed dead-center bright marker (shared world point on the eye avg ray, repositioned per
+	// frame) + pure-black eye clear. Separates "frustum/pose miss" (marker appears, MAD>0) from "manual Render draws
+	// no geometry at all" (still black) -> latter means switch to camera Stack / RenderSingleCamera in C1g.
+	private const string OutApkC1f = OutDir + @"\SekaiVL-Quest-C1f.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -329,6 +333,16 @@ public static class VRBuildTool
 		PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
 		PlayerPrefs.Save();
 		BuildAndroidCore(OutApkC1e);
+	}
+
+	[MenuItem("SekaiVR/Build Quest C1f APK (dead-center marker + black clear)")]
+	public static void BuildAndroidC1f()
+	{
+		PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+		PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+		PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+		PlayerPrefs.Save();
+		BuildAndroidCore(OutApkC1f);
 	}
 
 	[MenuItem("SekaiVR/Build PC (Windows)")]

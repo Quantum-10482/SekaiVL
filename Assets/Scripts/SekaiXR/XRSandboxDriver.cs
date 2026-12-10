@@ -36,6 +36,7 @@ namespace XRSandbox
         private uint _texL, _texR;
         private int _eyeW, _eyeH;
         private int _stockRendererIndex = -1;
+        private GameObject _marker; // C1f: guaranteed dead-center parallax marker to separate "no geometry" from "frustum miss"
 
         // ---- per-frame located raw views (native coords, for the layer) ----
         private OpenXR.XrView[] _views = new OpenXR.XrView[2];
@@ -536,20 +537,33 @@ namespace XRSandbox
 
         private void ApplyEyeCameras()
         {
-            // raw XR (right-handed, -Z forward) -> Unity (left-handed, +Z forward): mirror Z.
-            if (_eyeCamL != null) ApplyOne(_eyeCamL, _rtL, _views[0]);
-            if (_eyeCamR != null) ApplyOne(_eyeCamR, _rtR, _views[1]);
+            // C1f: position both eye cams, place ONE shared bright marker dead-center on their average view ray
+            // (shared world point => L/R parallax; on-axis => guaranteed in frustum), THEN render each.
+            PoseOne(_eyeCamL, _rtL, _views[0]);
+            PoseOne(_eyeCamR, _rtR, _views[1]);
+            if (_marker != null && _eyeCamL != null && _eyeCamR != null)
+            {
+                Vector3 mid = (_eyeCamL.transform.position + _eyeCamR.transform.position) * 0.5f;
+                Vector3 avgF = (_eyeCamL.transform.forward + _eyeCamR.transform.forward);
+                if (avgF.sqrMagnitude < 1e-6f) avgF = Vector3.forward; else avgF.Normalize();
+                _marker.transform.position = mid + avgF * 2.5f;
+                _marker.SetActive(true);
+            }
+            if (_eyeCamL != null) _eyeCamL.Render();
+            if (_eyeCamR != null) _eyeCamR.Render();
+
             _eyeRenderCalls++;
-            // C1e PROBE (one variable = logging only): did Render actually write the eye RT, and where is the cam?
             if (_eyeRenderCalls <= 3 || Time.unscaledTime - _lastRtProbe > 2f)
             {
                 _lastRtProbe = Time.unscaledTime;
                 ProbeRt(_rtL, "L"); ProbeRt(_rtR, "R");
                 Vector3 p = _eyeCamL != null ? _eyeCamL.transform.position : Vector3.zero;
                 Vector3 fw = _eyeCamL != null ? _eyeCamL.transform.forward : Vector3.zero;
+                Vector3 mp = _marker != null ? _marker.transform.position : Vector3.zero;
                 Log("eyeProbe calls=" + _eyeRenderCalls + " hasPose=" + _hasPose +
                     " camL pos=(" + p.x.ToString("F2") + "," + p.y.ToString("F2") + "," + p.z.ToString("F2") + ")" +
-                    " fwd=(" + fw.x.ToString("F2") + "," + fw.y.ToString("F2") + "," + fw.z.ToString("F2") + ")");
+                    " fwd=(" + fw.x.ToString("F2") + "," + fw.y.ToString("F2") + "," + fw.z.ToString("F2") + ")" +
+                    " marker=(" + mp.x.ToString("F2") + "," + mp.y.ToString("F2") + "," + mp.z.ToString("F2") + ")");
             }
         }
 
@@ -585,14 +599,14 @@ namespace XRSandbox
             finally { RenderTexture.active = prev; if (t != null) Destroy(t); }
         }
 
-        private void ApplyOne(Camera cam, RenderTexture rt, OpenXR.XrView v)
+        private void PoseOne(Camera cam, RenderTexture rt, OpenXR.XrView v)
         {
+            if (cam == null) return;
             Vector3 pos = new Vector3(v.pose.position.x, v.pose.position.y, -v.pose.position.z);
             Quaternion rot = new Quaternion(-v.pose.orientation.x, -v.pose.orientation.y, v.pose.orientation.z, v.pose.orientation.w);
             cam.transform.SetPositionAndRotation(pos, rot);
             cam.projectionMatrix = FovToProjection(v.fov, cam.nearClipPlane, cam.farClipPlane);
             cam.targetTexture = rt;
-            cam.Render();   // manual per-eye render (camera.enabled=false; needs forceIntoRenderTexture=true)
         }
 
         private static Matrix4x4 FovToProjection(OpenXR.XrFovf fov, float near, float far)
@@ -848,6 +862,10 @@ namespace XRSandbox
             MakeCube("Ref_WHITE", Color.white, new Vector3(0.0f, 1.4f, 8.5f), 0.06f, 3.0f, 0.06f);
             MakeCube("Axis_MAGENTA", new Color(0.9f, 0.1f, 0.9f), new Vector3(0.0f, 1.4f, 0.8f), 0.18f);
 
+            // C1f: bright marker, repositioned each frame dead-center on the eye average ray (see ApplyEyeCameras).
+            MakeCube("Marker_YELLOW", new Color(1f, 0.9f, 0.0f), new Vector3(0f, 0f, 2.5f), 0.6f);
+            _marker = GameObject.Find("Marker_YELLOW");
+
             _pngDir = Application.persistentDataPath + "/xr_sandbox";
             try { Directory.CreateDirectory(_pngDir); Log("PNG dir: " + _pngDir); } catch { _pngDir = null; }
         }
@@ -870,7 +888,7 @@ namespace XRSandbox
                 catch (Exception e) { LogThrottled("SetRenderer(" + _stockRendererIndex + ") threw: " + e.Message); }
             }
             cam.clearFlags = CameraClearFlags.SolidColor;
-            cam.backgroundColor = new Color(0.03f, 0.03f, 0.06f, 1f);
+            cam.backgroundColor = new Color(0f, 0f, 0f, 1f); // C1f: pure black clear so ProbeRt avgRGB distinguishes "bg only" vs "geometry drawn"
             cam.nearClipPlane = 0.05f;
             cam.farClipPlane = 100f;
             cam.allowHDR = false;
