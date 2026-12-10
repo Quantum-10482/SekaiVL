@@ -68,6 +68,11 @@ public static class VRBuildTool
 	// which matched the OverdrawRenderer (index 3) -> drew nothing -> black RT. Also logs every renderer (name/type/
 	// feature count) once. Key new fact: sandbox was Built-in RP, fork is URP, so the offscreen-camera path differs.
 	private const string OutApkC1h = OutDir + @"\SekaiVL-Quest-C1h.apk";
+	// Temporary 2D download build: no VR category (plain LAUNCHER 2D window where the OnGUI dashboard is
+	// clickable + can fetch), driver disabled via SEKAI_2D define. Same package+debug-signature so `install -r`
+	// keeps the existing bundle cache; user enters the live once to pull missing entrance bundles, then we
+	// rebuild the VR (C2) package. Restores the VR AndroidManifest afterwards so the repo/VR builds stay intact.
+	private const string OutApk2D = OutDir + @"\SekaiVL-Quest-2DDownload.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -371,6 +376,62 @@ public static class VRBuildTool
 		PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
 		PlayerPrefs.Save();
 		BuildAndroidCore(OutApkC1h);
+	}
+
+	// One-off 2D build so the user can enter the live via the (clickable) OnGUI dashboard and pull missing
+	// entrance bundles into the cache. Non-immersive manifest + driver off; VR manifest & defines restored after.
+	[MenuItem("SekaiVR/Build Quest 2DDownload APK (fetch bundles)")]
+	public static void BuildAndroid2DDownload()
+	{
+		string manifestPath = System.IO.Path.Combine(UnityEngine.Application.dataPath, "Plugins/Android/AndroidManifest.xml");
+		string backup = manifestPath + ".vrbak";
+		string originalManifest = null;
+		string originalDefines = null;
+		try
+		{
+			originalManifest = System.IO.File.Exists(manifestPath) ? System.IO.File.ReadAllText(manifestPath) : null;
+			if (originalManifest != null) System.IO.File.WriteAllText(backup, originalManifest);
+			// 2D manifest: LAUNCHER only, no Oculus VR category, no vr_only -> runs as a normal 2D window.
+			const string twoD = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<manifest xmlns:android=""http://schemas.android.com/apk/res/android"">
+  <uses-feature android:name=""android.hardware.vr.headtracking"" android:required=""false"" />
+  <application>
+    <activity
+      android:name=""com.unity3d.player.UnityPlayerActivity""
+      android:configChanges=""fontScale|keyboard|keyboardHidden|locale|mnc|mcc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|touchscreen""
+      android:launchMode=""singleTask""
+      android:screenOrientation=""landscape"">
+      <intent-filter>
+        <action android:name=""android.intent.action.MAIN"" />
+        <category android:name=""android.intent.category.LAUNCHER"" />
+      </intent-filter>
+      <meta-data android:name=""unityplayer.ForwardNativeEventsToDalvik"" android:value=""true"" />
+    </activity>
+  </application>
+</manifest>
+";
+			System.IO.File.WriteAllText(manifestPath, twoD);
+			AssetDatabase.Refresh();
+
+			originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+			if (string.IsNullOrEmpty(originalDefines)) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, "SEKAI_2D");
+			else if (!originalDefines.Contains("SEKAI_2D")) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines + ";SEKAI_2D");
+
+			BuildAndroidCore(OutApk2D);
+		}
+		catch (System.Exception e)
+		{
+			Debug.LogError("[SekaiVR] 2D build threw: " + e);
+		}
+		finally
+		{
+			// restore VR manifest + defines so the repo / future VR builds are unaffected
+			if (originalManifest != null && System.IO.File.Exists(manifestPath)) System.IO.File.WriteAllText(manifestPath, originalManifest);
+			if (System.IO.File.Exists(backup)) System.IO.File.Delete(backup);
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			AssetDatabase.Refresh();
+			Debug.Log("[SekaiVR] 2D build done; VR manifest + defines restored.");
+		}
 	}
 
 	[MenuItem("SekaiVR/Build PC (Windows)")]

@@ -12,6 +12,10 @@ namespace XRSandbox
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Init()
         {
+#if SEKAI_2D
+            // 2D download build: never run the OpenXR driver (no VR session; it would disable the dashboard camera).
+            return;
+#else
             if (Application.platform != RuntimePlatform.Android) return;
             if (PlayerPrefs.GetInt("SEKAI_OPENXR", 1) != 1) { Debug.Log("[XRsb] driver disabled by flag"); return; }
             if (Object.FindObjectOfType<XRSandboxDriver>() != null) return; // single instance
@@ -19,6 +23,7 @@ namespace XRSandbox
             Object.DontDestroyOnLoad(go);
             go.AddComponent<XRSandboxDriver>();
             Debug.Log("[XRsb] driver spawned (C1 loop-in-fork; synthetic parallax content)");
+#endif
         }
     }
 }
