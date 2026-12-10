@@ -32,8 +32,9 @@ namespace Sekai.VR
 		private static void Init()
 		{
 			if (Application.platform != RuntimePlatform.Android) return;
-			// On-by-default for this debug build. Flip off with: PlayerPrefs.SetInt("SEKAI_PROBE_STEREO", 0).
-			if (PlayerPrefs.GetInt("SEKAI_PROBE_STEREO", 1) != 1) { Debug.Log("[SekaiVR][probe] disabled by flag"); return; }
+			// OFF by default from B1 build on (libOVRPlugin.so never got packaged -> the manual-submit probe is a
+			// dead end). Re-enable via: adb shell "setprop ..." not applicable -> PlayerPrefs.SetInt("SEKAI_PROBE_STEREO",1).
+			if (PlayerPrefs.GetInt("SEKAI_PROBE_STEREO", 0) != 1) { Debug.Log("[SekaiVR][probe] disabled by flag"); return; }
 			GameObject go = new GameObject("SekaiVR StereoSubmitProbe");
 			UnityEngine.Object.DontDestroyOnLoad(go);
 			go.AddComponent<StereoSubmitProbe>();

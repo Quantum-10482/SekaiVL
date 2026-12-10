@@ -29,6 +29,10 @@ public static class VRBuildTool
 	// Chart-free stereo SUBMIT probe build (Task 1 / Plan B isolation). Separate path so the real build is
 	// never overwritten and the probe package is unambiguous for adb install.
 	private const string OutApkProbe = OutDir + @"\SekaiVL-Quest-probe.apk";
+	// B1 (feature-disable) probe: tests whether the Sekai RendererFeatures are the XR GL_INVALID_OPERATION
+	// source. Sekai custom passes short-circuit on PlatformAutoDetect.isXRMobile; StereoSubmitProbe is off.
+	// Dashboard boots through SekaiRenderer under Unity XR auto-stereo -> logcat GL count + visibility = verdict.
+	private const string OutApkB1 = OutDir + @"\SekaiVL-Quest-B1.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -218,6 +222,15 @@ public static class VRBuildTool
 		PlayerPrefs.SetInt("SEKAI_PROBE_STEREO", 1);
 		PlayerPrefs.Save();
 		BuildAndroidCore(OutApkProbe);
+	}
+
+	[MenuItem("SekaiVR/Build Quest B1 APK (Sekai features off under XR)")]
+	public static void BuildAndroidB1()
+	{
+		// Probe must be OFF for B1 (we want Unity XR to render the dashboard via SekaiRenderer, features disabled).
+		PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+		PlayerPrefs.Save();
+		BuildAndroidCore(OutApkB1);
 	}
 
 	[MenuItem("SekaiVR/Build PC (Windows)")]

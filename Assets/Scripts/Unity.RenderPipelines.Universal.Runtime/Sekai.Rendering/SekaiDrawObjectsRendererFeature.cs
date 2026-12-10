@@ -46,6 +46,7 @@ namespace Sekai.Rendering
 
 		public override void AddRenderPasses(global::UnityEngine.Rendering.Universal.ScriptableRenderer renderer, ref global::UnityEngine.Rendering.Universal.RenderingData renderingData)
 		{
+			if (global::UnityEngine.Rendering.Universal.PlatformAutoDetect.isXRMobile) return; // B1: skip Sekai custom pass under XR
 			if (renderer != null && m_Passes != null)
 			{
 				EnqueuePasses(in m_Passes, renderer);

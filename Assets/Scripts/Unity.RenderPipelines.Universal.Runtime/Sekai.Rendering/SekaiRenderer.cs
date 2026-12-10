@@ -260,7 +260,7 @@ namespace Sekai.Rendering
 			Data = data;
 			m_IntermediateTextureMode = intermediateTextureMode;
 			ApplySekaiPostProcess = data.useSekaiPostProcess;
-			SekaiUIBuffer = new SekaiUIBuffer();
+			SekaiUIBuffer = (!global::UnityEngine.Rendering.Universal.PlatformAutoDetect.isXRMobile) ? new SekaiUIBuffer() : null; // B1: skip Sekai custom RT chain under XR
 			SekaiBuffer = ((!ApplySekaiPostProcess) ? null : new SekaiBuffer());
 			global::UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset asset = global::UnityEngine.Rendering.Universal.UniversalRenderPipeline.asset;
 			if (asset is not null && asset.supportsLightCookies)
