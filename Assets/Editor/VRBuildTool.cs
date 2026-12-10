@@ -64,6 +64,10 @@ public static class VRBuildTool
 	// Render only clears (no geometry) on GLES; C1c's auto-render "failure" was untested with a centered marker
 	// (likely just frustum-miss due to the ~30deg head pitch). This isolates auto vs manual rendering.
 	private const string OutApkC1g = OutDir + @"\SekaiVL-Quest-C1g.apk";
+	// C1h = C1g but eye cams target the CLEAN "ForwardRenderer" (zero features). C1g used "first UniversalRendererData"
+	// which matched the OverdrawRenderer (index 3) -> drew nothing -> black RT. Also logs every renderer (name/type/
+	// feature count) once. Key new fact: sandbox was Built-in RP, fork is URP, so the offscreen-camera path differs.
+	private const string OutApkC1h = OutDir + @"\SekaiVL-Quest-C1h.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -357,6 +361,16 @@ public static class VRBuildTool
 		PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
 		PlayerPrefs.Save();
 		BuildAndroidCore(OutApkC1g);
+	}
+
+	[MenuItem("SekaiVR/Build Quest C1h APK (eye cams -> clean ForwardRenderer)")]
+	public static void BuildAndroidC1h()
+	{
+		PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+		PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+		PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+		PlayerPrefs.Save();
+		BuildAndroidCore(OutApkC1h);
 	}
 
 	[MenuItem("SekaiVR/Build PC (Windows)")]

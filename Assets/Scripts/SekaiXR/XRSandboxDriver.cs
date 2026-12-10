@@ -515,7 +515,9 @@ namespace XRSandbox
             }
         }
 
-        // First URP renderer whose data type is the base UniversalRendererData (stock forward, no Sekai passes).
+        // Pick the clean STOCK forward renderer. Heuristic "first UniversalRendererData" previously matched the
+        // OverdrawRenderer (index 3) -> a debug renderer that draws nothing normal -> eye RTs stayed black. The
+        // real plain forward is the one named "ForwardRenderer" (zero custom features). Log all renderers once.
         private int FindStockRendererIndex()
         {
             var asset = UnityEngine.Rendering.GraphicsSettings.renderPipelineAsset
@@ -527,12 +529,26 @@ namespace XRSandbox
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
             System.Collections.IList list = f != null ? f.GetValue(asset) as System.Collections.IList : null;
             if (list == null) return -1;
+            int fallback = -1;
             for (int i = 0; i < list.Count; i++)
             {
                 var d = list[i];
-                if (d != null && d.GetType().Name == "UniversalRendererData") return i;
+                if (d == null) { Log("renderer[" + i + "] = <null>"); continue; }
+                string nm = (d as UnityEngine.Object) != null ? (d as UnityEngine.Object).name : "?";
+                string tn = d.GetType().Name;
+                int featCount = 0;
+                var ff = d.GetType().GetProperty("rendererFeatures") ?? d.GetType().GetField("m_RendererFeatures",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
+                if (ff != null)
+                {
+                    var feats = (ff as System.Reflection.PropertyInfo) != null ? ((System.Reflection.PropertyInfo)ff).GetValue(d) as System.Collections.IList : (ff as System.Reflection.FieldInfo).GetValue(d) as System.Collections.IList;
+                    if (feats != null) featCount = feats.Count;
+                }
+                Log("renderer[" + i + "] name=" + nm + " type=" + tn + " features=" + featCount);
+                if (nm != null && nm.StartsWith("ForwardRenderer")) return i;   // clean stock forward
+                if (fallback < 0 && tn == "UniversalRendererData" && featCount == 0) fallback = i;
             }
-            return -1;
+            return fallback;
         }
 
         private void ApplyEyeCameras()
