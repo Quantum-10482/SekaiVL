@@ -257,14 +257,15 @@ namespace XRSandbox
         // render phase after this), and do the offline dumps (RenderTexture/Texture2D APIs are main-thread).
         private void LateUpdate()
         {
-            // Drive the render-thread XR entry from here. In the FULL URP fork the trigger camera's OnPostRender
-            // proved unreliable (fork C1 stalled right after "session deferred to render thread": InitSession never
-            // ran => _sessionReady stayed false => Update/LateUpdate both early-returned => no pump). Issuing the
-            // plugin event from the main thread works regardless of which cameras render; the callback runs on the
-            // render thread where the EGL/GLES context is current.
-            if (_instanceReady && _renderEventPtr != IntPtr.Zero) GL.IssuePluginEvent(_renderEventPtr, FRAME_EVT);
+            // Disable app cameras, then MANUALLY render each eye camera (ApplyEyeCameras now calls cam.Render()),
+            // then queue the render-thread blit+submit LAST so it reads the RTs we just filled THIS frame. The eye
+            // cameras are enabled=false (Unity does NOT auto-render them in this fork), so manual Render() is the
+            // only thing that fills _rtL/_rtR -> fixes the MAD=0 "eye RTs were static background" symptom.
+            DisableForeignCameras();
+            if (_hasPose) ApplyEyeCameras();
+            MaybeDump();
 
-            // heartbeat BEFORE the session gate so the log proves the player loop is advancing even pre-session.
+            // heartbeat (proves the player loop advances even pre-session)
             if (Time.unscaledTime - _lastLog > 1.5f)
             {
                 _lastLog = Time.unscaledTime;
@@ -272,10 +273,9 @@ namespace XRSandbox
                     " initTried=" + _initTried + " begun=" + _begun + " hasPose=" + _hasPose + " state=" + OpenXR.SessionStateName(_sessionState));
             }
 
-            if (!_sessionReady) return;
-            DisableForeignCameras();
-            if (_hasPose) ApplyEyeCameras();
-            MaybeDump();
+            // render-thread entry (InitSession until ready, then blit+EndFrame) — issued AFTER the manual render.
+            if (_instanceReady && _renderEventPtr != IntPtr.Zero) GL.IssuePluginEvent(_renderEventPtr, FRAME_EVT);
+
             if (Time.unscaledTime - _lastDumpLog > 1.5f)
             {
                 _lastDumpLog = Time.unscaledTime;
@@ -537,6 +537,7 @@ namespace XRSandbox
             cam.transform.SetPositionAndRotation(pos, rot);
             cam.projectionMatrix = FovToProjection(v.fov, cam.nearClipPlane, cam.farClipPlane);
             cam.targetTexture = rt;
+            cam.Render();   // manual per-eye render (camera.enabled=false; needs forceIntoRenderTexture=true)
         }
 
         private static Matrix4x4 FovToProjection(OpenXR.XrFovf fov, float near, float far)
@@ -800,7 +801,7 @@ namespace XRSandbox
         {
             var go = new GameObject(name);
             var cam = go.AddComponent<Camera>();
-            cam.enabled = true;
+            cam.enabled = false;           // manual render only (Unity won't auto-render these in this fork)
             cam.targetTexture = rt;
             cam.depth = depth;
             if (_stockRendererIndex >= 0)

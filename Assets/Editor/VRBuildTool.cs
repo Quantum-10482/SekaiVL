@@ -50,6 +50,9 @@ public static class VRBuildTool
 	// custom passes don't draw the synthetic cubes => eye RT was constant bg => MAD 0). Isolates the loop; live
 	// rendering via SekaiRenderer is C2.
 	private const string OutApkC1c = OutDir + @"\SekaiVL-Quest-C1c.apk";
+	// C1d = C1c + MANUAL per-eye camera.Render() (eye cams enabled=false + forceIntoRenderTexture=true; the fork's
+	// URP does not auto-render runtime-added cameras, so C1c's eye RTs stayed static bg => MAD 0).
+	private const string OutApkC1d = OutDir + @"\SekaiVL-Quest-C1d.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -303,6 +306,16 @@ public static class VRBuildTool
 		PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
 		PlayerPrefs.Save();
 		BuildAndroidCore(OutApkC1c);
+	}
+
+	[MenuItem("SekaiVR/Build Quest C1d APK (manual per-eye camera.Render)")]
+	public static void BuildAndroidC1d()
+	{
+		PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+		PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+		PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+		PlayerPrefs.Save();
+		BuildAndroidCore(OutApkC1d);
 	}
 
 	[MenuItem("SekaiVR/Build PC (Windows)")]
