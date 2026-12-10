@@ -537,13 +537,10 @@ namespace XRSandbox
                 string nm = (d as UnityEngine.Object) != null ? (d as UnityEngine.Object).name : "?";
                 string tn = d.GetType().Name;
                 int featCount = 0;
-                var ff = d.GetType().GetProperty("rendererFeatures") ?? d.GetType().GetField("m_RendererFeatures",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
-                if (ff != null)
-                {
-                    var feats = (ff as System.Reflection.PropertyInfo) != null ? ((System.Reflection.PropertyInfo)ff).GetValue(d) as System.Collections.IList : (ff as System.Reflection.FieldInfo).GetValue(d) as System.Collections.IList;
-                    if (feats != null) featCount = feats.Count;
-                }
+                var rp = d.GetType().GetProperty("rendererFeatures",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                var feats = rp != null ? rp.GetValue(d) as System.Collections.IList : null;
+                if (feats != null) featCount = feats.Count;
                 Log("renderer[" + i + "] name=" + nm + " type=" + tn + " features=" + featCount);
                 if (nm != null && nm.StartsWith("ForwardRenderer")) return i;   // clean stock forward
                 if (fallback < 0 && tn == "UniversalRendererData" && featCount == 0) fallback = i;
