@@ -35,6 +35,7 @@ namespace XRSandbox
         private RenderTexture _rtL, _rtR;
         private uint _texL, _texR;
         private int _eyeW, _eyeH;
+        private int _stockRendererIndex = -1;
 
         // ---- per-frame located raw views (native coords, for the layer) ----
         private OpenXR.XrView[] _views = new OpenXR.XrView[2];
@@ -502,6 +503,26 @@ namespace XRSandbox
             }
         }
 
+        // First URP renderer whose data type is the base UniversalRendererData (stock forward, no Sekai passes).
+        private int FindStockRendererIndex()
+        {
+            var asset = UnityEngine.Rendering.GraphicsSettings.renderPipelineAsset
+                as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset
+                ?? UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline
+                as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            if (asset == null) return -1;
+            var f = typeof(UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset).GetField("m_RendererDataList",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
+            System.Collections.IList list = f != null ? f.GetValue(asset) as System.Collections.IList : null;
+            if (list == null) return -1;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var d = list[i];
+                if (d != null && d.GetType().Name == "UniversalRendererData") return i;
+            }
+            return -1;
+        }
+
         private void ApplyEyeCameras()
         {
             // raw XR (right-handed, -Z forward) -> Unity (left-handed, +Z forward): mirror Z.
@@ -736,7 +757,13 @@ namespace XRSandbox
             _texR = (uint)(_rtR.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
             Log("eyeRT native tex L=" + _texL + " R=" + _texR);
 
-            // eye cameras
+            // eye cameras. The fork's default URP renderer is SceneSekaiRenderer, whose custom draw passes do NOT
+            // render our plain GameObject.CreatePrimitive cubes -> eye RTs would be just the clear background
+            // (identical L==R and identical across frames => MAD 0). Point the eye cameras at the STOCK
+            // UniversalRendererData (no Sekai passes) so the synthetic parallax scene actually draws. SekaiRenderer
+            // per-eye for REAL live content is C2 (wired to the live camera, which SekaiRenderer already drives).
+            _stockRendererIndex = FindStockRendererIndex();
+            Log("eye stock URP renderer index=" + _stockRendererIndex + " (fallback default if <0)");
             _eyeCamL = MakeEyeCam("EyeCamL", _rtL, 0);
             _eyeCamR = MakeEyeCam("EyeCamR", _rtR, 1);
 
@@ -776,6 +803,11 @@ namespace XRSandbox
             cam.enabled = true;
             cam.targetTexture = rt;
             cam.depth = depth;
+            if (_stockRendererIndex >= 0)
+            {
+                try { cam.GetUniversalAdditionalCameraData().SetRenderer(_stockRendererIndex); }
+                catch (Exception e) { LogThrottled("SetRenderer(" + _stockRendererIndex + ") threw: " + e.Message); }
+            }
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = new Color(0.03f, 0.03f, 0.06f, 1f);
             cam.nearClipPlane = 0.05f;

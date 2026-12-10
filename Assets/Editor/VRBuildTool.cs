@@ -46,6 +46,10 @@ public static class VRBuildTool
 	// so InitSession never ran => silent stall). Distinct name so the watchdog can tell the fixed fork build
 	// apart from the sandbox app and the earlier C1.
 	private const string OutApkC1b = OutDir + @"\SekaiVL-Quest-C1b.apk";
+	// C1c = C1b + eye cameras pointed at the STOCK UniversalRenderer (fork default = SceneSekaiRenderer, whose
+	// custom passes don't draw the synthetic cubes => eye RT was constant bg => MAD 0). Isolates the loop; live
+	// rendering via SekaiRenderer is C2.
+	private const string OutApkC1c = OutDir + @"\SekaiVL-Quest-C1c.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -289,6 +293,16 @@ public static class VRBuildTool
 		PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
 		PlayerPrefs.Save();
 		BuildAndroidCore(OutApkC1b);
+	}
+
+	[MenuItem("SekaiVR/Build Quest C1c APK (eye cams use stock URP renderer)")]
+	public static void BuildAndroidC1c()
+	{
+		PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+		PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+		PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+		PlayerPrefs.Save();
+		BuildAndroidCore(OutApkC1c);
 	}
 
 	[MenuItem("SekaiVR/Build PC (Windows)")]
