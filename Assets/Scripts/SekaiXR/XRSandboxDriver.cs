@@ -506,9 +506,9 @@ namespace XRSandbox
         // First URP renderer whose data type is the base UniversalRendererData (stock forward, no Sekai passes).
         private int FindStockRendererIndex()
         {
-            var asset = UnityEngine.GraphicsSettings.renderPipelineAsset
+            var asset = UnityEngine.Rendering.GraphicsSettings.renderPipelineAsset
                 as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset
-                ?? UnityEngine.GraphicsSettings.defaultRenderPipeline
+                ?? UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline
                 as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
             if (asset == null) return -1;
             var f = typeof(UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset).GetField("m_RendererDataList",
