@@ -3266,6 +3266,7 @@ namespace UnityEngine.Rendering.Universal
 			m_CameraDepthTarget.fallback = fallback2;
 		}
 
+		private static int b1bBudget = 400; // B1b per-pass execution log budget (XR only, auto-stops)
 		private unsafe void ExecuteBlock(int blockIndex, in RenderBlocks renderBlocks, global::UnityEngine.Rendering.ScriptableRenderContext context, ref RenderingData renderingData, bool submit = false)
 		{
 			void* unsafeBufferPointerWithoutChecks = global::Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(renderBlocks.m_BlockRanges);
@@ -3273,6 +3274,17 @@ namespace UnityEngine.Rendering.Universal
 			int num2 = *(int*)((byte*)unsafeBufferPointerWithoutChecks + ((blockIndex + 1) & 0x3FFFFFFFFFFFFFFFL) * (uint)sizeof(int));
 			for (int num3 = ((num >= num2) ? num2 : num); num3 < ((num2 >= num) ? num2 : num); num3++)
 			{
+				// B1b: bracket EACH pass's real GL execution (isXRMobile only, bounded budget) so the first
+				// GL_INVALID_OPERATION in logcat can be attributed to the pass right after the last ">>>".
+				global::UnityEngine.Rendering.Universal.ScriptableRenderPass b1bPass = m_ActiveRenderPassQueue[num3];
+				bool b1bLog = global::UnityEngine.Rendering.Universal.PlatformAutoDetect.isXRMobile && b1bBudget > 0;
+				if (b1bLog)
+				{
+					b1bBudget--;
+					string b1bName = (b1bPass != null) ? b1bPass.GetType().Name : "null";
+					string b1bEvt = (b1bPass != null) ? b1bPass.renderPassEvent.ToString() : "?";
+					global::UnityEngine.Debug.Log("[SekaiVR][B1b] >>> f" + global::UnityEngine.Time.frameCount + " idx" + num3 + " " + b1bName + " evt=" + b1bEvt);
+				}
 				try
 				{
 					ExecuteRenderPass(context, m_ActiveRenderPassQueue[num3], ref renderingData);
@@ -3284,6 +3296,10 @@ namespace UnityEngine.Rendering.Universal
 						break;
 					}
 					throw;
+				}
+				if (b1bLog)
+				{
+					global::UnityEngine.Debug.Log("[SekaiVR][B1b] <<< f" + global::UnityEngine.Time.frameCount + " idx" + num3 + " " + ((b1bPass != null) ? b1bPass.GetType().Name : "null"));
 				}
 			}
 			if (submit)

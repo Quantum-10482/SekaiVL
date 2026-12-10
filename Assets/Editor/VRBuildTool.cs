@@ -33,6 +33,9 @@ public static class VRBuildTool
 	// source. Sekai custom passes short-circuit on PlatformAutoDetect.isXRMobile; StereoSubmitProbe is off.
 	// Dashboard boots through SekaiRenderer under Unity XR auto-stereo -> logcat GL count + visibility = verdict.
 	private const string OutApkB1 = OutDir + @"\SekaiVL-Quest-B1.apk";
+	// B1b = B1 + per-pass execution logging in ScriptableRenderer.ExecuteBlock (XR-gated) to attribute the
+	// residual GL_INVALID_OPERATION to the exact pass class that runs right before the first error.
+	private const string OutApkB1b = OutDir + @"\SekaiVL-Quest-B1b.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -231,6 +234,14 @@ public static class VRBuildTool
 		PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
 		PlayerPrefs.Save();
 		BuildAndroidCore(OutApkB1);
+	}
+
+	[MenuItem("SekaiVR/Build Quest B1b APK (B1 + per-pass exec log)")]
+	public static void BuildAndroidB1b()
+	{
+		PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+		PlayerPrefs.Save();
+		BuildAndroidCore(OutApkB1b);
 	}
 
 	[MenuItem("SekaiVR/Build PC (Windows)")]
