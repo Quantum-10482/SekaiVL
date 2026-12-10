@@ -60,6 +60,8 @@ namespace Sekai.VR
 		private float lastLog;
 		private bool submitEverSucceeded;
 		private bool submitFailLogged;
+		private bool submitThrewLogged;
+		private bool firstFrameErrLogged;
 
 		// offline eye-image dump (so stereo can be judged WITHOUT wearing the headset)
 		private string pngDir;
@@ -286,7 +288,13 @@ namespace Sekai.VR
 			if (ps.Length > 7) args[7] = MakePosefIdentity();
 			if (ps.Length > 8) args[8] = MakeVector3f(1f, 1f, 1f);
 
-			object r = submitLayer.Invoke(null, args);
+			object r;
+			try { r = submitLayer.Invoke(null, args); }
+			catch (Exception e)
+			{
+				if (!submitThrewLogged) { submitThrewLogged = true; Debug.LogError("[SekaiVR][probe] EnqueueSubmitLayer Invoke THREW (first) @" + frame + ": " + Describe(e)); }
+				throw; // preserve control flow (this build = diagnosis only)
+			}
 			return r is bool && (bool)r;
 		}
 
@@ -467,7 +475,7 @@ namespace Sekai.VR
 						if (iw > 0 && ih > 0) { Debug.Log("[SekaiVR][probe] GetEyeTextureSize=" + iw + "x" + ih); return new Vector2Int(iw, ih); }
 					}
 				}
-				catch (Exception e) { Debug.LogWarning("[SekaiVR][probe] GetEyeTextureSize threw: " + e.Message); }
+				catch (Exception e) { Debug.LogWarning("[SekaiVR][probe] GetEyeTextureSize threw -> fallback: " + Describe(e)); }
 			}
 			Debug.Log("[SekaiVR][probe] using fallback eye size " + FALLBACK_EYE);
 			return new Vector2Int(FALLBACK_EYE, FALLBACK_EYE);
@@ -520,7 +528,30 @@ namespace Sekai.VR
 
 		private void LogErrThrottled(Exception e)
 		{
-			if (Time.unscaledTime - lastLog > 3f) { lastLog = Time.unscaledTime; Debug.LogWarning("[SekaiVR][probe] frame err: " + e.Message); }
+			// First frame error: log the FULL inner exception + stack un-throttled so logcat captures the
+			// real cause (signature mismatch vs render-thread-only OVR API vs XR_ERROR). Then throttle.
+			string d = Describe(e);
+			if (!firstFrameErrLogged)
+			{
+				firstFrameErrLogged = true;
+				lastLog = Time.unscaledTime;
+				Debug.LogError("[SekaiVR][probe] FRAME ERROR (first) @" + frame + ": " + d);
+				return;
+			}
+			if (Time.unscaledTime - lastLog > 3f) { lastLog = Time.unscaledTime; Debug.LogWarning("[SekaiVR][probe] frame err @" + frame + ": " + d); }
+		}
+
+		// Unwrap reflection noise: a MethodInfo.Invoke failure surfaces as TargetInvocationException whose
+		// InnerException is the real error. Print type + message + stack of the innermost cause.
+		private static string Describe(Exception e)
+		{
+			if (e == null) return "null";
+			Exception inner = e;
+			while (inner is TargetInvocationException tie && tie.InnerException != null) inner = tie.InnerException;
+			string s = inner.GetType().FullName + ": " + inner.Message;
+			if (!ReferenceEquals(inner, e)) s = "outer=" + e.GetType().Name + " -> INNER " + s;
+			if (inner.StackTrace != null) s += "\nSTACK: " + inner.StackTrace;
+			return s;
 		}
 
 		private void OnDestroy()
