@@ -30,8 +30,7 @@ MonoBehaviour:
   m_RequiresSettingsUpdate: 0
   m_AutomaticLoading: 0
   m_AutomaticRunning: 0
-  m_Loaders:
-  - {fileID: 11400000, guid: c5e63c7946668304583d414abbe04f30, type: 2}
+  m_Loaders: []
 --- !u!114 &6178567986173349007
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -45,4 +44,4 @@ MonoBehaviour:
   m_Name: Android Settings
   m_EditorClassIdentifier: 
   m_LoaderManagerInstance: {fileID: 1698894995658635327}
-  m_InitManagerOnStart: 1
+  m_InitManagerOnStart: 0
