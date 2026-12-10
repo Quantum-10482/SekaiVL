@@ -391,16 +391,25 @@ public static class VRBuildTool
 		{
 			originalManifest = System.IO.File.Exists(manifestPath) ? System.IO.File.ReadAllText(manifestPath) : null;
 			if (originalManifest != null) System.IO.File.WriteAllText(backup, originalManifest);
-			// 2D manifest: LAUNCHER only, no Oculus VR category, no vr_only -> runs as a normal 2D window.
+			// 2D manifest: strip the Oculus VR category/vr_only that the Meta SDK preprocessor + Unity OpenXR
+			// INJECTS into the merged manifest (tools:node=removeAll on intent-filters + remove the VR metas),
+			// then declare ONLY a plain MAIN+LAUNCHER -> Quest treats it as a normal 2D window (OnGUI clickable).
 			const string twoD = @"<?xml version=""1.0"" encoding=""utf-8""?>
-<manifest xmlns:android=""http://schemas.android.com/apk/res/android"">
-  <uses-feature android:name=""android.hardware.vr.headtracking"" android:required=""false"" />
+<manifest xmlns:android=""http://schemas.android.com/apk/res/android""
+          xmlns:tools=""http://schemas.android.com/tools"">
+  <uses-feature android:name=""android.hardware.vr.headtracking"" android:required=""false"" android:version=""1"" tools:node=""remove"" />
+  <uses-permission android:name=""com.oculus.permission.USE_SCENE"" />
   <application>
+    <meta-data android:name=""com.oculus.supportedDevices"" android:value=""quest2|quest3|quest3s|questpro"" />
+    <meta-data android:name=""com.oculus.vr.focus.package"" tools:node=""remove"" />
+    <meta-data android:name=""com.oculus.intent.category.VR"" tools:node=""remove"" />
     <activity
       android:name=""com.unity3d.player.UnityPlayerActivity""
       android:configChanges=""fontScale|keyboard|keyboardHidden|locale|mnc|mcc|navigation|orientation|screenLayout|screenSize|smallestScreenSize|uiMode|touchscreen""
       android:launchMode=""singleTask""
-      android:screenOrientation=""landscape"">
+      android:screenOrientation=""landscape""
+      tools:node=""merge"">
+      <intent-filter tools:node=""removeAll"" />
       <intent-filter>
         <action android:name=""android.intent.action.MAIN"" />
         <category android:name=""android.intent.category.LAUNCHER"" />
