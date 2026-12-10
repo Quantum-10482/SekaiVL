@@ -256,24 +256,41 @@ namespace XRSandbox
         // render phase after this), and do the offline dumps (RenderTexture/Texture2D APIs are main-thread).
         private void LateUpdate()
         {
+            // Drive the render-thread XR entry from here. In the FULL URP fork the trigger camera's OnPostRender
+            // proved unreliable (fork C1 stalled right after "session deferred to render thread": InitSession never
+            // ran => _sessionReady stayed false => Update/LateUpdate both early-returned => no pump). Issuing the
+            // plugin event from the main thread works regardless of which cameras render; the callback runs on the
+            // render thread where the EGL/GLES context is current.
+            if (_instanceReady && _renderEventPtr != IntPtr.Zero) GL.IssuePluginEvent(_renderEventPtr, FRAME_EVT);
+
+            // heartbeat BEFORE the session gate so the log proves the player loop is advancing even pre-session.
+            if (Time.unscaledTime - _lastLog > 1.5f)
+            {
+                _lastLog = Time.unscaledTime;
+                Log("hb(main) frame=" + _frame + " instanceReady=" + _instanceReady + " sessionReady=" + _sessionReady +
+                    " initTried=" + _initTried + " begun=" + _begun + " hasPose=" + _hasPose + " state=" + OpenXR.SessionStateName(_sessionState));
+            }
+
             if (!_sessionReady) return;
             DisableForeignCameras();
             if (_hasPose) ApplyEyeCameras();
             MaybeDump();
-            if (Time.unscaledTime - _lastLog > 1.5f)
+            if (Time.unscaledTime - _lastDumpLog > 1.5f)
             {
-                _lastLog = Time.unscaledTime;
+                _lastDumpLog = Time.unscaledTime;
                 Log("frame(main)=" + _frame + " sessionReady=" + _sessionReady + " hasPose=" + _hasPose +
                     " shouldRender=" + _shouldRender + " blitErr=" + _blitErrors);
             }
         }
 
-        // MAIN THREAD (trigger camera): the eye cameras (lower depth) already rendered this frame; queue a
-        // render-thread callback that runs after the camera finishes, so the GL/EGL context is current there.
+        private float _lastDumpLog;
+
+        // MAIN THREAD (legacy trigger-camera path): intentionally NOT the driver anymore; kept as a redundant
+        // safety issue only when the session is NOT ready yet, so we never double-drive the render loop per frame.
         private void OnPostRender()
         {
-            if (!_instanceReady || _renderEventPtr == IntPtr.Zero) return;
-            GL.IssuePluginEvent(_renderEventPtr, FRAME_EVT);
+            // no-op: the render-thread entry is issued from LateUpdate now. (Kept so the trigger camera is still a
+            // plain camera; removing the event here prevents RunFrame being called twice per frame.)
         }
 
         // RENDER THREAD entry (via GL.IssuePluginEvent). This is the ONLY place touching the GL context.

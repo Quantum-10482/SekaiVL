@@ -42,6 +42,10 @@ public static class VRBuildTool
 	// C1 = raw-OpenXR manual per-eye driver (ported from D:\XRSandbox) validated INSIDE the full fork.
 	// Synthetic parallax content first (loop-in-fork proof); live-camera wiring is C2 (needs a cached chart).
 	private const string OutApkC1 = OutDir + @"\SekaiVL-Quest-C1.apk";
+	// C1b = C1 + the LateUpdate-driven render-thread entry (OnPostRender was unreliable in the full URP fork,
+	// so InitSession never ran => silent stall). Distinct name so the watchdog can tell the fixed fork build
+	// apart from the sandbox app and the earlier C1.
+	private const string OutApkC1b = OutDir + @"\SekaiVL-Quest-C1b.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -275,6 +279,16 @@ public static class VRBuildTool
 		PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");    // manual OVRPlugin default = off (0)
 		PlayerPrefs.Save();
 		BuildAndroidCore(OutApkC1);
+	}
+
+	[MenuItem("SekaiVR/Build Quest C1b APK (LateUpdate-driven render entry)")]
+	public static void BuildAndroidC1b()
+	{
+		PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+		PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+		PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+		PlayerPrefs.Save();
+		BuildAndroidCore(OutApkC1b);
 	}
 
 	[MenuItem("SekaiVR/Build PC (Windows)")]
