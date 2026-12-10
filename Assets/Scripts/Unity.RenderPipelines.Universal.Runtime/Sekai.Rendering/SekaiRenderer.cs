@@ -260,7 +260,7 @@ namespace Sekai.Rendering
 			Data = data;
 			m_IntermediateTextureMode = intermediateTextureMode;
 			ApplySekaiPostProcess = data.useSekaiPostProcess;
-			SekaiUIBuffer = (!global::UnityEngine.Rendering.Universal.PlatformAutoDetect.isXRMobile) ? new SekaiUIBuffer() : null; // B1: skip Sekai custom RT chain under XR
+			SekaiUIBuffer = new SekaiUIBuffer();
 			SekaiBuffer = ((!ApplySekaiPostProcess) ? null : new SekaiBuffer());
 			global::UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset asset = global::UnityEngine.Rendering.Universal.UniversalRenderPipeline.asset;
 			if (asset is not null && asset.supportsLightCookies)
@@ -1068,11 +1068,9 @@ namespace Sekai.Rendering
 			{
 				EnqueuePass(m_XROcclusionMeshPass);
 			}
-			// DIAGNOSTIC: skip the custom Sekai RT chain under XR to isolate the GL_INVALID_OPERATION.
-			if (!global::UnityEngine.Rendering.Universal.PlatformAutoDetect.isXRMobile)
-			{
-				SekaiBuffer?.Setup(commandBuffer, m_ActiveCameraDepthAttachment);
-			}
+			// Sekai custom RT chain runs (raw OpenXR per-eye is single-view, NOT Unity XR multiview -> no GL
+			// conflict; the earlier !isXRMobile guard was a B1 diagnostic and would drop Sekai visuals if XR).
+			SekaiBuffer?.Setup(commandBuffer, m_ActiveCameraDepthAttachment);
 			bool resolveFinalTarget = renderingData.cameraData.resolveFinalTarget;
 			if (renderingModeActual != global::UnityEngine.Rendering.Universal.RenderingMode.Deferred)
 			{
