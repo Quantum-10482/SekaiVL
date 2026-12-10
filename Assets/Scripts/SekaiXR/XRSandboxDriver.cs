@@ -265,6 +265,17 @@ namespace XRSandbox
             if (_hasPose) ApplyEyeCameras();
             MaybeDump();
 
+            // C1e unconditional status probe (runs even if _hasPose false, so we can tell whether ApplyEyeCameras
+            // was ever reached). Throttled.
+            if (Time.unscaledTime - _lastStatus > 2f)
+            {
+                _lastStatus = Time.unscaledTime;
+                Log("status frame=" + _frame + " hasPose=" + _hasPose + " eyeRenderCalls=" + _eyeRenderCalls +
+                    " view0pos=(" + _views[0].pose.position.x.ToString("F2") + "," + _views[0].pose.position.y.ToString("F2") + "," + _views[0].pose.position.z.ToString("F2") + ")" +
+                    " view1pos=(" + _views[1].pose.position.x.ToString("F2") + "," + _views[1].pose.position.y.ToString("F2") + "," + _views[1].pose.position.z.ToString("F2") + ")");
+                ProbeRt(_rtL, "L"); ProbeRt(_rtR, "R");
+            }
+
             // heartbeat (proves the player loop advances even pre-session)
             if (Time.unscaledTime - _lastLog > 1.5f)
             {
@@ -528,6 +539,50 @@ namespace XRSandbox
             // raw XR (right-handed, -Z forward) -> Unity (left-handed, +Z forward): mirror Z.
             if (_eyeCamL != null) ApplyOne(_eyeCamL, _rtL, _views[0]);
             if (_eyeCamR != null) ApplyOne(_eyeCamR, _rtR, _views[1]);
+            _eyeRenderCalls++;
+            // C1e PROBE (one variable = logging only): did Render actually write the eye RT, and where is the cam?
+            if (_eyeRenderCalls <= 3 || Time.unscaledTime - _lastRtProbe > 2f)
+            {
+                _lastRtProbe = Time.unscaledTime;
+                ProbeRt(_rtL, "L"); ProbeRt(_rtR, "R");
+                Vector3 p = _eyeCamL != null ? _eyeCamL.transform.position : Vector3.zero;
+                Vector3 fw = _eyeCamL != null ? _eyeCamL.transform.forward : Vector3.zero;
+                Log("eyeProbe calls=" + _eyeRenderCalls + " hasPose=" + _hasPose +
+                    " camL pos=(" + p.x.ToString("F2") + "," + p.y.ToString("F2") + "," + p.z.ToString("F2") + ")" +
+                    " fwd=(" + fw.x.ToString("F2") + "," + fw.y.ToString("F2") + "," + fw.z.ToString("F2") + ")");
+            }
+        }
+
+        private int _eyeRenderCalls;
+        private float _lastRtProbe;
+        private float _lastStatus;
+
+        // Sample the center 8x8 of an eye RT on the main thread (after manual Render). nonBgPx>0 => camera drew
+        // real content; avgRGB ~ (0,0,0,0) => RT never written; ~ (8,8,15) => cleared but culled nothing.
+        private void ProbeRt(RenderTexture rt, string tag)
+        {
+            if (rt == null || !rt.IsCreated()) { LogThrottled("ProbeRt " + tag + " null/notcreated"); return; }
+            RenderTexture prev = RenderTexture.active;
+            Texture2D t = null;
+            try
+            {
+                RenderTexture.active = rt;
+                t = new Texture2D(8, 8, TextureFormat.RGBA32, false);
+                t.ReadPixels(new Rect(rt.width / 2 - 4, rt.height / 2 - 4, 8, 8), 0, 0, false);
+                t.Apply();
+                Color32[] px = t.GetPixels32();
+                int nonbg = 0; long rs = 0, gs = 0, bs = 0;
+                for (int i = 0; i < px.Length; i++)
+                {
+                    var c = px[i]; rs += c.r; gs += c.g; bs += c.b;
+                    if (c.r > 20 || c.g > 20 || c.b > 25 || c.a > 1) nonbg++;
+                }
+                Log("ProbeRt " + tag + " nonBgPx=" + nonbg + "/" + px.Length +
+                    " avgRGB=" + (rs / px.Length) + "," + (gs / px.Length) + "," + (bs / px.Length) +
+                    " a=" + (px.Length > 0 ? (int)px[0].a : -1) + " a0");
+            }
+            catch (Exception e) { LogThrottled("ProbeRt " + tag + " threw: " + e.Message); }
+            finally { RenderTexture.active = prev; if (t != null) Destroy(t); }
         }
 
         private void ApplyOne(Camera cam, RenderTexture rt, OpenXR.XrView v)
