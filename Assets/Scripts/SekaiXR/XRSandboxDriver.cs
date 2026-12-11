@@ -1405,6 +1405,8 @@ namespace XRSandbox
             OpenXR.AttachSessionActionSetsFn = OpenXR.Resolve<OpenXR.XrAttachSessionActionSetsFn>(i, "xrAttachSessionActionSets");
             OpenXR.GetActionStateVector2fFn = OpenXR.Resolve<OpenXR.XrGetActionStateVector2fFn>(i, "xrGetActionStateVector2f");
             OpenXR.GetActionStateBooleanFn = OpenXR.Resolve<OpenXR.XrGetActionStateBooleanFn>(i, "xrGetActionStateBoolean");
+            OpenXR.GetCurrentInteractionProfileFn = OpenXR.Resolve<OpenXR.XrGetCurrentInteractionProfileFn>(i, "xrGetCurrentInteractionProfile");
+            OpenXR.PathToStringFn = OpenXR.Resolve<OpenXR.XrPathToStringFn>(i, "xrPathToString");
             bool ok = OpenXR.GetSystemFn != null && OpenXR.CreateSessionFn != null && OpenXR.WaitFrameFn != null && OpenXR.LocateViewsFn != null && OpenXR.EndFrameFn != null;
             Log("instance api resolved ok=" + ok);
             return ok;
@@ -1826,7 +1828,30 @@ namespace XRSandbox
                 _syncInfoPtr = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(OpenXR.XrActionsSyncInfo)));
                 Marshal.StructureToPtr(new OpenXR.XrActionsSyncInfo { type = OpenXR.XR_TYPE_ACTIONS_SYNC_INFO }, _syncInfoPtr, false);
                 _inputReady = (r == 0);
-                Log("C3i input ready=" + _inputReady + " (bindings suggested for oculus/touch_controller; profile query removed to avoid a boot hang)");
+                // Confirm the runtime actually bound the Oculus touch profile (isActive=0 => bindings not applied).
+                try
+                {
+                    ulong pUser;
+                    OpenXR.StringToPathFn(_instance, "/user", out pUser);
+                    var ips = new OpenXR.XrInteractionProfileState { type = OpenXR.XR_TYPE_INTERACTION_PROFILE_STATE };
+                    int rp = OpenXR.GetCurrentInteractionProfileFn(_session, pUser, ref ips);
+                    Log("C3j xrGetCurrentInteractionProfile=" + OpenXR.ResultName(rp) + " actual=" + PathToStr(ips.interactionProfile) +
+                        " matchesOculusTouch=" + (ips.interactionProfile == pProfile));
+                }
+                catch (Exception e) { Log("C3j profile query threw: " + e.Message); }
+                // Explicitly list the action set as ACTIVE in sync (some runtimes ignore count=0 "sync all").
+                try
+                {
+                    IntPtr pActive = Marshal.AllocHGlobal(16);
+                    Marshal.WriteInt64(pActive, (long)_actionSet);       // XrActiveActionSet.actionSet
+                    Marshal.WriteInt64(pActive, 8, 0L);                   // XrActiveActionSet.subactionPath = XR_NULL_PATH
+                    var si = new OpenXR.XrActionsSyncInfo { type = OpenXR.XR_TYPE_ACTIONS_SYNC_INFO, countActiveActionSets = 1, activeActionSets = pActive };
+                    if (_syncInfoPtr != IntPtr.Zero) Marshal.FreeHGlobal(_syncInfoPtr);
+                    _syncInfoPtr = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(OpenXR.XrActionsSyncInfo)));
+                    Marshal.StructureToPtr(si, _syncInfoPtr, false);
+                    Log("C3j sync: explicit active action set (count=1)");
+                }
+                catch (Exception e) { Log("C3j active-set setup threw: " + e.Message); }
             }
             catch (Exception e) { Log("C3h SetupInputActions threw: " + e.Message); }
         }
@@ -1840,7 +1865,8 @@ namespace XRSandbox
         }
         private string PathToStr(ulong path)
         {
-            return "path#" + path; // profile-string query removed (boot hang); raw handle only
+            try { var sb = new System.Text.StringBuilder(256); uint n; int r = OpenXR.PathToStringFn(_instance, path, 256, out n, sb); return r == 0 ? sb.ToString() : ("pathErr" + r); }
+            catch (Exception e) { return "pathEx:" + e.Message; }
         }
         // C3i diagnostic: 1s log of xrSyncActions return + raw stick/menu reads (+ basePos) to bisect
         // "reads always 0/inactive (binding/profile)" vs "reads fine but not driving (app layer / base overwrite)".
@@ -1935,6 +1961,8 @@ namespace XRSandbox
             {
                 if (s == null || !s.enabled || !s.gameObject.activeInHierarchy) continue;
                 if (s.bounds.size == Vector3.zero) continue;
+                string sn = s.gameObject != null ? s.gameObject.name : "";
+                if (sn.Contains("stage") || sn.Contains("Stage")) continue; // C3j: skip stage models, pick a CHARACTER
                 float d = Vector3.Distance(_basePos, s.bounds.center);
                 if (d < bestDist) { bestDist = d; best = s; }
             }
