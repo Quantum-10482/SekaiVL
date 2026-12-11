@@ -548,10 +548,25 @@ namespace XRSandbox
                 if (c == _liveCam) { c.enabled = false; continue; } // C2q: keep liveCam GO active (we Render it manually), just stop auto-render
                 if (c.enabled || c.gameObject.activeSelf)
                 {
-                    c.enabled = false;
-                    c.gameObject.SetActive(false);
-                    disabled++;
-                    if (disabled <= 12) LogThrottled("hard-off cam " + c.name);
+                    if (PlayerPrefs.GetInt("SEKAI_SOFTDISABLE", 0) == 1)
+                    {
+                        // C2z ③ control (residual theory): keep the GO ACTIVE but stop it rendering live content
+                        // into _ColorBuffer via culling=0 + target=null instead of SetActive(false). If under soft-disable
+                        // the FIRST live frame ALSO goes black -> the earlier "frame1 colored" was the app cam's residual,
+                        // NOT our manual eye render.
+                        c.enabled = false;
+                        c.cullingMask = 0;
+                        c.targetTexture = null;
+                        disabled++;
+                        if (disabled <= 12) LogThrottled("soft-off cam " + c.name);
+                    }
+                    else
+                    {
+                        c.enabled = false;
+                        c.gameObject.SetActive(false);
+                        disabled++;
+                        if (disabled <= 12) LogThrottled("hard-off cam " + c.name);
+                    }
                 }
             }
             // (c) C2G decisive: ALSO kill our own eye cams -> if GL still 72/s the source is Core background GL
@@ -1033,7 +1048,8 @@ namespace XRSandbox
                 Vector3 cp = cam.transform.position; Vector3 cf = cam.transform.forward;
                 string pass = "exec=" + global::Sekai.Rendering.SekaiDrawObjectsPass.ExecCount +
                     " cam=" + global::Sekai.Rendering.SekaiDrawObjectsPass.LastCamName +
-                    " lmask=" + global::Sekai.Rendering.SekaiDrawObjectsPass.LastLayerMask;
+                    " lmask=" + global::Sekai.Rendering.SekaiDrawObjectsPass.LastLayerMask +
+                    " atTrans=" + global::Sekai.Rendering.SekaiAfterTransparentRenderPass.ExecCount;
                 Log("C2z liveCall=" + _liveCalls + " eyePos=" + F3(cp) + " eyeFwd=" + F3(cf) +
                     " eyeMask=" + cam.cullingMask + " skActive=" + skActive + " skInMask=" + skInMask +
                     " near=" + (near > 1e8f ? "-1" : near.ToString("F1")) + " nearName=" + nearL + " | drawPass[" + pass + "]");
