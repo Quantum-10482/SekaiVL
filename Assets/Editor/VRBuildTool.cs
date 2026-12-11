@@ -110,6 +110,10 @@ public static class VRBuildTool
 	// (active SkinnedMeshRenderers / in-eye-cullingMask / renderers / audioPlaying). Diagnoses "scene empty due to
 	// stage/0015" vs "characters not in cullingMask" vs "no audio" WITHOUT needing the user's eyes.
 	private const string OutApkC2i = OutDir + @"\SekaiVL-Quest-C2i.apk";
+	// C2j = C2i + auto-enter now runs the FULL dashboard pipeline (pre-download -> FinalizeAfterPreDownload ->
+	// download GetDownloadAssetBundleNameList() incl live_pv/model/stage/0015 -> ReSekaiBundlePatcher.PrepareAsync)
+	// before RequestScene(Core). Fixes the "live scene never builds / renderersActive=0" (only pre-download ran).
+	private const string OutApkC2j = OutDir + @"\SekaiVL-Quest-C2j.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -522,6 +526,32 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2h build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2j APK (full download pipeline in auto-enter)")]
+	public static void BuildAndroidC2j()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_LIVESEKAI");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2j);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2j build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2j build done; defines restored.");
 		}
 	}
 

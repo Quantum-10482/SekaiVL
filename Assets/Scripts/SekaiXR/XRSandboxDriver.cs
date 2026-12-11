@@ -594,16 +594,46 @@ namespace XRSandbox
         {
             try
             {
+                var ct = System.Threading.CancellationToken.None;
                 var bootData = new global::Sekai.VirtualLiveBootData { IncludeAudienceAvatars = false };
-                bool ok = await bootData.Setup(id, 0, false);
-                if (!ok) { Err("VirtualLiveBootData.Setup(" + id + ") false (entrance/performance_data not present; needs online fetch)"); return; }
+                if (!bootData.PrepareSetlists(id)) { Err("PrepareSetlists(" + id + ") false (id not in master)"); return; }
+
+                // C2j: replicate the dashboard's FULL pipeline (my earlier Setup() only did pre-download, so the
+                // live CONTENT bundle list incl live_pv/model/stage/0015 was never fetched -> scene instantiate died).
+                await EnsureDownloadedAsync(bootData.GetPreDownloadAssetBundleNameList(), ct, "pre");
+                bootData.FinalizeAfterPreDownload();
+                var full = bootData.GetDownloadAssetBundleNameList();
+                await EnsureDownloadedAsync(full, ct, "full");
+                await global::ReSekai.ReSekaiBundlePatcher.PrepareAsync(
+                    global::Sekai.VLPlayer.VLCdnClient.GetStoragePaths(full), (d, t) => { }, ct);
+
                 global::Sekai.VirtualLiveBootData.ActiveBootData = bootData;
                 global::Sekai.Core.EntryPoint.PlayMode = global::Sekai.Core.PlayMode.SuperVirtualLive;
                 CP.SingletonMonoBehaviour<global::Sekai.SceneManager>.Instance.RequestScene(global::Sekai.SceneManager.Scene.Core);
-                Log("C2 auto-enter vl=" + id + " -> RequestScene(Core)");
+                Log("C2j auto-enter vl=" + id + " full bundles=" + (full != null ? full.Count : -1) + " -> RequestScene(Core)");
             }
             catch (Exception e) { Err("auto-enter threw: " + e); }
         }
+
+        private async UniTask EnsureDownloadedAsync(System.Collections.Generic.List<string> bundles, System.Threading.CancellationToken ct, string tag)
+        {
+            if (bundles == null || bundles.Count == 0) { Log("download[" + tag + "] empty list"); return; }
+            var missing = global::Sekai.VLPlayer.VLCdnClient.GetMissingBundles(bundles);
+            Log("download[" + tag + "] total=" + bundles.Count + " missing=" + missing.Count);
+            if (missing.Count > 0 && !global::Sekai.VLPlayer.VLCdnClient.IsCdnReady)
+            {
+                bool ok = await global::Sekai.VLPlayer.VLCdnClient.SyncAllAsync(false, null, ct);
+                Log("download[" + tag + "] SyncAllAsync=" + ok);
+                missing = global::Sekai.VLPlayer.VLCdnClient.GetMissingBundles(bundles);
+            }
+            int seen = missing.Count;
+            await global::Sekai.VLPlayer.VLCdnClient.DownloadBundlesAsync(missing, (text, p) =>
+            {
+                if ((int)(p * 4) != lastDlTick) { lastDlTick = (int)(p * 4); Log("download[" + tag + "] " + (p * 100f).ToString("F0") + "% " + text); }
+            }, ct);
+            Log("download[" + tag + "] done (was missing " + seen + ")");
+        }
+        private int lastDlTick;
 
         // When a live is up: retarget eye cams to SekaiRendererLive (single-view per-eye) + the live camera's
         // C2c: live uses the CLEAN ForwardRenderer by default (SekaiRendererLive spams GL_INVALID ~3133 even
