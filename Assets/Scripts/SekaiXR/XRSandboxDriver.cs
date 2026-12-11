@@ -984,25 +984,45 @@ namespace XRSandbox
             cam.projectionMatrix = FovToProjection(v.fov, cam.nearClipPlane, cam.farClipPlane);
             cam.targetTexture = rt;
             cam.Render();
-            var src = global::Sekai.Rendering.SekaiRenderer.LastColorAttachmentStatic;
-            var srcTex = src != null ? src.rt : null;
-            // C2u evidence: per-frame LastColor identity/size + explicit null reporting.
-            if (_eyeRenderCalls <= 10)
-                Log("C2u call=" + _eyeRenderCalls + " lastColorHandleNull=" + (src == null) + " srcTexNull=" + (srcTex == null) +
-                    " srcId=" + (srcTex != null ? srcTex.GetInstanceID() : -1) +
-                    " srcSize=" + (srcTex != null ? srcTex.width + "x" + srcTex.height : "-") + " dstSize=" + rt.width + "x" + rt.height);
+            // C2w: don't rely on the static (it goes stale on manual frames). Resolve the composed color RT by
+            // name each frame (_ColorBuffer is now allocated every frame post-C2v). Unconditional log to confirm path.
+            RenderTexture srcTex = ResolveSekaiColorRT(rt.width, rt.height);
+            bool fromStatic = false;
+            if (srcTex == null)
+            {
+                var sh = global::Sekai.Rendering.SekaiRenderer.LastColorAttachmentStatic;
+                srcTex = sh != null ? sh.rt : null;
+                fromStatic = srcTex != null;
+            }
+            Log("C2w call=" + _eyeRenderCalls + " srcTexNull=" + (srcTex == null) + " fromStatic=" + fromStatic +
+                " srcSize=" + (srcTex != null ? srcTex.width + "x" + srcTex.height : "-") + " srcName=" + (srcTex != null ? srcTex.name : "-"));
             if (srcTex != null)
             {
-                // 2b: read back the SOURCE before blit (once) to see if it's actually empty from frame 2 on.
                 if (_eyeRenderCalls == 0 && _pngDir != null) SaveRtPng(srcTex, "verify_src.png");
                 uint sN = (uint)(srcTex.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
                 uint dN = (uint)(rt.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
                 string e;
                 bool okb = GLES.BlitRgba(sN, dN, rt.width, rt.height, out e);
-                if (!okb) LogThrottled("C2t blit failed: " + e);
-                // 2b: read back the eye RT after blit (once) to confirm the copy landed.
+                if (!okb) LogThrottled("C2w blit failed: " + e);
                 if (_eyeRenderCalls == 0 && _pngDir != null) SaveRtPng(rt, "verify_dst.png");
             }
+        }
+
+        // Find the live composed color RT by name (RTHandles suffix names like "_ColorBuffer"). Match eye size.
+        private RenderTexture ResolveSekaiColorRT(int w, int h)
+        {
+            RenderTexture best = null;
+            foreach (var r in Resources.FindObjectsOfTypeAll<RenderTexture>())
+            {
+                if (r == null) continue;
+                if (Mathf.Abs(r.width - w) > 8 || Mathf.Abs(r.height - h) > 8) continue;
+                string n = r.name;
+                if (n != null && (n.StartsWith("_ColorBuffer") || n.Contains("ColorBuffer")))
+                {
+                    if (best == null || n.StartsWith("_ColorBuffer")) best = r;
+                }
+            }
+            return best;
         }
 
         // ReadPixels a RenderTexture to a PNG in _pngDir (main thread).
