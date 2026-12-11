@@ -55,6 +55,7 @@ namespace XRSandbox
         private Quaternion _baseRot = Quaternion.identity;
         private Vector3 _startPos; private Quaternion _startRot = Quaternion.identity; // C3m: entry liveCam pose = "开始" spot
         private ReSekai.ReSekaiVRLayers _vrLayers; private VRWorldMenu _vrMenu; private bool _prevMenu; // C3q layer-hiding menu
+        private GameObject _handProxy; // C3x controller model proxy, shown only while the menu is open
         private bool _baseCaptured;
         private System.Collections.Generic.List<GameObject> _synthetic; // C2k: hide on live
         private float _autoEnterDelay = 6f;
@@ -873,6 +874,15 @@ namespace XRSandbox
                     _vrMenu.OnPrevSpot = () => { if (_spotsReady) PlaceAt((_spotIdx - 1 + _spotPos.Length) % _spotPos.Length); };
                     _vrMenu.OnNextSpot = () => { if (_spotsReady) PlaceAt((_spotIdx + 1) % _spotPos.Length); };
                     _vrMenu.OnRecenter = () => { if (_spotsReady) PlaceAt(_spotIdx); };
+                    // C3x: controller model proxy (shown only while the menu is open).
+                    if (_handProxy == null)
+                    {
+                        _handProxy = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                        _handProxy.name = "SekaiXR HandProxy";
+                        var col = _handProxy.GetComponent<Collider>(); if (col != null) UnityEngine.Object.Destroy(col);
+                        _handProxy.transform.localScale = new Vector3(0.05f, 0.05f, 0.14f);
+                        _handProxy.SetActive(false);
+                    }
                     Log("C3q VR layers + world menu created (root=" + (root != null ? root.name : "null") + ")");
                 }
                 catch (Exception e) { Log("C3q menu create threw: " + e.Message); }
@@ -2081,6 +2091,12 @@ namespace XRSandbox
             if (menuPressed) Log("C3r menu key(event) pressed");
             if (menuPressed) { _vrMenu?.Toggle(); Log("C3r menu toggle -> " + (_vrMenu != null ? _vrMenu.Shown : false)); }
             if (_vrMenu != null) _vrMenu.SetPointer(_rightPos, _rightRot, _trigValue);
+            if (_handProxy != null)
+            {
+                bool show = _vrMenu != null && _vrMenu.Shown;
+                if (_handProxy.activeSelf != show) _handProxy.SetActive(show);
+                if (show) _handProxy.transform.SetPositionAndRotation(_rightPos, _rightRot);
+            }
             BuildQuestSpots();
             // Desktop VR parity (ReSekaiVR.HandleControllers): right B (SteamVR AppMenu)=NextSpot, left L3
             // (SteamVR touchpad)=Recenter, right A=Pause, left X (SteamVR left A)=Seek-, left Y (=AppMenu)=Seek+.
@@ -2247,10 +2263,13 @@ namespace XRSandbox
                 try { atPost = global::Sekai.Rendering.SekaiAfterPostProcessRenderPass.ExecCount; atPostCam = global::Sekai.Rendering.SekaiAfterPostProcessRenderPass.LastCam; } catch { }
                 try { atTrans = global::Sekai.Rendering.SekaiAfterTransparentRenderPass.ExecCount; } catch { }
                 try { drawExec = global::Sekai.Rendering.SekaiDrawObjectsPass.ExecCount; } catch { }
+                int fbExec = 0; string fbCam = "-", fbDst = "-", fbSrc = "-";
+                try { fbExec = global::UnityEngine.Rendering.Universal.Internal.FinalBlitPass.ExecCount; fbCam = global::UnityEngine.Rendering.Universal.Internal.FinalBlitPass.LastCam; fbDst = global::UnityEngine.Rendering.Universal.Internal.FinalBlitPass.LastDst; fbSrc = global::UnityEngine.Rendering.Universal.Internal.FinalBlitPass.LastSrc; } catch { }
                 Log("C3u POSTDIAG cam=" + (cam != null ? cam.name : "-") + " renderPostProcessing=" + rpp + " volumesActive=" + volActive + "/" + vols.Length +
                     " postFireCount=" + fire + " lastPostCam=" + lastCam + " ambientMode=" + UnityEngine.RenderSettings.ambientMode +
                     " ambientIntensity=" + UnityEngine.RenderSettings.ambientIntensity.ToString("F2") + " shadowRenderers=" + shadowR +
-                    " | sekaiPostExec=" + atPost + "(" + atPostCam + ") atTrans=" + atTrans + " drawExec=" + drawExec);
+                    " | sekaiPostExec=" + atPost + "(" + atPostCam + ") atTrans=" + atTrans + " drawExec=" + drawExec +
+                    " | finalBlitExec=" + fbExec + " fbCam=" + fbCam + " fbSrc=" + fbSrc + " fbDst=" + fbDst);
             }
             catch (Exception e) { Log("C3u POSTDIAG threw: " + e.Message); }
         }

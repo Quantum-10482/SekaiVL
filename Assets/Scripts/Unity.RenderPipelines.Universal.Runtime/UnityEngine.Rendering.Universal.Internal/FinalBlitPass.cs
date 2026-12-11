@@ -5,6 +5,7 @@ namespace UnityEngine.Rendering.Universal.Internal
 {
 	public class FinalBlitPass : global::UnityEngine.Rendering.Universal.ScriptableRenderPass
 	{
+		public static int ExecCount; public static string LastCam = ""; public static string LastDst = ""; public static string LastSrc = ""; // C3x diag
 		internal class PassData
 		{
 			internal global::UnityEngine.Material blitMaterial;
@@ -96,6 +97,8 @@ namespace UnityEngine.Rendering.Universal.Internal
 
 		public override void Execute(global::UnityEngine.Rendering.ScriptableRenderContext context, ref global::UnityEngine.Rendering.Universal.RenderingData renderingData)
 		{
+			ExecCount++; // C3x diag: does the Sekai final blit run for our per-eye camera, and where does it write?
+			try { var _c = renderingData.cameraData.camera; LastCam = _c != null ? _c.name : "-"; LastDst = _c != null ? (_c.targetTexture != null ? _c.targetTexture.name : "screen") : "-"; LastSrc = m_Source != null ? m_Source.name : "null"; } catch { }
 			bool isHDROutputActive = renderingData.cameraData.isHDROutputActive;
 			global::UnityEngine.Material material = ((!isHDROutputActive) ? m_BlitMaterial : m_BlitHDRMaterial);
 			if (material == null)
