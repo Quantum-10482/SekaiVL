@@ -1960,27 +1960,32 @@ namespace XRSandbox
         private void BuildQuestSpots()
         {
             if (_spotsReady || !_liveActive) return;
-            SkinnedMeshRenderer body = null;
+            // Desktop ReSekaiVR.BuildSpots = 7 spots: 开始 + front/close/stage/left/right/high. The presets are
+            // ABSOLUTE in a stage-at-origin space seen from -z, which is exactly our live space (entry liveCam was
+            // at (0,3,-10.5) = the "front" preset). Stage spot = StageSpot(): char avg, floor+1.6m, 2.5m in front.
+            Vector3 sum = Vector3.zero; float floor = float.MaxValue; int cnt = 0;
             foreach (var s in Resources.FindObjectsOfTypeAll<SkinnedMeshRenderer>())
             {
-                if (s == null || !s.enabled || !s.gameObject.activeInHierarchy || s.bounds.size == Vector3.zero) continue;
+                if (s == null || !s.enabled || !s.gameObject.activeInHierarchy) continue;
                 string sn = s.gameObject.name;
-                if (sn.Contains("stage") || sn.Contains("Stage") || sn.Contains("Acc")) continue;
-                if (sn.Contains("Body")) { body = s; break; }
-                if (body == null) body = s;
+                if (sn.Contains("stage") || sn.Contains("Stage")) continue;
+                sum += s.transform.position; floor = Mathf.Min(floor, s.transform.position.y); cnt++;
             }
-            if (body == null) return;
-            Vector3 cp = body.bounds.center;
-            Vector3 fwd = _baseRot * Vector3.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward; fwd.Normalize();
-            Vector3 back = -fwd;
-            Quaternion Look(Vector3 eye) { Vector3 d = cp - eye; d.y = 0f; if (d.sqrMagnitude < 1e-4f) d = fwd; d.Normalize(); return Quaternion.LookRotation(d, Vector3.up); }
-            _spotPos = new Vector3[4]; _spotRot = new Quaternion[4]; _spotLabel = new string[4];
+            if (cnt == 0) return;
+            Vector3 charAvg = sum / cnt;
+            Vector3 T2 = new Vector3(0f, 2.2f, 0f), T0 = new Vector3(0f, 2f, 0f);
+            Quaternion YawTo(Vector3 eye, Vector3 tgt) { Vector3 d = tgt - eye; d.y = 0f; if (d.sqrMagnitude < 1e-4f) d = Vector3.forward; return Quaternion.LookRotation(d.normalized, Vector3.up); }
+            _spotPos = new Vector3[7]; _spotRot = new Quaternion[7]; _spotLabel = new string[7];
             _spotPos[0] = _startPos; _spotRot[0] = _startRot; _spotLabel[0] = "开始";
-            Vector3 e1 = cp + back * 5f + Vector3.up * 0.6f; _spotPos[1] = e1; _spotRot[1] = Look(e1); _spotLabel[1] = "正面";
-            Vector3 e2 = cp + back * 2.5f + Vector3.up * 0.6f; _spotPos[2] = e2; _spotRot[2] = Look(e2); _spotLabel[2] = "近景";
-            Vector3 e3 = cp + Vector3.up * 0.6f; _spotPos[3] = e3; _spotRot[3] = Look(e3); _spotLabel[3] = "台上";
-            _spotIdx = 1; _spotsReady = true;
-            Log("C3m spots built: 0开始/1正面/2近景/3台上 (default idx=" + _spotIdx + "; keep current view until A/B/L3)");
+            _spotPos[1] = new Vector3(0f, 3.0f, -10.5f); _spotRot[1] = YawTo(_spotPos[1], T2); _spotLabel[1] = "正面";
+            _spotPos[2] = new Vector3(0f, 2.2f, -5.5f); _spotRot[2] = YawTo(_spotPos[2], new Vector3(0f, 1.8f, 0f)); _spotLabel[2] = "近景";
+            Vector3 st = new Vector3(charAvg.x, floor + 1.6f, charAvg.z) + new Vector3(0f, 0f, -2.5f);
+            _spotPos[3] = st; _spotRot[3] = YawTo(st, new Vector3(charAvg.x, floor + 1.2f, charAvg.z)); _spotLabel[3] = "台上";
+            _spotPos[4] = new Vector3(-8.5f, 3f, -7.5f); _spotRot[4] = YawTo(_spotPos[4], T0); _spotLabel[4] = "左侧";
+            _spotPos[5] = new Vector3(8.5f, 3f, -7.5f); _spotRot[5] = YawTo(_spotPos[5], T0); _spotLabel[5] = "右侧";
+            _spotPos[6] = new Vector3(0f, 6.5f, -16f); _spotRot[6] = YawTo(_spotPos[6], T0); _spotLabel[6] = "高远";
+            _spotIdx = 1; _spotsReady = true; // default index=正面; do NOT PlaceAt on build (keep current view until A/B/L3)
+            Log("C3m spots built 7: 开始/正面/近景/台上/左侧/右侧/高远 (desktop presets absolute; live space stage@origin)");
         }
         private void PlaceAt(int idx)
         {
