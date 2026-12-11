@@ -783,6 +783,7 @@ namespace XRSandbox
             int audioPlaying = 0;
             foreach (var a in Resources.FindObjectsOfTypeAll<AudioSource>())
                 if (a != null && a.isActiveAndEnabled && a.isPlaying) audioPlaying++;
+            if (_censusCount == 2 || _censusCount == 6) DumpCandidateRTs();
             Log("CENSUS#" + _censusCount + " skinnedActive=" + skinnedActive + " skinnedInEyeMask=" + skinnedInMask +
                 " renderersActive=" + renderers + " audioPlaying=" + audioPlaying +
                 " eyeCulling=0x" + eyeMask.ToString("X") + " sample[" + sb + "]");
@@ -955,6 +956,21 @@ namespace XRSandbox
         }
 
         // C2q: render the LIVE camera itself into an eye RT at (frozenBase ∘ XR head pose) — desktop ReSekaiVR pattern.
+        // C2s evidence: list big RenderTextures (likely SekaiBuffer/color buffers) so we can pick the right source.
+        private void DumpCandidateRTs()
+        {
+            var sb = new StringBuilder("[XRsb] bigRTs[");
+            int n = 0;
+            foreach (var rt in Resources.FindObjectsOfTypeAll<RenderTexture>())
+            {
+                if (rt == null || rt.width < 512 || rt.height < 512) continue;
+                sb.Append(rt.name).Append("(").Append(rt.width).Append("x").Append(rt.height).Append(") ");
+                if (++n >= 14) break;
+            }
+            sb.Append("] setupCount=").Append(global::Sekai.Rendering.SekaiRenderer.SetupCount);
+            Log(sb.ToString());
+        }
+
         private void RenderLiveEye(RenderTexture rt, OpenXR.XrView v)
         {
             if (_liveCam == null) return;
@@ -969,10 +985,11 @@ namespace XRSandbox
             // C2r: SekaiRenderer wrote its composed image to LastColorAttachmentStatic (NOT to rt). Blit it into the eye RT.
             var src = global::Sekai.Rendering.SekaiRenderer.LastColorAttachmentStatic;
             var srcTex = src != null ? src.rt : null;
-            if (Time.unscaledTime - _lastBlitSrcLog > 2f)
+            if (_eyeRenderCalls <= 6 || Time.unscaledTime - _lastBlitSrcLog > 2f)
             {
                 _lastBlitSrcLog = Time.unscaledTime;
-                Log("blitSrc calls=" + _eyeRenderCalls + " handleNull=" + (src == null) + " rtNull=" + (srcTex == null) +
+                Log("blitSrc calls=" + _eyeRenderCalls + " setupCount=" + global::Sekai.Rendering.SekaiRenderer.SetupCount +
+                    " handleNull=" + (src == null) + " rtNull=" + (srcTex == null) +
                     " size=" + (srcTex != null ? srcTex.width + "x" + srcTex.height : "-") + " eyeRt=" + rt.width + "x" + rt.height);
             }
             if (srcTex != null)

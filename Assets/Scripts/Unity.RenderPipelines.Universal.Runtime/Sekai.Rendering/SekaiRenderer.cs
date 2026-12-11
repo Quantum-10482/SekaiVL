@@ -203,6 +203,7 @@ namespace Sekai.Rendering
 		internal global::UnityEngine.Rendering.RTHandle ActiveCameraColorAttachment => m_ActiveCameraColorAttachment;
 		// C2r: last composed color RT (set during Setup) for the VR driver to blit into eye RTs.
 		public static global::UnityEngine.Rendering.RTHandle LastColorAttachmentStatic;
+		public static int SetupCount; // C2s evidence
 
 		internal global::UnityEngine.Material BlitMaterial => m_BlitMaterial;
 
@@ -649,6 +650,11 @@ namespace Sekai.Rendering
 
 		public override void Setup(global::UnityEngine.Rendering.ScriptableRenderContext context, ref global::UnityEngine.Rendering.Universal.RenderingData renderingData)
 		{
+			// C2s evidence: count Setup calls so the VR driver can tell whether manual liveCam.Render() actually
+			// drives SekaiRenderer (if this stalls, manual Render of a disabled cam isn't running the pipeline).
+			SetupCount++;
+			if (SetupCount % 120 == 1)
+				global::UnityEngine.Debug.Log("[XRsb] SekaiRenderer.Setup count=" + SetupCount + " cam=" + renderingData.cameraData.camera.name);
 			int num26 = default;
 			bool flag12 = default;
 			int num18 = default;
