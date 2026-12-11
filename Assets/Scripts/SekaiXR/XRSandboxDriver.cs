@@ -1834,6 +1834,8 @@ namespace XRSandbox
         private bool _prevA, _prevB, _prevX, _prevY, _prevL3;
         private ulong _actAimR, _actTrigR, _actGripL, _aimSpace; private bool _prevGripL; // C3r controller ray
         private ulong _actGripPoseL, _leftSpace; private Vector3 _leftPos; private Quaternion _leftRot = Quaternion.identity; private bool _leftValid; // C3z left-hand tablet
+        private ulong pAimPathR, pHandPathR, pGripPathL, pHandPathL; private float _nextSpaceRetry; // C4a space creation retry
+        private int _aimLocRs = -999, _leftLocRs = -999; private ulong _aimLocFlags, _leftLocFlags; // C4b locate diagnostics
         private Vector3 _rightPos; private Quaternion _rightRot = Quaternion.identity; private float _trigValue; private bool _rightValid;
         private bool _inputReady;
         private IntPtr _syncInfoPtr;
@@ -1867,12 +1869,21 @@ namespace XRSandbox
                 OpenXR.CreateActionFn(_actionSet, ref aY, out _actY);
                 var aL3 = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "recenter", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "Recenter" };
                 OpenXR.CreateActionFn(_actionSet, ref aL3, out _actL3);
-                var aAimR = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "aimright", actionType = OpenXR.XR_ACTION_TYPE_POSE_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "AimRight" };
+                // C4a: pose actions MUST declare their subactionPath, else xrCreateActionSpace with that path
+                // is rejected (observed err-22). Compute the hand paths up front and declare them here.
+                OpenXR.StringToPathFn(_instance, "/user/hand/right/input/aim/pose", out pAimPathR);
+                OpenXR.StringToPathFn(_instance, "/user/hand/right", out pHandPathR);
+                OpenXR.StringToPathFn(_instance, "/user/hand/left/input/grip/pose", out pGripPathL);
+                OpenXR.StringToPathFn(_instance, "/user/hand/left", out pHandPathL);
+                IntPtr spR = Marshal.AllocHGlobal(8); Marshal.WriteInt64(spR, (long)pHandPathR);
+                IntPtr spL = Marshal.AllocHGlobal(8); Marshal.WriteInt64(spL, (long)pHandPathL);
+                var aAimR = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "aimright", actionType = OpenXR.XR_ACTION_TYPE_POSE_INPUT, countSubactionPaths = 1, subactionPaths = spR, localizedActionName = "AimRight" };
                 OpenXR.CreateActionFn(_actionSet, ref aAimR, out _actAimR);
                 var aTrigR = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "triggerright", actionType = OpenXR.XR_ACTION_TYPE_FLOAT_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "TriggerRight" };
                 OpenXR.CreateActionFn(_actionSet, ref aTrigR, out _actTrigR);
-                var aGripPoseL = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "gripleftpose", actionType = OpenXR.XR_ACTION_TYPE_POSE_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "GripLeftPose" };
+                var aGripPoseL = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "gripleftpose", actionType = OpenXR.XR_ACTION_TYPE_POSE_INPUT, countSubactionPaths = 1, subactionPaths = spL, localizedActionName = "GripLeftPose" };
                 OpenXR.CreateActionFn(_actionSet, ref aGripPoseL, out _actGripPoseL);
+                Marshal.FreeHGlobal(spR); Marshal.FreeHGlobal(spL);
                 ulong pMove, pTurn, pMenu, pA, pB, pX, pY, pL3, pAimR, pTrigR, pRight, pProfile;
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/thumbstick", out pMove);
                 OpenXR.StringToPathFn(_instance, "/user/hand/right/input/thumbstick", out pTurn);
@@ -1921,16 +1932,8 @@ namespace XRSandbox
                 // C3r: create the right-hand aim action space (controller ray origin/pose).
                 if (r == 0)
                 {
-                    try
-                    {
-                        var aimAsci = new OpenXR.XrActionSpaceCreateInfo { type = OpenXR.XR_TYPE_ACTION_SPACE_CREATE_INFO, action = _actAimR, subactionPath = pRight, poseInActionSpace = new OpenXR.XrPosef { orientation = new OpenXR.XrQuaternionf { w = 1f } } };
-                        int rs = OpenXR.CreateActionSpaceFn(_session, ref aimAsci, out _aimSpace);
-                        Log("C3r xrCreateActionSpace(aimR)=" + OpenXR.ResultName(rs) + " space=" + _aimSpace);
-                        var leftAsci = new OpenXR.XrActionSpaceCreateInfo { type = OpenXR.XR_TYPE_ACTION_SPACE_CREATE_INFO, action = _actGripPoseL, subactionPath = pLeft, poseInActionSpace = new OpenXR.XrPosef { orientation = new OpenXR.XrQuaternionf { w = 1f } } };
-                        int rl2 = OpenXR.CreateActionSpaceFn(_session, ref leftAsci, out _leftSpace);
-                        Log("C3z xrCreateActionSpace(gripL)=" + OpenXR.ResultName(rl2) + " space=" + _leftSpace);
-                    }
-                    catch (Exception e) { Log("C3r aim space threw: " + e.Message); }
+                    try { TryCreateHandSpaces(); }
+                    catch (Exception e) { Log("C4a hand space threw: " + e.Message); }
                 }
                 // Confirm the runtime actually bound the Oculus touch profile (isActive=0 => bindings not applied).
                 try
@@ -1994,7 +1997,8 @@ namespace XRSandbox
                 " L(x=" + sl.currentState.x.ToString("F2") + ",y=" + sl.currentState.y.ToString("F2") + " active=" + sl.isActive + " chg=" + sl.changedSinceLastSync + " t=" + sl.lastChangeTime + " ret=" + rl + ")" +
                 " R(x=" + sr.currentState.x.ToString("F2") + ",y=" + sr.currentState.y.ToString("F2") + " active=" + sr.isActive + " chg=" + sr.changedSinceLastSync + " t=" + sr.lastChangeTime + " ret=" + rr + ")" +
                 " menu(state=" + sm.currentState + " active=" + sm.isActive + " ret=" + rm + ") basePos=" + F3(_basePos) +
-                " | aimValid=" + _rightValid + " rightPos=" + F3(_rightPos) + " rightFwd=" + F3(_rightRot * Vector3.forward));
+                " | aimValid=" + _rightValid + " rightPos=" + F3(_rightPos) + " rightFwd=" + F3(_rightRot * Vector3.forward) +
+                " locR(rs=" + _aimLocRs + " flags=" + _aimLocFlags + ") locL(rs=" + _leftLocRs + " flags=" + _leftLocFlags + " valid=" + _leftValid + ")");
         }
         private void ApplyLocomotion()
         {
@@ -2069,14 +2073,56 @@ namespace XRSandbox
             _spotIdx = idx; _basePos = _spotPos[idx]; _baseRot = _spotRot[idx];
             Log("C3m spot -> " + idx + " " + _spotLabel[idx] + " basePos=" + F3(_basePos));
         }
+        // C4a: create pose spaces; fall back to XR_NULL_PATH if the explicit subaction path is rejected,
+        // and allow a lazy retry from Locate* in case creation is time-sensitive on the runtime.
+        private void TryCreateHandSpaces()
+        {
+            if (OpenXR.CreateActionSpaceFn == null || _session == 0UL) return;
+            if (_aimSpace == 0UL)
+            {
+                try
+                {
+                    var aimAsci = new OpenXR.XrActionSpaceCreateInfo { type = OpenXR.XR_TYPE_ACTION_SPACE_CREATE_INFO, action = _actAimR, subactionPath = pHandPathR, poseInActionSpace = new OpenXR.XrPosef { orientation = new OpenXR.XrQuaternionf { w = 1f } } };
+                    int rs = OpenXR.CreateActionSpaceFn(_session, ref aimAsci, out _aimSpace);
+                    if (rs != 0)
+                    {
+                        aimAsci.subactionPath = 0UL; _aimSpace = 0UL;
+                        rs = OpenXR.CreateActionSpaceFn(_session, ref aimAsci, out _aimSpace);
+                        Log("C4a aim space nullpath retry=" + OpenXR.ResultName(rs) + " space=" + _aimSpace);
+                    }
+                    else Log("C4a aim space(handpath)=ok space=" + _aimSpace);
+                }
+                catch (Exception e) { Log("C4a aim space threw: " + e.Message); }
+            }
+            if (_leftSpace == 0UL)
+            {
+                try
+                {
+                    var leftAsci = new OpenXR.XrActionSpaceCreateInfo { type = OpenXR.XR_TYPE_ACTION_SPACE_CREATE_INFO, action = _actGripPoseL, subactionPath = pHandPathL, poseInActionSpace = new OpenXR.XrPosef { orientation = new OpenXR.XrQuaternionf { w = 1f } } };
+                    int rl = OpenXR.CreateActionSpaceFn(_session, ref leftAsci, out _leftSpace);
+                    if (rl != 0)
+                    {
+                        leftAsci.subactionPath = 0UL; _leftSpace = 0UL;
+                        rl = OpenXR.CreateActionSpaceFn(_session, ref leftAsci, out _leftSpace);
+                        Log("C4a grip space nullpath retry=" + OpenXR.ResultName(rl) + " space=" + _leftSpace);
+                    }
+                    else Log("C4a grip space(handpath)=ok space=" + _leftSpace);
+                }
+                catch (Exception e) { Log("C4a grip space threw: " + e.Message); }
+            }
+        }
+
         private void LocateRightHand()
         {
+            if (_aimSpace == 0UL && _begun && Time.unscaledTime >= _nextSpaceRetry) { _nextSpaceRetry = Time.unscaledTime + 2f; TryCreateHandSpaces(); }
             if (_aimSpace != 0UL && OpenXR.LocateSpaceFn != null)
             {
                 try
                 {
                     var loc = new OpenXR.XrSpaceLocation { type = OpenXR.XR_TYPE_SPACE_LOCATION };
-                    if (OpenXR.LocateSpaceFn(_aimSpace, _locSpace, _predictedTime, ref loc) == 0 && (loc.locationFlags & 1UL) != 0UL)
+                    int rs = OpenXR.LocateSpaceFn(_aimSpace, _locSpace, _predictedTime, ref loc);
+                    _aimLocRs = rs; _aimLocFlags = loc.locationFlags;
+                    if (rs == 0 && (loc.locationFlags & 1UL) != 0UL)
                     {
                         _rightValid = true;
                         var p = loc.pose.position; var q = loc.pose.orientation;
@@ -2107,11 +2153,14 @@ namespace XRSandbox
         private void LocateLeftHand()
         {
             _leftValid = false;
+            if (_leftSpace == 0UL && _begun && Time.unscaledTime >= _nextSpaceRetry) { _nextSpaceRetry = Time.unscaledTime + 2f; TryCreateHandSpaces(); }
             if (_leftSpace == 0UL || OpenXR.LocateSpaceFn == null) return;
             try
             {
                 var loc = new OpenXR.XrSpaceLocation { type = OpenXR.XR_TYPE_SPACE_LOCATION };
-                if (OpenXR.LocateSpaceFn(_leftSpace, _locSpace, _predictedTime, ref loc) == 0 && (loc.locationFlags & 1UL) != 0UL)
+                int rs = OpenXR.LocateSpaceFn(_leftSpace, _locSpace, _predictedTime, ref loc);
+                _leftLocRs = rs; _leftLocFlags = loc.locationFlags;
+                if (rs == 0 && (loc.locationFlags & 1UL) != 0UL)
                 {
                     _leftValid = true;
                     var p = loc.pose.position; var q = loc.pose.orientation;

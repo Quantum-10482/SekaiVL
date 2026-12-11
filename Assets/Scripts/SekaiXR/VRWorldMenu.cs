@@ -45,11 +45,13 @@ namespace XRSandbox
         public void SetPointer(Vector3 pos, Quaternion rot, float trigger) { _ptrPos = pos; _ptrRot = rot; _trig = trigger; }
 
         // C3z: hold the panel in the LEFT hand like a tablet (offset from the grip), angled to face the head so it's readable.
+        // C4c: uGUI world canvases are readable from their -forward side, so forward must point AWAY from the viewer
+        // (panel→head was showing the mirrored back in C4b).
         public void FollowLeftHand(Vector3 leftPos, Quaternion leftRot, Vector3 headPos)
         {
             if (_canvas == null) return;
             _canvas.transform.position = leftPos + leftRot * new Vector3(0f, 0.05f, 0.10f);
-            Vector3 dir = headPos - _canvas.transform.position;
+            Vector3 dir = _canvas.transform.position - headPos;
             if (dir.sqrMagnitude < 1e-4f) dir = leftRot * Vector3.forward;
             _canvas.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
         }
@@ -61,7 +63,7 @@ namespace XRSandbox
             headFwd.Normalize();
             Vector3 up = Vector3.up;
             _canvas.transform.position = headPos + headFwd * 0.6f - up * 0.25f;
-            _canvas.transform.rotation = Quaternion.LookRotation(headFwd, up);
+            _canvas.transform.rotation = Quaternion.LookRotation(-headFwd, up);
         }
 
         private Font _font;
@@ -69,7 +71,7 @@ namespace XRSandbox
         private Sprite RoundedSprite()
         {
             if (_rounded != null) return _rounded;
-            int n = 32, r = 10;
+            int n = 40, r = 14;
             var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
@@ -91,8 +93,12 @@ namespace XRSandbox
             canvasGo.transform.SetParent(transform, false);
             _canvas = canvasGo.GetComponent<Canvas>();
             _canvas.renderMode = RenderMode.WorldSpace;
-            canvasGo.GetComponent<RectTransform>().sizeDelta = new Vector2(520, 640);
-            canvasGo.transform.localScale = Vector3.one * 0.0012f;
+            // C4d: panel width fixed at 20cm (500px @ 0.0004), height derived from row count, same scale.
+            const float rowH = 74f, rowGap = 6f, pad = 10f;
+            int rowCount = ReSekai.ReSekaiVRLayers.Order.Length;
+            float panelH = pad + rowCount * rowH + (rowCount - 1) * rowGap + pad;
+            canvasGo.GetComponent<RectTransform>().sizeDelta = new Vector2(500, panelH);
+            canvasGo.transform.localScale = Vector3.one * 0.0004f;
 
             _panel = new GameObject("Panel", typeof(RectTransform), typeof(Image));
             _panel.transform.SetParent(canvasGo.transform, false);
@@ -100,18 +106,15 @@ namespace XRSandbox
             _panel.GetComponent<Image>().color = new Color(0.06f, 0.08f, 0.10f, 0.92f);
             _panel.GetComponent<Image>().sprite = RoundedSprite();
             _panel.GetComponent<Image>().type = Image.Type.Sliced;
-            _panel.GetComponent<Image>().pixelsPerUnitMultiplier = 3f;
+            _panel.GetComponent<Image>().pixelsPerUnitMultiplier = 3.5f;
 
-            float y = -10f; const float rowH = 74f;
-            for (int i = 0; i < ReSekai.ReSekaiVRLayers.Order.Length; i++)
+            float y = -pad;
+            for (int i = 0; i < rowCount; i++)
             {
                 AddRow(ReSekai.ReSekaiVRLayers.Labels[i], y, rowH, true, ReSekai.ReSekaiVRLayers.Order[i]);
-                y -= rowH + 6f;
+                y -= rowH + rowGap;
             }
-            y -= 10f;
-            AddRow("上一机位", y, rowH, false, ReSekai.ReSekaiVRLayer.None); _rows[_rows.Count - 1].Act = () => OnPrevSpot?.Invoke(); y -= rowH + 6f;
-            AddRow("下一机位", y, rowH, false, ReSekai.ReSekaiVRLayer.None); _rows[_rows.Count - 1].Act = () => OnNextSpot?.Invoke(); y -= rowH + 6f;
-            AddRow("回起点", y, rowH, false, ReSekai.ReSekaiVRLayer.None); _rows[_rows.Count - 1].Act = () => OnRecenter?.Invoke();
+            Debug.Log("[XRsb] C4d menu built rows=" + rowCount + " panelH=" + panelH + " scale=0.0004 widthCm=" + (500f * 0.0004f * 100f));
 
             // visible laser
             var lineGo = new GameObject("Ray");
@@ -133,7 +136,7 @@ namespace XRSandbox
             if (cam == null || _canvas == null) return;
             Vector3 fwd = cam.transform.forward; Vector3 up = Vector3.up;
             _canvas.transform.position = cam.transform.position + fwd * 0.7f - up * 0.30f;
-            _canvas.transform.rotation = Quaternion.LookRotation(fwd, up);
+            _canvas.transform.rotation = Quaternion.LookRotation(-fwd, up);
         }
 
         private void AddRow(string text, float y, float h, bool isToggle, ReSekai.ReSekaiVRLayer layer)
@@ -145,18 +148,23 @@ namespace XRSandbox
             rt.offsetMin = new Vector2(12, 0); rt.offsetMax = new Vector2(-12, 0);
             rt.anchoredPosition = new Vector2(0, y); rt.sizeDelta = new Vector2(-24, h);
             var bg = rowGo.GetComponent<Image>();
-            bg.sprite = RoundedSprite(); bg.type = Image.Type.Sliced; bg.pixelsPerUnitMultiplier = 3f;
+            bg.sprite = RoundedSprite(); bg.type = Image.Type.Sliced; bg.pixelsPerUnitMultiplier = 3.5f;
             var col = rowGo.GetComponent<BoxCollider>();
-            col.size = new Vector3(490, h, 6); col.center = Vector3.zero;
+            col.size = new Vector3(470, h, 6); col.center = Vector3.zero;
 
             var labGo = new GameObject("Label", typeof(RectTransform), typeof(Text));
             labGo.transform.SetParent(rowGo.transform, false);
             var lrt = labGo.GetComponent<RectTransform>(); lrt.anchorMin = Vector2.zero; lrt.anchorMax = Vector2.one; lrt.offsetMin = new Vector2(14, 0); lrt.offsetMax = new Vector2(-14, 0);
-            var t = labGo.GetComponent<Text>(); t.font = _font; t.fontSize = 30; t.alignment = TextAnchor.MiddleLeft; t.color = Color.white;
+            var t = labGo.GetComponent<Text>(); t.font = _font; t.fontSize = 36; t.alignment = TextAnchor.MiddleLeft; t.color = Color.white;
+            var ol = labGo.AddComponent<UnityEngine.UI.Outline>(); ol.effectColor = new Color(0f, 0f, 0f, 0.9f); ol.effectDistance = new Vector2(2f, -2f);
             var row = new Row { Bg = bg, Label = t, IsToggle = isToggle, Layer = layer };
             if (isToggle) row.Act = () => { if (layers != null) layers.SetShown(layer, !layers.IsShown(layer)); Refresh(); };
             _rows.Add(row);
         }
+
+        // C4e: repo's original accent teal (VRWorldPanel.cs) for every option box; on/off = alpha.
+        private static readonly Color TealOn = new Color(0.224f, 0.772f, 0.733f, 0.95f);
+        private static readonly Color TealOff = new Color(0.224f, 0.772f, 0.733f, 0.35f);
 
         private void Refresh()
         {
@@ -166,9 +174,9 @@ namespace XRSandbox
                 {
                     bool shownLayer = layers.IsShown(r.Layer);
                     r.Label.text = ReSekai.ReSekaiVRLayers.Labels[Array.IndexOf(ReSekai.ReSekaiVRLayers.Order, r.Layer)] + (shownLayer ? "  ✓显示" : "  ✗隐藏");
-                    r.Bg.color = shownLayer ? new Color(0.16f, 0.34f, 0.20f, 0.95f) : new Color(0.34f, 0.14f, 0.14f, 0.95f);
+                    r.Bg.color = shownLayer ? TealOn : TealOff;
                 }
-                else r.Bg.color = new Color(0.16f, 0.18f, 0.24f, 0.95f);
+                else r.Bg.color = TealOn;
             }
         }
 
@@ -191,9 +199,9 @@ namespace XRSandbox
                 if (r.IsToggle && layers != null)
                 {
                     bool sl = layers.IsShown(r.Layer);
-                    baseCol = sl ? new Color(0.16f, 0.34f, 0.20f, 0.95f) : new Color(0.34f, 0.14f, 0.14f, 0.95f);
+                    baseCol = sl ? TealOn : TealOff;
                 }
-                else baseCol = new Color(0.16f, 0.18f, 0.24f, 0.95f);
+                else baseCol = TealOn;
                 if (r.Flash > 0f) r.Flash -= Time.unscaledDeltaTime;
                 if (r == now) r.Bg.color = Color.Lerp(baseCol, Color.cyan, 0.6f);
                 else if (r.Flash > 0f) r.Bg.color = Color.Lerp(baseCol, Color.white, 0.6f);
