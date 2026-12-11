@@ -726,8 +726,8 @@ namespace XRSandbox
             int idx = FindRendererIndexByName("SekaiRendererLive");
             if (idx < 0) idx = _stockRendererIndex;
             if (PlayerPrefs.GetInt("SEKAI_LIVEFORWARD", 0) == 1) idx = _stockRendererIndex;
-            if (_eyeCamL != null) { if (idx >= 0) SetEyeRenderer(_eyeCamL, idx); _eyeCamL.cullingMask = liveCam.cullingMask; }
-            if (_eyeCamR != null) { if (idx >= 0) SetEyeRenderer(_eyeCamR, idx); _eyeCamR.cullingMask = liveCam.cullingMask; }
+            if (_eyeCamL != null) { if (idx >= 0) SetEyeRenderer(_eyeCamL, idx); _eyeCamL.cullingMask = liveCam.cullingMask; _eyeCamL.enabled = false; }
+            if (_eyeCamR != null) { if (idx >= 0) SetEyeRenderer(_eyeCamR, idx); _eyeCamR.cullingMask = liveCam.cullingMask; _eyeCamR.enabled = false; }
             if (_marker != null) _marker.SetActive(false);
             // C2k: live viewpoint = the live camera's transform (stage/characters are authored around it, NOT the
             // XR world origin my eye cams sat at). Hide synthetic cubes so they don't contaminate the eye image.
@@ -875,19 +875,20 @@ namespace XRSandbox
 
         private void ApplyEyeCameras()
         {
-            // C2q (A route): SekaiRenderer ignores a FOREIGN camera's targetTexture (it drives its own SekaiBuffer
-            // MRT and needs the live camera's bindings). Desktop ReSekaiVR renders the LIVE camera itself per-eye.
-            // So in live we drive _liveCam directly: enabled=false + targetTexture=eyeRT + pose(frozenBase∘XR) + Render().
-            if (_liveActive && _liveCam != null && _baseCaptured)
+            // C2t (A route, consolidated): use OUR eye cams (idx5 SekaiRendererLive) only. SekaiRenderer writes its
+            // composed image to its own back buffer (LastColorAttachmentStatic), NOT to camera.targetTexture. So per
+            // eye: manual Render() the eye cam, then immediately blit that back buffer into the eye RT (sequential
+            // L->blit->R->blit avoids the shared back buffer being overwritten). liveCam only supplies base pose.
+            if (_liveActive && _baseCaptured)
             {
-                RenderLiveEye(_rtL, _views[0]);
-                RenderLiveEye(_rtR, _views[1]);
+                RenderEyeCam(_eyeCamL, _rtL, _views[0]);
+                RenderEyeCam(_eyeCamR, _rtR, _views[1]);
                 _eyeRenderCalls++;
                 if (_eyeRenderCalls <= 3 || Time.unscaledTime - _lastRtProbe > 2f)
                 {
                     _lastRtProbe = Time.unscaledTime;
                     ProbeRt(_rtL, "L"); ProbeRt(_rtR, "R");
-                    Log("liveEyeRender calls=" + _eyeRenderCalls + " liveCam=" + (_liveCam != null));
+                    Log("C2t eyeCamRender calls=" + _eyeRenderCalls + " setupCount=" + global::Sekai.Rendering.SekaiRenderer.SetupCount);
                 }
                 return;
             }
@@ -969,6 +970,44 @@ namespace XRSandbox
             }
             sb.Append("] setupCount=").Append(global::Sekai.Rendering.SekaiRenderer.SetupCount);
             Log(sb.ToString());
+        }
+
+        // C2t: manually render one eye cam (idx5 SekaiRendererLive) then blit Sekai's composed back buffer into it.
+        private void RenderEyeCam(Camera cam, RenderTexture rt, OpenXR.XrView v)
+        {
+            if (cam == null) return;
+            cam.enabled = false;
+            cam.forceIntoRenderTexture = true;
+            Vector3 xrPos = new Vector3(v.pose.position.x, v.pose.position.y, -v.pose.position.z);
+            Quaternion xrRot = new Quaternion(-v.pose.orientation.x, -v.pose.orientation.y, v.pose.orientation.z, v.pose.orientation.w);
+            cam.transform.SetPositionAndRotation(_basePos + _baseRot * xrPos, _baseRot * xrRot);
+            cam.projectionMatrix = FovToProjection(v.fov, cam.nearClipPlane, cam.farClipPlane);
+            cam.targetTexture = rt;
+            cam.Render();
+            var src = global::Sekai.Rendering.SekaiRenderer.LastColorAttachmentStatic;
+            var srcTex = src != null ? src.rt : null;
+            if (srcTex != null)
+            {
+                uint sN = (uint)(srcTex.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
+                uint dN = (uint)(rt.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
+                string e;
+                bool okb = GLES.BlitRgba(sN, dN, rt.width, rt.height, out e);
+                if (!okb) LogThrottled("C2t blit failed: " + e);
+                // verify: ReadPixels the eye RT right after blit, save once, to confirm the copy landed
+                if (_eyeRenderCalls < 2 && _pngDir != null)
+                {
+                    try
+                    {
+                        RenderTexture prev = RenderTexture.active; RenderTexture.active = rt;
+                        var t = new Texture2D(rt.width, rt.height, TextureFormat.RGBA32, false);
+                        t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0, false); t.Apply();
+                        File.WriteAllBytes(Path.Combine(_pngDir, "verify_eyeRT.png"), t.EncodeToPNG());
+                        RenderTexture.active = prev; Destroy(t);
+                        Log("C2t verify_eyeRT saved");
+                    }
+                    catch (Exception ex) { LogThrottled("verify threw: " + ex.Message); }
+                }
+            }
         }
 
         private void RenderLiveEye(RenderTexture rt, OpenXR.XrView v)
