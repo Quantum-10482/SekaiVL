@@ -363,6 +363,7 @@ namespace XRSandbox
 #if SEKAI_INPUT
             InputDiag();      // C3i: 1s log of sync return + raw stick reads + basePos (bisect binding vs app layer)
 #endif
+            StateSnapshot();   // C3j: 5s phase/state snapshot (rig counts, ambient len, framing, skinned, elapsed)
 
             // C1e unconditional status probe (runs even if _hasPose false, so we can tell whether ApplyEyeCameras
             // was ever reached). Throttled.
@@ -1915,6 +1916,32 @@ namespace XRSandbox
         }
 #endif
 
+        // C3j: 5s state snapshot so a future "good frame" can be matched to its event sequence (when the rig was
+        // (re)built, ambient array length, framing target, skinned count, live elapsed).
+        private float _nextSnapshot;
+        private string _framingTarget = "none";
+        private float _framingDist = -1f;
+        private void StateSnapshot()
+        {
+            if (!_liveActive) return;
+            if (Time.unscaledTime < _nextSnapshot) return;
+            _nextSnapshot = Time.unscaledTime + 5f;
+            try
+            {
+                int amb = 0, dir = 0, rim = 0, spot = 0, sk = 0;
+                foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.Core.SekaiCharacterAmbientLight>()) if (c != null) amb++;
+                foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.SekaiDirectionalLight>()) if (c != null) dir++;
+                foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.Core.SekaiCharacterRimLight>()) if (c != null) rim++;
+                foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.SekaiGlobalSpotLight>()) if (c != null) spot++;
+                foreach (var s in Resources.FindObjectsOfTypeAll<SkinnedMeshRenderer>()) if (s != null && s.enabled && s.gameObject.activeInHierarchy) sk++;
+                var arr = Shader.GetGlobalVectorArray(Shader.PropertyToID("_SekaiCharacterAmbientLightColorArray"));
+                float el = _liveT0 >= 0f ? Time.unscaledTime - _liveT0 : -1f;
+                Log("C3j SNAP t+" + el.ToString("F0") + "s skinned=" + sk + " charAmb=" + amb + " dir=" + dir + " rim=" + rim + " spot=" + spot +
+                    " ambLen=" + (arr != null ? arr.Length : 0) + " target=" + _framingTarget + " dist=" + _framingDist.ToString("F1") + " basePos=" + F3(_basePos));
+            }
+            catch (Exception e) { Log("C3j SNAP threw: " + e.Message); }
+        }
+
         // C3i: StageManager.SetupLightObject() creates the light rig (directional + ambient + 6 character-ambient +
         // 6 rim + global spot). In our run SekaiCharacterAmbientLight total=0 -> the toon's per-character ambient
         // arrays stay empty -> black silhouettes. If the rig is missing ~2s after live, recreate it (same calls as
@@ -1924,9 +1951,13 @@ namespace XRSandbox
         private void EnsureLightRig()
         {
             if (!_liveActive || _liveT0 < 0f) return;
-            if (Time.unscaledTime - _liveT0 < 2f) return; // let the app's own stage setup settle first
-            if (Time.unscaledTime < _nextRigCheck) return;
-            _nextRigCheck = Time.unscaledTime + 1f; // C3k: re-check every second; recreate if the rig ever goes missing
+            if (Time.unscaledTime - _liveT0 < 1f) return; // brief grace so the app's own StageManager setup can try first
+            // Before the rig exists: retry EVERY FRAME (don't rely on timing luck). After it exists: re-check 1s.
+            if (_lightRigDone)
+            {
+                if (Time.unscaledTime < _nextRigCheck) return;
+                _nextRigCheck = Time.unscaledTime + 1f;
+            }
             try
             {
                 int amb = 0, dir = 0, rim = 0, spot = 0;
@@ -1981,7 +2012,9 @@ namespace XRSandbox
             Vector3 look = (cp - eyePos).normalized; look.y = 0f; if (look.sqrMagnitude < 1e-6f) look = Vector3.forward;
             _baseRot = Quaternion.LookRotation(look, Vector3.up);
             _framingDone = true;
-            Log("C3i framing: base moved to " + F3(_basePos) + " looking at " + best.name + " (dist " + bestDist.ToString("F1") + ")");
+            _framingTarget = best.gameObject != null ? best.gameObject.name : best.name;
+            _framingDist = bestDist;
+            Log("C3i framing: base moved to " + F3(_basePos) + " looking at " + _framingTarget + " (dist " + bestDist.ToString("F1") + ")");
         }
 
         // Decisive "is the texture content actually on the GPU" probe (this Unity has no Texture.isReadyToDraw):
