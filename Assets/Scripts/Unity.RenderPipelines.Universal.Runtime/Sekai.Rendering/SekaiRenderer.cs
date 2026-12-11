@@ -655,7 +655,7 @@ namespace Sekai.Rendering
 			// C2s evidence: count Setup calls so the VR driver can tell whether manual liveCam.Render() actually
 			// drives SekaiRenderer (if this stalls, manual Render of a disabled cam isn't running the pipeline).
 			SetupCount++;
-			LiveInstanceID = GetInstanceID(); // C2y: if this changes across live frames, the renderer instance is being recreated (Dispose->ReleaseMRT)
+			LiveInstanceID = GetHashCode(); // C2y: ScriptableRenderer has no GetInstanceID; hash is identity-stable per instance (renderer recreation changes it)
 			if (SetupCount % 120 == 1)
 				global::UnityEngine.Debug.Log("[XRsb] SekaiRenderer.Setup count=" + SetupCount + " inst=" + LiveInstanceID + " cam=" + renderingData.cameraData.camera.name);
 			int num26 = default;
