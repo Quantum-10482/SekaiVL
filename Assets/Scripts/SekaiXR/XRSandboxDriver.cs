@@ -283,6 +283,7 @@ namespace XRSandbox
             DisableForeignCameras();
             if (_hasPose) ApplyEyeCameras();
             MaybeDump();
+            LiveDump();   // C2l: capture eye images during live too
 
             // C1e unconditional status probe (runs even if _hasPose false, so we can tell whether ApplyEyeCameras
             // was ever reached). Throttled.
@@ -712,8 +713,13 @@ namespace XRSandbox
                 int layer = s.gameObject.layer;
                 bool inMask = (eyeMask & (1 << layer)) != 0;
                 if (inMask) skinnedInMask++;
-                if (skinnedActive <= 8 && sb.Length < 220)
-                    sb.Append(s.gameObject.name).Append("(L").Append(layer).Append(inMask ? "/in" : "/OUT").Append(") ");
+                if (skinnedActive <= 6 && sb.Length < 320)
+                {
+                    Vector3 c = s.bounds.center; Vector3 e = s.bounds.size;
+                    sb.Append(s.gameObject.name).Append("(L").Append(layer).Append(inMask ? "/in" : "/OUT")
+                      .Append(" c=").Append(c.x.ToString("F1")).Append(",").Append(c.y.ToString("F1")).Append(",").Append(c.z.ToString("F1"))
+                      .Append(" sz=").Append(e.x.ToString("F1")).Append(",").Append(e.y.ToString("F1")).Append(",").Append(e.z.ToString("F1")).Append(") ");
+                }
             }
             int renderers = 0;
             foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>())
@@ -1186,21 +1192,42 @@ namespace XRSandbox
             if (Time.unscaledTime - _lastDump < 1.0f) return;
             _lastDump = Time.unscaledTime;
             _dumpSamples++;
-            int id = _dumpSamples;
+            DumpPair("sb_", _dumpSamples);
+        }
+
+        private int _liveDumpCount;
+        private float _nextLiveDump;
+        private const int MAX_LIVE_DUMPS = 6;
+        // C2l: sample eye images DURING live (the C1-phase 8 dumps all fired before LIVE detected).
+        private void LiveDump()
+        {
+            if (!_liveActive || _pngDir == null || _liveDumpCount >= MAX_LIVE_DUMPS) return;
+            if (Time.unscaledTime < _nextLiveDump) return;
+            _nextLiveDump = Time.unscaledTime + 10f;
+            _liveDumpCount++;
+            DumpPair("sb_live_", _liveDumpCount);
+        }
+
+        private void DumpPair(string prefix, int id)
+        {
             try
             {
                 Texture2D L = ReadTex(_rtL), R = ReadTex(_rtR);
                 if (L == null || R == null) { LogThrottled("dump null L=" + (L != null) + " R=" + (R != null)); return; }
-                File.WriteAllBytes(Path.Combine(_pngDir, "sb_eyeL_" + id.ToString("D3") + ".png"), L.EncodeToPNG());
-                File.WriteAllBytes(Path.Combine(_pngDir, "sb_eyeR_" + id.ToString("D3") + ".png"), R.EncodeToPNG());
+                File.WriteAllBytes(Path.Combine(_pngDir, prefix + "eyeL_" + id.ToString("D3") + ".png"), L.EncodeToPNG());
+                File.WriteAllBytes(Path.Combine(_pngDir, prefix + "eyeR_" + id.ToString("D3") + ".png"), R.EncodeToPNG());
                 var lp = L.GetPixels32(); var rp = R.GetPixels32();
                 float mad = MeanAbsDiff(lp, rp);
                 var sbs = new Texture2D(L.width * 2, L.height, TextureFormat.RGBA32, false);
                 sbs.SetPixels32(0, 0, L.width, L.height, lp);
                 sbs.SetPixels32(L.width, 0, R.width, R.height, rp);
                 sbs.Apply(false);
-                File.WriteAllBytes(Path.Combine(_pngDir, "sb_sbs_" + id.ToString("D3") + ".png"), sbs.EncodeToPNG());
-                Log("DUMPED #" + id + " LxR=" + L.width + "x" + L.height + " LR_meanAbsDiff=" + mad.ToString("F2") + " (>0=parallax)");
+                File.WriteAllBytes(Path.Combine(_pngDir, prefix + "sbs_" + id.ToString("D3") + ".png"), sbs.EncodeToPNG());
+                float lavg = 0, ravg = 0;
+                for (int i = 0; i < lp.Length; i += 53) { lavg += lp[i].r + lp[i].g + lp[i].b; ravg += rp[i].r + rp[i].g + rp[i].b; }
+                int ns = lp.Length / 53 + 1;
+                Log("DUMPED " + prefix + "#" + id + " LR_meanAbsDiff=" + mad.ToString("F2") +
+                    " Lbright=" + (lavg / ns).ToString("F1") + " Rbright=" + (ravg / ns).ToString("F1"));
                 Destroy(L); Destroy(R); Destroy(sbs);
             }
             catch (Exception e) { Err("dump threw: " + e); }
