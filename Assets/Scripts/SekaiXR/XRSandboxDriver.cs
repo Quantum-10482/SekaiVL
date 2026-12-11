@@ -1043,6 +1043,7 @@ namespace XRSandbox
         private Camera MakeEyeCam(string name, RenderTexture rt, int depth)
         {
             var go = new GameObject(name);
+            Object.DontDestroyOnLoad(go);   // survive RequestScene(Core); else eye cam is destroyed on scene load -> _eyeCamL null -> pose can't apply ("画面钉脸")
             var cam = go.AddComponent<Camera>();
             cam.enabled = true;            // C1g: URP auto-render into targetTexture (manual Render cleared-only on GLES)
             cam.targetTexture = rt;
