@@ -116,8 +116,9 @@ namespace XRSandbox
 #if SEKAI_INPUT
                     ApplyLocomotion(); // C3h: left stick translate + right stick snap turn on the frozen base
 #endif
-                    // C3i: the real light rig (EnsureLightRig) now provides the _Sekai* ambient/directional values;
-                    // the C3g manual fill would overwrite them with constants, so it is no longer called here.
+                    // C3k: real light rig (EnsureLightRig) provides _Sekai* light values; EnsureCharacterAmbient is a
+                    // per-frame BACKUP that only fills the toon ambient arrays if they are empty (never overwrites).
+                    EnsureCharacterAmbient();
                     ApplyEyeCameras();
                     // C3c: at END OF FRAME (reliable ReadPixels) sample the actual eye images + the rp_* global light
                     // values, so we can self-verify character textures without the headset.
@@ -1744,6 +1745,10 @@ namespace XRSandbox
         private bool _ambCensusLogged;
         private void EnsureCharacterAmbient()
         {
+            // C3k backup: only fill if the toon's ambient array is currently EMPTY. If the real light rig
+            // (EnsureLightRig) / timeline has populated it, do NOT overwrite those (better) values.
+            var cur = Shader.GetGlobalVectorArray(Shader.PropertyToID("_SekaiCharacterAmbientLightColorArray"));
+            if (cur != null && cur.Length > 0) return;
             if (_ambColor == null)
             {
                 _ambColor = new Vector4[12]; _ambSpec = new Vector4[12]; _ambOutline = new Vector4[12];
@@ -1915,11 +1920,13 @@ namespace XRSandbox
         // arrays stay empty -> black silhouettes. If the rig is missing ~2s after live, recreate it (same calls as
         // StageManager.SetupLightObject) under a DontDestroyOnLoad parent so its Update()s populate the arrays.
         private bool _lightRigDone;
+        private float _nextRigCheck;
         private void EnsureLightRig()
         {
-            if (_lightRigDone || !_liveActive || _liveT0 < 0f) return;
+            if (!_liveActive || _liveT0 < 0f) return;
             if (Time.unscaledTime - _liveT0 < 2f) return; // let the app's own stage setup settle first
-            _lightRigDone = true;
+            if (Time.unscaledTime < _nextRigCheck) return;
+            _nextRigCheck = Time.unscaledTime + 1f; // C3k: re-check every second; recreate if the rig ever goes missing
             try
             {
                 int amb = 0, dir = 0, rim = 0, spot = 0;
@@ -1927,7 +1934,7 @@ namespace XRSandbox
                 foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.SekaiDirectionalLight>()) if (c != null) dir++;
                 foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.Core.SekaiCharacterRimLight>()) if (c != null) rim++;
                 foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.SekaiGlobalSpotLight>()) if (c != null) spot++;
-                Log("C3i lightRig BEFORE: charAmb=" + amb + " dir=" + dir + " rim=" + rim + " spot=" + spot);
+                if (!_lightRigDone) Log("C3i lightRig BEFORE: charAmb=" + amb + " dir=" + dir + " rim=" + rim + " spot=" + spot);
                 if (amb == 0)
                 {
                     var parentGo = new GameObject("SekaiXR LightRig");
@@ -1941,10 +1948,10 @@ namespace XRSandbox
                         try { global::Sekai.Core.GraphicsUtility.CreateCharacterAmbientLight(i, parent); } catch (Exception e) { Log("C3i camb" + i + " threw: " + e.Message); }
                         try { var rl = global::Sekai.Core.GraphicsUtility.CreateCharacterRimLight(parent); rl.Setup(i, null, 1f); } catch (Exception e) { Log("C3i rim" + i + " threw: " + e.Message); }
                     }
-                    Log("C3i lightRig CREATED under DontDestroyOnLoad parent (replica of StageManager.SetupLightObject)");
+                    Log("C3k lightRig (RE)CREATED under DontDestroyOnLoad parent (charAmb was 0)");
                 }
                 int amb2 = 0; foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.Core.SekaiCharacterAmbientLight>()) if (c != null) amb2++;
-                Log("C3i lightRig AFTER: charAmb=" + amb2);
+                if (!_lightRigDone) { _lightRigDone = true; Log("C3i lightRig AFTER: charAmb=" + amb2); }
             }
             catch (Exception e) { Log("C3i EnsureLightRig threw: " + e.Message); }
         }
