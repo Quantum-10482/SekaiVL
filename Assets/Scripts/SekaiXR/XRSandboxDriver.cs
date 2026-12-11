@@ -651,6 +651,9 @@ namespace XRSandbox
         private readonly System.Collections.Generic.HashSet<int> _fallbackDone = new System.Collections.Generic.HashSet<int>();
         private int _fallbackSwapped, _fallbackHidden;
         private float _lastBlitSrcLog;
+        private int _liveCalls;                 // C2x: count eye renders AFTER live (verify on first 3)
+        private uint _prevColorBufNative;       // C2x: delay-one-frame blit source (last frame's _ColorBuffer)
+        private bool _enumeratedColorBufs;
         private void ApplySekaiShaderFallback()
         {
             if (PlayerPrefs.GetInt("SEKAI_SHADERFB", 0) != 1) return; // C2o A-route: use real Sekai shaders; B' fallback opt-in only
@@ -732,6 +735,7 @@ namespace XRSandbox
             // C2k: live viewpoint = the live camera's transform (stage/characters are authored around it, NOT the
             // XR world origin my eye cams sat at). Hide synthetic cubes so they don't contaminate the eye image.
             _liveCam = liveCam;
+            _liveCalls = 0; _enumeratedColorBufs = false;   // C2x: fresh verify window at live entry
             // C2p: freeze base = liveCam pose at entry (one-shot). After this, eye cams compose XR head on THIS
             // fixed base, so the stage is world-locked and the user can walk/turn/lean freely.
             if (!_baseCaptured) { _basePos = liveCam.transform.position; _baseRot = liveCam.transform.rotation; _baseCaptured = true; }
@@ -984,28 +988,38 @@ namespace XRSandbox
             cam.projectionMatrix = FovToProjection(v.fov, cam.nearClipPlane, cam.farClipPlane);
             cam.targetTexture = rt;
             cam.Render();
-            // C2w: don't rely on the static (it goes stale on manual frames). Resolve the composed color RT by
-            // name each frame (_ColorBuffer is now allocated every frame post-C2v). Unconditional log to confirm path.
+            _liveCalls++;
+            // C2x: enumerate ALL _ColorBuffer* RTs once (front/back pages).
+            if (!_enumeratedColorBufs && _liveCalls <= 2)
+            {
+                _enumeratedColorBufs = true;
+                var eb = new StringBuilder("[XRsb] colorBufs[");
+                foreach (var r in Resources.FindObjectsOfTypeAll<RenderTexture>())
+                    if (r != null && r.name != null && r.name.Contains("ColorBuffer"))
+                        eb.Append(r.name).Append("(id=").Append(r.GetInstanceID()).Append(",").Append(r.width).Append("x").Append(r.height).Append(") ");
+                Log(eb.Append("]").ToString());
+            }
             RenderTexture srcTex = ResolveSekaiColorRT(rt.width, rt.height);
             bool fromStatic = false;
             if (srcTex == null)
             {
                 var sh = global::Sekai.Rendering.SekaiRenderer.LastColorAttachmentStatic;
-                srcTex = sh != null ? sh.rt : null;
-                fromStatic = srcTex != null;
+                srcTex = sh != null ? sh.rt : null; fromStatic = srcTex != null;
             }
-            Log("C2w call=" + _eyeRenderCalls + " srcTexNull=" + (srcTex == null) + " fromStatic=" + fromStatic +
-                " srcSize=" + (srcTex != null ? srcTex.width + "x" + srcTex.height : "-") + " srcName=" + (srcTex != null ? srcTex.name : "-"));
-            if (srcTex != null)
+            Log("C2x liveCall=" + _liveCalls + " srcTexNull=" + (srcTex == null) + " fromStatic=" + fromStatic +
+                " srcName=" + (srcTex != null ? srcTex.name : "-") + " prevBufValid=" + (_prevColorBufNative != 0));
+            uint sN = srcTex != null ? (uint)(srcTex.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL) : 0u;
+            uint dN = (uint)(rt.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
+            // verify (first 3 live calls): read SOURCE before blit, then DST after blit.
+            if (_liveCalls <= 3 && _pngDir != null && srcTex != null) SaveRtPng(srcTex, "verify_src_" + _liveCalls.ToString("D2") + ".png");
+            if (sN != 0)
             {
-                if (_eyeRenderCalls == 0 && _pngDir != null) SaveRtPng(srcTex, "verify_src.png");
-                uint sN = (uint)(srcTex.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
-                uint dN = (uint)(rt.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
                 string e;
                 bool okb = GLES.BlitRgba(sN, dN, rt.width, rt.height, out e);
-                if (!okb) LogThrottled("C2w blit failed: " + e);
-                if (_eyeRenderCalls == 0 && _pngDir != null) SaveRtPng(rt, "verify_dst.png");
+                if (!okb) LogThrottled("C2x blit failed: " + e);
             }
+            if (_liveCalls <= 3 && _pngDir != null) SaveRtPng(rt, "verify_dst_" + _liveCalls.ToString("D2") + ".png");
+            _prevColorBufNative = sN;   // for delay-one-frame experiment
         }
 
         // Find the live composed color RT by name (RTHandles suffix names like "_ColorBuffer"). Match eye size.
