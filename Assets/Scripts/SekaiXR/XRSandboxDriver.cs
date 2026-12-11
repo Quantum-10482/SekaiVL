@@ -47,6 +47,11 @@ namespace XRSandbox
         private float _nextEnterTime;       // backoff timestamp between attempts
         private bool _liveActive;           // eye cams switched to SekaiRendererLive + live culling mask
         private Camera _liveCam;            // C2k: live viewpoint base (eye cams mirror it + XR IPD offset)
+        // C2p: FREEZE the base pose at live entry (do NOT follow liveCam every frame -> director cam would drag
+        // the whole world and cause motion sickness). Stage stays world-fixed; user walks freely.
+        private Vector3 _basePos;
+        private Quaternion _baseRot = Quaternion.identity;
+        private bool _baseCaptured;
         private System.Collections.Generic.List<GameObject> _synthetic; // C2k: hide on live
         private float _autoEnterDelay = 6f;
 
@@ -725,6 +730,9 @@ namespace XRSandbox
             // C2k: live viewpoint = the live camera's transform (stage/characters are authored around it, NOT the
             // XR world origin my eye cams sat at). Hide synthetic cubes so they don't contaminate the eye image.
             _liveCam = liveCam;
+            // C2p: freeze base = liveCam pose at entry (one-shot). After this, eye cams compose XR head on THIS
+            // fixed base, so the stage is world-locked and the user can walk/turn/lean freely.
+            if (!_baseCaptured) { _basePos = liveCam.transform.position; _baseRot = liveCam.transform.rotation; _baseCaptured = true; }
             if (_synthetic != null) foreach (var g in _synthetic) if (g != null) g.SetActive(false);
             Vector3 sp = liveCam.transform.position;
             string firstChar = "none"; float dist = -1f;
@@ -930,15 +938,12 @@ namespace XRSandbox
         private void PoseOne(Camera cam, RenderTexture rt, OpenXR.XrView v)
         {
             if (cam == null) return;
-            if (_liveActive && _liveCam != null)
+            if (_liveActive && _baseCaptured)
             {
-                // C2o head-lock FIX: liveCam is the world anchor for the stage; the user's XR head pose must be
-                // COMPOSED inside it (not replaced by it). C2k wrongly set rot=liveCam.rotation (dropped head rot)
-                // -> head-locked. Now: world = liveCam * xrHead(+IPD).
+                // C2p: world = frozen base (captured at live entry) ∘ XR head pose. Stage world-locked, user free.
                 Vector3 xrPos = new Vector3(v.pose.position.x, v.pose.position.y, -v.pose.position.z);
                 Quaternion xrRot = new Quaternion(-v.pose.orientation.x, -v.pose.orientation.y, v.pose.orientation.z, v.pose.orientation.w);
-                Transform b = _liveCam.transform;
-                cam.transform.SetPositionAndRotation(b.position + b.rotation * xrPos, b.rotation * xrRot);
+                cam.transform.SetPositionAndRotation(_basePos + _baseRot * xrPos, _baseRot * xrRot);
             }
             else
             {

@@ -130,6 +130,10 @@ public static class VRBuildTool
 	// old 72/s was likely the app's own anchor cameras) + B' shader fallback OFF (real Sekai shaders). Target:
 	// characters with outline/color AND GL=0 AND free 6DoF.
 	private const string OutApkC2o = OutDir + @"\SekaiVL-Quest-C2o.apk";
+	// C2p = C2o (SekaiRendererLive idx5 + app anchors hard-off) + FREEZE the base pose at live entry (was following
+	// liveCam every frame -> director cam drags the world -> motion sickness). Now world = frozenBase ∘ XR head:
+	// stage world-locked, user walks/turns/leans freely. Supersedes C2o for testing (same idx5 GL question + correct base).
+	private const string OutApkC2p = OutDir + @"\SekaiVL-Quest-C2p.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -542,6 +546,33 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2h build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2p APK (freeze base + SekaiRendererLive)")]
+	public static void BuildAndroidC2p()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_LIVEFORWARD");
+			PlayerPrefs.DeleteKey("SEKAI_SHADERFB");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2p);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2p build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2p build done; defines restored.");
 		}
 	}
 
