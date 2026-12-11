@@ -178,6 +178,11 @@ public static class VRBuildTool
 	// eye cam pose+cullingMask, SkinnedMeshRenderer active/in-mask census + nearest char, SekaiDrawObjectsPass
 	// ExecCount/LastCamName/LastLayerMask. Pins the "frame1 colored, frame2+ black" cause (pass stopped vs culled vs gone).
 	private const string OutApkC2z = OutDir + @"\SekaiVL-Quest-C2z.apk";
+	// C2aa = C2z + verify window -> 14 live calls, and at char-active frames (9-12) ALSO dump _BrightnessBuffer
+	// (verify_bright_NN) + camera activeColorAttachment (verify_camcol_NN) to find which RT holds the colored
+	// composite (C2z proved: draw pass executes for eye cams + chars active from call7 + masks include L24, yet
+	// _ColorBuffer blit is black -> composite lives elsewhere or is cleared).
+	private const string OutApkC2aa = OutDir + @"\SekaiVL-Quest-C2aa.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -672,6 +677,35 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2z build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2aa APK (RT census: bright + camColor at char-active frames)")]
+	public static void BuildAndroidC2aa()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_SHADERFB");
+			PlayerPrefs.DeleteKey("SEKAI_LIVEFORWARD");
+			PlayerPrefs.DeleteKey("SEKAI_LIVEBLANK");
+			PlayerPrefs.DeleteKey("SEKAI_SOFTDISABLE");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2aa);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2aa build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2aa build done; defines restored.");
 		}
 	}
 

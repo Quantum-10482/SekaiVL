@@ -1056,16 +1056,40 @@ namespace XRSandbox
             }
             uint sN = srcTex != null ? (uint)(srcTex.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL) : 0u;
             uint dN = (uint)(rt.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
-            // verify (first 6 live calls): read SOURCE before blit, then DST after blit.
-            if (_liveCalls <= 6 && _pngDir != null && srcTex != null) SaveRtPng(srcTex, "verify_src_" + _liveCalls.ToString("D2") + ".png");
+            // verify (first 14 live calls): read SOURCE before blit, then DST after blit.
+            if (_liveCalls <= 14 && _pngDir != null && srcTex != null) SaveRtPng(srcTex, "verify_src_" + _liveCalls.ToString("D2") + ".png");
+            // C2aa: at char-active frames (9-12) dump the OTHER candidate RTs to find where the colored composite lives.
+            if (_liveCalls >= 9 && _liveCalls <= 12 && _pngDir != null)
+            {
+                RenderTexture bright = ResolveRtByName("_BrightnessBuffer", rt.width, rt.height);
+                if (bright != null) SaveRtPng(bright, "verify_bright_" + _liveCalls.ToString("D2") + ".png");
+                var sh = global::Sekai.Rendering.SekaiRenderer.LastColorAttachmentStatic;
+                RenderTexture camCol = sh != null ? sh.rt : null;
+                if (camCol != null) SaveRtPng(camCol, "verify_camcol_" + _liveCalls.ToString("D2") + ".png");
+                Log("C2aa liveCall=" + _liveCalls + " bright=" + (bright != null ? bright.name + "/" + bright.width + "x" + bright.height : "null") +
+                    " camCol=" + (camCol != null ? camCol.name : "null"));
+            }
             if (sN != 0)
             {
                 string e;
                 bool okb = GLES.BlitRgba(sN, dN, rt.width, rt.height, out e);
                 if (!okb) LogThrottled("C2x blit failed: " + e);
             }
-            if (_liveCalls <= 6 && _pngDir != null) SaveRtPng(rt, "verify_dst_" + _liveCalls.ToString("D2") + ".png");
+            if (_liveCalls <= 14 && _pngDir != null) SaveRtPng(rt, "verify_dst_" + _liveCalls.ToString("D2") + ".png");
             _prevColorBufNative = sN;   // for delay-one-frame experiment
+        }
+
+        // C2aa: generic RT lookup by name prefix + eye size.
+        private RenderTexture ResolveRtByName(string prefix, int w, int h)
+        {
+            foreach (var r in Resources.FindObjectsOfTypeAll<RenderTexture>())
+            {
+                if (r == null || r.name == null) continue;
+                if (!r.name.StartsWith(prefix)) continue;
+                if (Mathf.Abs(r.width - w) > 8 || Mathf.Abs(r.height - h) > 8) continue;
+                return r;
+            }
+            return null;
         }
 
         // Find the live composed color RT by name (RTHandles suffix names like "_ColorBuffer"). Match eye size.
