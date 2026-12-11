@@ -54,6 +54,7 @@ namespace XRSandbox
         private Vector3 _basePos;
         private Quaternion _baseRot = Quaternion.identity;
         private Vector3 _startPos; private Quaternion _startRot = Quaternion.identity; // C3m: entry liveCam pose = "开始" spot
+        private ReSekai.ReSekaiVRLayers _vrLayers; private VRWorldMenu _vrMenu; private bool _prevMenu; // C3q layer-hiding menu
         private bool _baseCaptured;
         private System.Collections.Generic.List<GameObject> _synthetic; // C2k: hide on live
         private float _autoEnterDelay = 6f;
@@ -858,6 +859,22 @@ namespace XRSandbox
             // XR world origin my eye cams sat at). Hide synthetic cubes so they don't contaminate the eye image.
             _liveCam = liveCam;
             _liveCamOrigTarget = liveCam.targetTexture; // C3b probe1: remember the app camera's own render target
+            // C3q: world-space layer menu + ReSekaiVRLayers (layer hiding). Root = the live player (stage/performers under it).
+            if (_vrLayers == null)
+            {
+                try
+                {
+                    var vlc = FindObjectOfType<global::Sekai.VLPlayer.VLPlayerController>();
+                    Transform root = vlc != null ? vlc.transform : null;
+                    _vrLayers = new ReSekai.ReSekaiVRLayers(root);
+                    _vrMenu = VRWorldMenu.Create(liveCam, _vrLayers);
+                    _vrMenu.OnPrevSpot = () => { if (_spotsReady) PlaceAt((_spotIdx - 1 + _spotPos.Length) % _spotPos.Length); };
+                    _vrMenu.OnNextSpot = () => { if (_spotsReady) PlaceAt((_spotIdx + 1) % _spotPos.Length); };
+                    _vrMenu.OnRecenter = () => { if (_spotsReady) PlaceAt(_spotIdx); };
+                    Log("C3q VR layers + world menu created (root=" + (root != null ? root.name : "null") + ")");
+                }
+                catch (Exception e) { Log("C3q menu create threw: " + e.Message); }
+            }
             _liveCalls = 0; _enumeratedColorBufs = false;   // C2x: fresh verify window at live entry
             global::Sekai.Rendering.SekaiRenderer.ManualNoRelease = true; // C2y: keep _ColorBuffer alive across renderer Dispose
             _prevLiveInstId = 0; _prevSrcNative = 0;
@@ -1138,6 +1155,7 @@ namespace XRSandbox
             RenderTexture savedTarget = cam.targetTexture;
             try
             {
+                if (_vrLayers != null) { try { _vrLayers.Begin(cam.cullingMask); } catch { } } // C3q: hide toggled-off layers for the eyes
                 for (int eye = 0; eye < 2; eye++)
                 {
                     RenderTexture rt = eye == 0 ? _rtL : _rtR;
@@ -1152,6 +1170,7 @@ namespace XRSandbox
             }
             finally
             {
+                if (_vrLayers != null) { try { _vrLayers.End(); } catch { } } // C3q: restore what Begin hid
                 cam.ResetProjectionMatrix();
                 cam.targetTexture = savedTarget;
                 // between frames keep the camera at the head pose so look-at/lock-on read the head (ReSekaiVR L259/296)
@@ -1943,14 +1962,12 @@ namespace XRSandbox
                 _basePos.y += tu.y * 1.5f * Time.unscaledDeltaTime;
                 _basePos.y = Mathf.Clamp(_basePos.y, 0.3f, 8f);
             }
-            // C3m: snap turn exactly like desktop (arm when |x|<0.3, fire when armed && |x|>0.7 && |x|>|y|).
-            if (Mathf.Abs(tu.x) < 0.3f) _turnArmed = true;
-            else if (_turnArmed && Mathf.Abs(tu.x) > 0.7f && Mathf.Abs(tu.x) > Mathf.Abs(tu.y))
-            {
-                _baseRot = Quaternion.AngleAxis(tu.x > 0f ? -30f : 30f, Vector3.up) * _baseRot;
-                _turnArmed = false;
-                Log("C3h snap turn " + (tu.x > 0f ? "right" : "left"));
-            }
+            // C3p: right stick X = LINEAR continuous turn (rate-based, no snap, no arm/threshold).
+            // Sign: push-right (x>0) -> +yaw -> turn right; push-left -> turn left (natural; matches desktop
+            // ReSekaiVR Turn(sign(x)*deg) where +yaw is right in Unity's left-handed space). The old code used
+            // -sign(x) which turned the wrong way.
+            if (Mathf.Abs(tu.x) > 0.05f)
+                _baseRot = Quaternion.AngleAxis(tu.x * 120f * Time.unscaledDeltaTime, Vector3.up) * _baseRot;
             if ((mv.sqrMagnitude > 0.04f || Mathf.Abs(tu.y) > 0.15f) && Time.unscaledTime - _lastStatus > 1f) { _lastStatus = Time.unscaledTime; Log("C3h move L=" + mv.ToString("F2") + " RY=" + tu.y.ToString("F2") + " basePos=" + F3(_basePos)); }
         }
 
@@ -2006,6 +2023,7 @@ namespace XRSandbox
         private void InputButtons()
         {
             if (!_inputReady || !_liveActive) return;
+            if (ReadBoolEdge(_actMenu, ref _prevMenu)) { _vrMenu?.Toggle(); Log("C3q menu toggle -> " + (_vrMenu != null ? _vrMenu.Shown : false)); }
             BuildQuestSpots();
             // Desktop VR parity (ReSekaiVR.HandleControllers): right B (SteamVR AppMenu)=NextSpot, left L3
             // (SteamVR touchpad)=Recenter, right A=Pause, left X (SteamVR left A)=Seek-, left Y (=AppMenu)=Seek+.
