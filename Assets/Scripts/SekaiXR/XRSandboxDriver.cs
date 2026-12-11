@@ -31,6 +31,7 @@ namespace XRSandbox
         private bool _instanceReady, _sessionReady, _running;
         private bool _initTried;
         private volatile bool _begun;
+        private bool _endSessionCalled; // C3k: guard so xrEndSession is called once per STOPPING (avoids stuck-STOPPING black)
         private IntPtr _evtBuf;
         private const int EVT_SIZE = 4016;   // XrEventDataBuffer: 4 + pad + 8 + 4000, aligned
         private int _sessionState = 1;       // IDLE
@@ -322,14 +323,21 @@ namespace XRSandbox
             {
                 var sbi = new OpenXR.XrSessionBeginInfo { type = OpenXR.XR_TYPE_SESSION_BEGIN_INFO, next = IntPtr.Zero, primaryViewConfigurationType = OpenXR.XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO };
                 int rb2 = OpenXR.BeginSessionFn(_session, ref sbi);
-                if (rb2 == OpenXR.XR_SUCCESS) { _begun = true; Log("xrBeginSession SUCCESS"); }
+                if (rb2 == OpenXR.XR_SUCCESS) { _begun = true; _endSessionCalled = false; Log("xrBeginSession SUCCESS (recovery)"); }
                 else LogThrottled("xrBeginSession=" + OpenXR.ResultName(rb2) + " state=" + OpenXR.SessionStateName(_sessionState));
             }
             if (_sessionState == OpenXR.XR_SESSION_STATE_STOPPING)
             {
-                Log("session STOPPING -> xrEndSession");
-                try { OpenXR.EndSessionFn(_session); } catch { }
-                _begun = false;
+                // C3k: call xrEndSession ONCE (calling it every frame while STOPPING prevented the runtime from
+                // transitioning to IDLE -> the session got stuck STOPPING -> compositor black forever after a focus
+                // change). With the guard the runtime settles to IDLE and the re-begin above recovers on re-focus.
+                if (!_endSessionCalled)
+                {
+                    _endSessionCalled = true;
+                    _begun = false;
+                    Log("session STOPPING -> xrEndSession (once)");
+                    try { OpenXR.EndSessionFn(_session); } catch { }
+                }
             }
         }
 
