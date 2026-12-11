@@ -359,6 +359,9 @@ namespace XRSandbox
             CameraCensus();  // C3c: per-5s camera+renderer census (which camera/renderer the cm phase uses)
             EnsureLightRig(); // C3i: if StageManager's light rig (character ambient/directional/rim) is missing, create it
             FixFraming();     // C3i: once characters appear, move the frozen base to a close stage-side viewpoint
+#if SEKAI_INPUT
+            InputDiag();      // C3i: 1s log of sync return + raw stick reads + basePos (bisect binding vs app layer)
+#endif
 
             // C1e unconditional status probe (runs even if _hasPose false, so we can tell whether ApplyEyeCameras
             // was ever reached). Throttled.
@@ -424,7 +427,7 @@ namespace XRSandbox
             var fwi = new OpenXR.XrFrameWaitInfo { type = OpenXR.XR_TYPE_FRAME_WAIT_INFO, next = IntPtr.Zero };
             var fs = new OpenXR.XrFrameState { type = OpenXR.XR_TYPE_FRAME_STATE };
 #if SEKAI_INPUT
-            if (_inputReady && _syncInfoPtr != IntPtr.Zero) { try { OpenXR.SyncActionsFn(_session, _syncInfoPtr); } catch { } } // C3h: sync every frame before reading action state
+            if (_inputReady && _syncInfoPtr != IntPtr.Zero) { try { _syncRet = OpenXR.SyncActionsFn(_session, _syncInfoPtr); } catch (Exception e) { _syncRet = -999; } } // C3h/C3i: sync every frame before reading action state
 #endif
             int rw = OpenXR.WaitFrameFn(_session, ref fwi, out fs);
             if (rw != OpenXR.XR_SUCCESS) { LogThrottled("xrWaitFrame=" + OpenXR.ResultName(rw)); return; }
@@ -1402,6 +1405,8 @@ namespace XRSandbox
             OpenXR.AttachSessionActionSetsFn = OpenXR.Resolve<OpenXR.XrAttachSessionActionSetsFn>(i, "xrAttachSessionActionSets");
             OpenXR.GetActionStateVector2fFn = OpenXR.Resolve<OpenXR.XrGetActionStateVector2fFn>(i, "xrGetActionStateVector2f");
             OpenXR.GetActionStateBooleanFn = OpenXR.Resolve<OpenXR.XrGetActionStateBooleanFn>(i, "xrGetActionStateBoolean");
+            OpenXR.GetCurrentInteractionProfileFn = OpenXR.Resolve<OpenXR.XrGetCurrentInteractionProfileFn>(i, "xrGetCurrentInteractionProfile");
+            OpenXR.PathToStringFn = OpenXR.Resolve<OpenXR.XrPathToStringFn>(i, "xrPathToString");
             bool ok = OpenXR.GetSystemFn != null && OpenXR.CreateSessionFn != null && OpenXR.WaitFrameFn != null && OpenXR.LocateViewsFn != null && OpenXR.EndFrameFn != null;
             Log("instance api resolved ok=" + ok);
             return ok;
@@ -1823,6 +1828,18 @@ namespace XRSandbox
                 _syncInfoPtr = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(OpenXR.XrActionsSyncInfo)));
                 Marshal.StructureToPtr(new OpenXR.XrActionsSyncInfo { type = OpenXR.XR_TYPE_ACTIONS_SYNC_INFO }, _syncInfoPtr, false);
                 _inputReady = (r == 0);
+                // Confirm the runtime actually bound the Oculus touch profile.
+                try
+                {
+                    ulong pUser;
+                    OpenXR.StringToPathFn(_instance, "/user", out pUser);
+                    var ips = new OpenXR.XrInteractionProfileState { type = OpenXR.XR_TYPE_INTERACTION_PROFILE_STATE };
+                    int rp = OpenXR.GetCurrentInteractionProfileFn(_session, pUser, ref ips);
+                    string actual = PathToStr(ips.interactionProfile);
+                    Log("C3i xrGetCurrentInteractionProfile=" + OpenXR.ResultName(rp) + " actual=" + actual +
+                        " matchesOculusTouch=" + (ips.interactionProfile == pProfile) + " (expected=" + PathToStr(pProfile) + ")");
+                }
+                catch (Exception e) { Log("C3i profile query threw: " + e.Message); }
             }
             catch (Exception e) { Log("C3h SetupInputActions threw: " + e.Message); }
         }
@@ -1833,6 +1850,34 @@ namespace XRSandbox
             int r = OpenXR.GetActionStateVector2fFn(_session, ref gi, ref st);
             if (r != 0 || st.isActive == 0) return Vector2.zero;
             return new Vector2(st.currentState.x, st.currentState.y);
+        }
+        private string PathToStr(ulong path)
+        {
+            try { var sb = new System.Text.StringBuilder(256); uint n; int r = OpenXR.PathToStringFn(_instance, path, 256, out n, sb); return r == 0 ? sb.ToString() : ("pathErr" + r); }
+            catch (Exception e) { return "pathEx:" + e.Message; }
+        }
+        // C3i diagnostic: 1s log of xrSyncActions return + raw stick/menu reads (+ basePos) to bisect
+        // "reads always 0/inactive (binding/profile)" vs "reads fine but not driving (app layer / base overwrite)".
+        private int _syncRet = -999;
+        private float _nextInputDiag;
+        private void InputDiag()
+        {
+            if (!_inputReady || !_liveActive) return;
+            if (Time.unscaledTime < _nextInputDiag) return;
+            _nextInputDiag = Time.unscaledTime + 1f;
+            var gl = new OpenXR.XrActionStateGetInfo { type = OpenXR.XR_TYPE_ACTION_STATE_GET_INFO, action = _actMove, subactionPath = 0 };
+            var sl = new OpenXR.XrActionStateVector2f { type = OpenXR.XR_TYPE_ACTION_STATE_VECTOR2F };
+            int rl = OpenXR.GetActionStateVector2fFn(_session, ref gl, ref sl);
+            var gr = new OpenXR.XrActionStateGetInfo { type = OpenXR.XR_TYPE_ACTION_STATE_GET_INFO, action = _actTurn, subactionPath = 0 };
+            var sr = new OpenXR.XrActionStateVector2f { type = OpenXR.XR_TYPE_ACTION_STATE_VECTOR2F };
+            int rr = OpenXR.GetActionStateVector2fFn(_session, ref gr, ref sr);
+            var gm = new OpenXR.XrActionStateGetInfo { type = OpenXR.XR_TYPE_ACTION_STATE_GET_INFO, action = _actMenu, subactionPath = 0 };
+            var sm = new OpenXR.XrActionStateBoolean { type = OpenXR.XR_TYPE_ACTION_STATE_BOOLEAN };
+            int rm = OpenXR.GetActionStateBooleanFn(_session, ref gm, ref sm);
+            Log("C3i inputDiag syncRet=" + _syncRet +
+                " L(x=" + sl.currentState.x.ToString("F2") + ",y=" + sl.currentState.y.ToString("F2") + " active=" + sl.isActive + " chg=" + sl.changedSinceLastSync + " t=" + sl.lastChangeTime + " ret=" + rl + ")" +
+                " R(x=" + sr.currentState.x.ToString("F2") + ",y=" + sr.currentState.y.ToString("F2") + " active=" + sr.isActive + " chg=" + sr.changedSinceLastSync + " t=" + sr.lastChangeTime + " ret=" + rr + ")" +
+                " menu(state=" + sm.currentState + " active=" + sm.isActive + " ret=" + rm + ") basePos=" + F3(_basePos));
         }
         private void ApplyLocomotion()
         {
