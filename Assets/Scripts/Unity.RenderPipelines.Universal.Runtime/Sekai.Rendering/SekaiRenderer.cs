@@ -1078,6 +1078,21 @@ namespace Sekai.Rendering
 			}
 			// Sekai custom RT chain runs (raw OpenXR per-eye is single-view, NOT Unity XR multiview -> no GL
 			// conflict; the earlier !isXRMobile guard was a B1 diagnostic and would drop Sekai visuals if XR).
+			// C2v: ensure the SekaiBuffer physical RTs (_ColorBuffer/_DepthBuffer/_BrightnessBuffer) exist BEFORE
+			// Setup clears them. Normally SekaiDrawObjectsPass.Execute allocates them, but that runs AFTER this
+			// Setup-clear, and ReleaseMRT frees them each frame -> on the manual per-eye path frame2+ SetRenderTarget
+			// hits a freed name ("temporary render texture not found") -> black. Allocate up front here.
+			if (SekaiBuffer != null)
+			{
+				global::UnityEngine.RenderTextureDescriptor sekaiDesc = default;
+				var colorRt = m_ActiveCameraColorAttachment != null ? m_ActiveCameraColorAttachment.rt : null;
+				int cw = colorRt != null ? colorRt.width : 1;
+				int ch = colorRt != null ? colorRt.height : 1;
+				sekaiDesc = new global::UnityEngine.RenderTextureDescriptor(cw, ch,
+					global::UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB, 0);
+				sekaiDesc.msaaSamples = colorRt != null ? colorRt.antiAliasing : 1;
+				SekaiBuffer.AllocSekaiBufferHandles(sekaiDesc);
+			}
 			SekaiBuffer?.Setup(commandBuffer, m_ActiveCameraDepthAttachment);
 			bool resolveFinalTarget = renderingData.cameraData.resolveFinalTarget;
 			if (renderingModeActual != global::UnityEngine.Rendering.Universal.RenderingMode.Deferred)

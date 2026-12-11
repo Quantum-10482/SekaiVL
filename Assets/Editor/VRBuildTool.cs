@@ -156,6 +156,11 @@ public static class VRBuildTool
 	// (= srcTex null from frame 2). C2u logs LastColor handleNull/srcId/srcSize per frame (first 10) + dual readback
 	// verify_src.png (source before blit) & verify_dst.png (eye RT after blit) to pin: source-empty vs blit-noop.
 	private const string OutApkC2u = OutDir + @"\SekaiVL-Quest-C2u.apk";
+	// C2v (A route real fix): C2u found "temporary render texture _ColorBuffer not found while executing" from frame 2
+	// = SekaiBuffer.Setup clears the RTs BEFORE SekaiDrawObjectsPass.Execute allocates them, and ReleaseMRT frees them
+	// each frame -> manual path loses them after frame1. Fix: call SekaiBuffer.AllocSekaiBufferHandles() at the top of
+	// SekaiRenderer.Setup (before the clear) so the physical RTs always exist. If this works -> full Sekai live renders.
+	private const string OutApkC2v = OutDir + @"\SekaiVL-Quest-C2v.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -568,6 +573,32 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2h build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2v APK (pre-allocate SekaiBuffer RTs in Setup)")]
+	public static void BuildAndroidC2v()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_SHADERFB");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2v);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2v build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2v build done; defines restored.");
 		}
 	}
 
