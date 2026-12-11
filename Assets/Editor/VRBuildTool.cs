@@ -101,6 +101,11 @@ public static class VRBuildTool
 	// Decisive: if GL stays ~72/s even with ALL cameras (incl eye) off -> source is Core background GL (live system
 	// SekaiBuffer/MRT via CommandBuffer/Blit, not a camera). If GL->0 -> it was our eye render chain.
 	private const string OutApkC2g = OutDir + @"\SekaiVL-Quest-C2g.apk";
+	// C2h = the make-or-break render build: eye cams UNBLANK -> render real live content via ForwardRenderer(idx6),
+	// PLUS the C2e/C2f/C2g fixes (execution order 30000 + hard SetActive(false) of every non-eye scene camera incl
+	// the app's CenterEyeAnchor/SekaiRendererLive, + DontDestroyOnLoad eye cams), + auto-enter 498. If GL=0 and the
+	// live scene shows (minus Sekai fx) -> forward path works & app's own SekaiLive camera was the spammer.
+	private const string OutApkC2h = OutDir + @"\SekaiVL-Quest-C2h.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -486,6 +491,33 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2g build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2h APK (unblank: render live via forward + hard-disable app cams)")]
+	public static void BuildAndroidC2h()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			// SEKAI_C2 only: auto-enter 498, forward live render, NOT blank, do NOT kill eye cams.
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_LIVESEKAI");   // forward, not SekaiRendererLive
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2h);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2h build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2h build done; defines restored.");
 		}
 	}
 
