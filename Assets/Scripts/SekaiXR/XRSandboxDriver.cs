@@ -1682,7 +1682,7 @@ namespace XRSandbox
         private int _probe1Frames;
         private bool _probe1Done;
         // C3c: end-of-frame (reliable) eye samples + rp_* global light values, to self-verify char textures.
-        private static readonly float[] EofMarks = { 12f, 20f };
+        private static readonly float[] EofMarks = { 12f, 30f, 50f, 75f };
         private int _eofSampleStage;
 
         private float _nextCamCensus;
@@ -1712,6 +1712,13 @@ namespace XRSandbox
                 foreach (var f in fl) sb.Append(' ').Append(f).Append('=').Append(Shader.GetGlobalFloat(Shader.PropertyToID(f)).ToString("F3"));
                 sb.Append(" rp_DirectionalLightVector=").Append(Shader.GetGlobalVector(Shader.PropertyToID("rp_DirectionalLightVector")).ToString());
                 sb.Append(" rp_CharacterRimColor=").Append(Shader.GetGlobalColor(Shader.PropertyToID("rp_CharacterRimColor")).ToString());
+                // the arrays the character toon actually samples for ambient light
+                string[] arrs = { "rp_CharacterAmbientLightColorArray", "rp_CharacterAmbientLightIntensityArray", "rp_CharacterAmbientLightBrightnessArray" };
+                foreach (var a in arrs)
+                {
+                    var v = Shader.GetGlobalVectorArray(Shader.PropertyToID(a));
+                    sb.Append(' ').Append(a).Append("[len=").Append(v != null ? v.Length : 0).Append(v != null && v.Length > 0 ? " [0]=" + v[0].ToString() : "").Append(']');
+                }
                 Log(sb.ToString());
             }
             catch (Exception e) { Log("LogRpGlobals threw: " + e.Message); }
