@@ -47,11 +47,19 @@ namespace XRSandbox
         // C3z: hold the panel in the LEFT hand like a tablet (offset from the grip), angled to face the head so it's readable.
         // C4c: uGUI world canvases are readable from their -forward side, so forward must point AWAY from the viewer
         // (panel→head was showing the mirrored back in C4b).
-        public void FollowLeftHand(Vector3 leftPos, Quaternion leftRot, Vector3 headPos)
+        public void FollowLeftHand(Vector3 leftPos, Quaternion leftRot, Vector3 headPos, Vector3 headFwd)
         {
             if (_canvas == null) return;
-            _canvas.transform.position = leftPos + leftRot * new Vector3(0f, 0.05f, 0.10f);
-            Vector3 dir = _canvas.transform.position - headPos;
+            // Origin = left grip (tablet feel). Deltas are in the HEAD frame so the signs are unambiguous:
+            // +10cm head-right, +5cm head-forward (away from the face), -5cm world-down.
+            Vector3 pos = leftPos + leftRot * new Vector3(0f, 0.05f, 0.10f);
+            Vector3 f = headFwd; f.y = 0f;
+            if (f.sqrMagnitude < 1e-4f) { f = leftRot * Vector3.forward; f.y = 0f; }
+            f.Normalize();
+            Vector3 r = Vector3.Cross(Vector3.up, f);
+            pos += r * 0.10f + f * 0.05f + Vector3.down * 0.05f;
+            _canvas.transform.position = pos;
+            Vector3 dir = pos - headPos;
             if (dir.sqrMagnitude < 1e-4f) dir = leftRot * Vector3.forward;
             _canvas.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
         }
@@ -71,7 +79,7 @@ namespace XRSandbox
         private Sprite RoundedSprite()
         {
             if (_rounded != null) return _rounded;
-            int n = 40, r = 14;
+            int n = 48, r = 15;
             var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
             for (int y = 0; y < n; y++)
                 for (int x = 0; x < n; x++)
@@ -106,7 +114,7 @@ namespace XRSandbox
             _panel.GetComponent<Image>().color = new Color(0.06f, 0.08f, 0.10f, 0.92f);
             _panel.GetComponent<Image>().sprite = RoundedSprite();
             _panel.GetComponent<Image>().type = Image.Type.Sliced;
-            _panel.GetComponent<Image>().pixelsPerUnitMultiplier = 3.5f;
+            _panel.GetComponent<Image>().pixelsPerUnitMultiplier = 1f;
 
             float y = -pad;
             for (int i = 0; i < rowCount; i++)
@@ -114,7 +122,7 @@ namespace XRSandbox
                 AddRow(ReSekai.ReSekaiVRLayers.Labels[i], y, rowH, true, ReSekai.ReSekaiVRLayers.Order[i]);
                 y -= rowH + rowGap;
             }
-            Debug.Log("[XRsb] C4d menu built rows=" + rowCount + " panelH=" + panelH + " scale=0.0004 widthCm=" + (500f * 0.0004f * 100f));
+            Debug.Log("[XRsb] P2c menu built rows=" + rowCount + " panelH=" + panelH + " scale=0.0004 widthCm=" + (500f * 0.0004f * 100f) + " cornerPx=" + 15f + " offset=headR10+fwd5+down5");
 
             // visible laser
             var lineGo = new GameObject("Ray");
@@ -148,7 +156,7 @@ namespace XRSandbox
             rt.offsetMin = new Vector2(12, 0); rt.offsetMax = new Vector2(-12, 0);
             rt.anchoredPosition = new Vector2(0, y); rt.sizeDelta = new Vector2(-24, h);
             var bg = rowGo.GetComponent<Image>();
-            bg.sprite = RoundedSprite(); bg.type = Image.Type.Sliced; bg.pixelsPerUnitMultiplier = 3.5f;
+            bg.sprite = RoundedSprite(); bg.type = Image.Type.Sliced; bg.pixelsPerUnitMultiplier = 1f;
             var col = rowGo.GetComponent<BoxCollider>();
             col.size = new Vector3(470, h, 6); col.center = Vector3.zero;
 

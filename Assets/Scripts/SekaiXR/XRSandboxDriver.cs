@@ -235,6 +235,7 @@ namespace XRSandbox
             Marshal.FreeHGlobal(bindingPtr);
             Log("xrCreateSession=" + OpenXR.ResultName(r) + " session=" + _session);
             if (r != OpenXR.XR_SUCCESS) { Err("xrCreateSession failed"); return; }
+            ProbeEnvironmentBlendModes();
 
             // reference space: LOCAL (fallback VIEW)
             _locSpace = MakeReferenceSpace(OpenXR.XR_REFERENCE_SPACE_TYPE_LOCAL);
@@ -321,6 +322,7 @@ namespace XRSandbox
 
             if (!_sessionReady) return;
             PumpEvents();
+            P2DiagTick();
 
             if (!_begun && (_sessionState == OpenXR.XR_SESSION_STATE_IDLE || _sessionState == OpenXR.XR_SESSION_STATE_READY))
             {
@@ -342,6 +344,48 @@ namespace XRSandbox
                     try { OpenXR.EndSessionFn(_session); } catch { }
                 }
             }
+        }
+
+        // P2c diag (one-shot): at live+20s hide ALL VR layers for 3s and force a SolidColor clear so the eye RT
+        // background is pure clear color; the alpha sampler then tells us whether the clear alpha survives the
+        // Sekai post chain (expected 0) or gets stamped back to 1. Restores layer visibility afterwards.
+        private float _p2TestAt, _p2RestoreAt, _p2DumpAt; private bool _p2TestDone; private bool[] _p2Saved; private ReSekai.ReSekaiVRLayer[] _p2SavedLayers;
+        private void P2DiagTick()
+        {
+            if (_p2DumpAt > 0f && Time.unscaledTime >= _p2DumpAt)
+            {
+                _p2DumpAt = 0f;
+                try
+                {
+                    if (_rtL != null) SaveRtPng(_rtL, "C5a_finalL.png");
+                    if (_rtMaskL != null) SaveRtPng(_rtMaskL, "C5a_maskL.png");
+                    Log("C5a diag dumped PNGs (finalL/maskL)");
+                }
+                catch (Exception ex) { Log("C5a dump threw: " + ex.Message); }
+            }
+            if (!_liveActive || _liveCam == null || _p2TestDone) return;
+            if (_p2TestAt <= 0f) { _p2TestAt = Time.unscaledTime + 20f; Log("P2c diag scheduled +20s (hide all layers 3s, sample pure-clear alpha)"); return; }
+            if (_p2RestoreAt > 0f)
+            {
+                if (Time.unscaledTime < _p2RestoreAt) return;
+                if (_vrLayers != null && _p2Saved != null && _p2SavedLayers != null)
+                    for (int i = 0; i < _p2SavedLayers.Length; i++) if (_p2Saved[i]) _vrLayers.SetShown(_p2SavedLayers[i], true);
+                Log("C5a diag restored bg layers");
+                _p2RestoreAt = 0f; _p2TestDone = true;
+                return;
+            }
+            if (Time.unscaledTime < _p2TestAt) return;
+            var cam = _liveCam;
+            Log("P2c diag cam.clearFlags=" + cam.clearFlags + " bg=" + cam.backgroundColor + " eyeRt=" + (_rtL != null ? _rtL.format.ToString() : "-"));
+            if (cam.clearFlags != CameraClearFlags.SolidColor) { cam.clearFlags = CameraClearFlags.SolidColor; Log("P2c diag forced clearFlags=SolidColor (alpha kept 0)"); }
+            if (_vrLayers != null)
+            {
+                _p2SavedLayers = new[] { ReSekai.ReSekaiVRLayer.Stage, ReSekai.ReSekaiVRLayer.Audience, ReSekai.ReSekaiVRLayer.Screens };
+                _p2Saved = new bool[_p2SavedLayers.Length];
+                for (int i = 0; i < _p2SavedLayers.Length; i++) { _p2Saved[i] = _vrLayers.IsShown(_p2SavedLayers[i]); _vrLayers.SetShown(_p2SavedLayers[i], false); }
+                Log("C5a diag hid bg layers 3s (chars/effects kept); saved=" + string.Join(",", _p2Saved));
+            }
+            _p2RestoreAt = Time.unscaledTime + 3f; _p2DumpAt = Time.unscaledTime + 1.6f;
         }
 
         // MAIN THREAD: apply the previous render-thread frame's poses to the eye cameras (they render in the
@@ -466,7 +510,7 @@ namespace XRSandbox
                 type = OpenXR.XR_TYPE_FRAME_END_INFO,
                 next = IntPtr.Zero,
                 displayTime = _predictedTime,
-                environmentBlendMode = OpenXR.XR_ENVIRONMENT_BLEND_MODE_OPAQUE,
+                environmentBlendMode = OpenXR.XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND, // P2: passthrough (P1 proved OPAQUE+ALPHA_BLEND supported)
                 layerCount = layerCount,
                 layers = layersPtr
             };
@@ -506,6 +550,37 @@ namespace XRSandbox
                 else Log("xrEvent type=" + type);
             }
         }
+
+        // P1: read-only passthrough capability probe. Logs supported environment blend modes
+        // (ALPHA_BLEND would enable plain transparent-background passthrough) and our current
+        // submission params. Does NOT request or change any blend mode.
+        private void ProbeEnvironmentBlendModes()
+        {
+            try
+            {
+                if (OpenXR.EnumerateEnvironmentBlendModesFn == null) Log("P1 xrEnumerateEnvironmentBlendModes fn=null");
+                else
+                {
+                    uint count = 0;
+                    int r = OpenXR.EnumerateEnvironmentBlendModesFn(_instance, _systemId, OpenXR.XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 0, out count, IntPtr.Zero);
+                    string list = "?";
+                    if (count > 0)
+                    {
+                        IntPtr buf = Marshal.AllocHGlobal((int)count * 4);
+                        int r2 = OpenXR.EnumerateEnvironmentBlendModesFn(_instance, _systemId, OpenXR.XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, count, out count, buf);
+                        var sb = new System.Text.StringBuilder();
+                        for (int i = 0; i < count; i++) { int m = Marshal.ReadInt32(buf, i * 4); if (i > 0) sb.Append(','); sb.Append(BlendName(m)); }
+                        Marshal.FreeHGlobal(buf);
+                        list = sb.ToString() + " (ret=" + OpenXR.ResultName(r2) + ")";
+                    }
+                    Log("P1 xrEnumerateEnvironmentBlendModes(PRIMARY_STEREO) sys=" + _systemId + " => " + OpenXR.ResultName(r) + " count=" + count + " list=" + list);
+                }
+                Log("P1 note: core has no Get/Request blend fn; submission envBlend is chosen per-frame at xrEndFrame.");
+                Log("P2 submit envBlend=ALPHA_BLEND(3) layerFlags=2 (passthrough on; capability list included ALPHA_BLEND)");
+            }
+            catch (Exception e) { Log("P1 probe threw: " + e.Message); }
+        }
+        private static string BlendName(int m) { return m == 1 ? "OPAQUE" : m == 2 ? "ADDITIVE" : m == 3 ? "ALPHA_BLEND" : ("M" + m); }
 
         private bool Locate()
         {
@@ -591,7 +666,7 @@ namespace XRSandbox
             {
                 type = OpenXR.XR_TYPE_COMPOSITION_LAYER_PROJECTION,
                 next = IntPtr.Zero,
-                layerFlags = 0,
+                layerFlags = OpenXR.XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT, // P2: composite source alpha (0=see room)
                 space = _locSpace,
                 viewCount = 2,
                 views = viewsBuf
@@ -1066,7 +1141,8 @@ namespace XRSandbox
                 RenderEyeCam(_eyeCamR, _rtR, _views[1]);
 #endif
                 _eyeRenderCalls++;
-                if (_eyeRenderCalls <= 3 || Time.unscaledTime - _lastRtProbe > 2f)
+                ProbeEyeAlpha();
+            if (_eyeRenderCalls <= 3 || Time.unscaledTime - _lastRtProbe > 2f)
                 {
                     _lastRtProbe = Time.unscaledTime;
                     ProbeRt(_rtL, "L"); ProbeRt(_rtR, "R");
@@ -1092,6 +1168,7 @@ namespace XRSandbox
             // Pose/target for THIS frame was just set; rendering happens in the render phase (after LateUpdate).
 
             _eyeRenderCalls++;
+            ProbeEyeAlpha();
             if (_eyeRenderCalls <= 3 || Time.unscaledTime - _lastRtProbe > 2f)
             {
                 _lastRtProbe = Time.unscaledTime;
@@ -1167,6 +1244,13 @@ namespace XRSandbox
             RenderTexture savedTarget = cam.targetTexture;
             try
             {
+                // C5a: coverage-mask compositing is enabled while the background layers are NOT all visible.
+                bool ak = _vrLayers != null && !(_vrLayers.IsShown(ReSekai.ReSekaiVRLayer.Stage) && _vrLayers.IsShown(ReSekai.ReSekaiVRLayer.Audience) && _vrLayers.IsShown(ReSekai.ReSekaiVRLayer.Screens));
+                _maskActive = ak;
+                if (ak != _maskLogged) { _maskLogged = ak; Log("C5a mask active=" + ak); }
+                // P2: keep RGB, force cleared alpha to 0 so the compositor shows passthrough where nothing opaque is drawn.
+                var bgc = cam.backgroundColor;
+                cam.backgroundColor = new Color(bgc.r, bgc.g, bgc.b, 0f);
                 if (_vrLayers != null) { try { _vrLayers.Begin(cam.cullingMask); } catch { } } // C3q: hide toggled-off layers for the eyes
                 for (int eye = 0; eye < 2; eye++)
                 {
@@ -1178,7 +1262,9 @@ namespace XRSandbox
                     cam.projectionMatrix = FovToProjection(v.fov, cam.nearClipPlane, cam.farClipPlane);
                     cam.transform.SetPositionAndRotation(_basePos + _baseRot * xrPos, _baseRot * xrRot);
                     cam.Render();
+                    if (_maskActive) RenderMaskEye(eye);
                 }
+                if (_maskActive) { CompositeMaskEye(_rtL, _rtMaskL); CompositeMaskEye(_rtR, _rtMaskR); }
             }
             finally
             {
@@ -1191,6 +1277,7 @@ namespace XRSandbox
                 Quaternion hr = new Quaternion(-h.pose.orientation.x, -h.pose.orientation.y, h.pose.orientation.z, h.pose.orientation.w);
                 cam.transform.SetPositionAndRotation(_basePos + _baseRot * hp, _baseRot * hr);
             }
+            ProbeEyeAlpha();
             if (_eyeRenderCalls <= 3 || Time.unscaledTime - _lastRtProbe > 2f)
             {
                 _lastRtProbe = Time.unscaledTime;
@@ -1198,6 +1285,114 @@ namespace XRSandbox
                 try { var d = cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>(); if (d != null && d.scriptableRenderer != null) rn = d.scriptableRenderer.GetType().Name; } catch { }
                 Log("C3 appCam eye render calls=" + _eyeRenderCalls + " cam=" + cam.name + " renderer=" + rn);
             }
+        }
+
+        // C5a: coverage-mask double pass. A dedicated mask camera (same pose/projection, stock URP renderer,
+        // post OFF, clear alpha 0) re-renders the scene; its colortarget alpha = geometric coverage (opaque=1,
+        // transparent materials keep their own alpha). Composite premultiplies Sekai-post color by that alpha.
+        private bool _maskActive, _maskLogged;
+        private RenderTexture _rtMaskL, _rtMaskR, _rtTmp; private Material _maskMat;
+        private Camera _maskCamL, _maskCamR;
+        private Camera MakeMaskCam(string name, RenderTexture rt)
+        {
+            var go = new GameObject(name);
+            UnityEngine.Object.DontDestroyOnLoad(go);
+            var c = go.AddComponent<Camera>();
+            c.enabled = false;
+            c.targetTexture = rt;
+            c.clearFlags = CameraClearFlags.SolidColor;
+            c.backgroundColor = new Color(0f, 0f, 0f, 0f);
+            c.nearClipPlane = 0.05f; c.farClipPlane = 100f;
+            c.allowHDR = false; c.allowMSAA = false; c.forceIntoRenderTexture = true;
+            try
+            {
+                var acad = c.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+                if (acad == null) acad = go.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+                if (_stockRendererIndex >= 0) acad.SetRenderer(_stockRendererIndex);
+                acad.renderPostProcessing = false;
+                acad.renderShadows = false;
+                acad.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.None;
+            }
+            catch (Exception e) { Log("C5a mask cam cfg threw: " + e.Message); }
+            return c;
+        }
+        private void RenderMaskEye(int eye)
+        {
+            try
+            {
+                if (_rtMaskL == null)
+                {
+                    _rtMaskL = new RenderTexture(_rtL.width, _rtL.height, 24, RenderTextureFormat.ARGB32) { name = "SbMaskL" };
+                    _rtMaskR = new RenderTexture(_rtL.width, _rtL.height, 24, RenderTextureFormat.ARGB32) { name = "SbMaskR" };
+                    _rtMaskL.Create(); _rtMaskR.Create();
+                }
+                if (_maskCamL == null) _maskCamL = MakeMaskCam("SbMaskCamL", _rtMaskL);
+                if (_maskCamR == null) _maskCamR = MakeMaskCam("SbMaskCamR", _rtMaskR);
+                Camera mc = eye == 0 ? _maskCamL : _maskCamR;
+                RenderTexture mrt = eye == 0 ? _rtMaskL : _rtMaskR;
+                var v = _views[eye];
+                Vector3 xrPos = new Vector3(v.pose.position.x, v.pose.position.y, -v.pose.position.z);
+                Quaternion xrRot = new Quaternion(-v.pose.orientation.x, -v.pose.orientation.y, v.pose.orientation.z, v.pose.orientation.w);
+                var lc = _liveCam;
+                float np = lc != null ? lc.nearClipPlane : 0.05f, fp = lc != null ? lc.farClipPlane : 100f;
+                mc.targetTexture = mrt;
+                mc.projectionMatrix = FovToProjection(v.fov, np, fp);
+                mc.transform.SetPositionAndRotation(_basePos + _baseRot * xrPos, _baseRot * xrRot);
+                if (lc != null) mc.cullingMask = lc.cullingMask;
+                mc.Render();
+            }
+            catch (Exception e) { LogThrottled("C5a mask render threw: " + e.Message); }
+        }
+        private void CompositeMaskEye(RenderTexture colorRt, RenderTexture maskRt)
+        {
+            if (colorRt == null || maskRt == null) return;
+            try
+            {
+                if (_maskMat == null)
+                {
+                    var sh = Shader.Find("Hidden/XRSandbox/MaskComposite");
+                    if (sh == null) { LogThrottled("C5a composite shader missing"); return; }
+                    _maskMat = new Material(sh) { hideFlags = HideFlags.DontSave };
+                }
+                if (_rtTmp == null || _rtTmp.width != colorRt.width || _rtTmp.height != colorRt.height)
+                {
+                    if (_rtTmp != null) { _rtTmp.Release(); Destroy(_rtTmp); }
+                    _rtTmp = new RenderTexture(colorRt.width, colorRt.height, 0, RenderTextureFormat.ARGB32) { name = "SbCompTmp" };
+                    _rtTmp.Create();
+                }
+                _maskMat.SetTexture("_MaskTex", maskRt);
+                Graphics.Blit(colorRt, _rtTmp, _maskMat);
+                Graphics.CopyTexture(_rtTmp, colorRt);
+            }
+            catch (Exception e) { LogThrottled("C5a composite threw: " + e.Message); }
+        }
+
+        private float _lastAlphaProbe;
+        // P2 diag: sample eye-RT alpha at two corners + center (top-left is usually background when stage layers are off).
+        private void ProbeEyeAlpha()
+        {
+            if (_rtL == null || Time.unscaledTime - _lastAlphaProbe < 2f) return;
+            _lastAlphaProbe = Time.unscaledTime;
+            try
+            {
+                var prev = RenderTexture.active;
+                RenderTexture.active = _rtL;
+                var tex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+                float A(int x, int y) { tex.ReadPixels(new Rect(x, y, 1, 1), 0, 0); tex.Apply(); return tex.GetPixel(0, 0).a; }
+                int w = _rtL.width, h = _rtL.height;
+                float aTL = A(4, h - 5), aTC = A(w / 2, h - 5), aC = A(w / 2, h / 2);
+                float mA_TL = -1f, mA_C = -1f;
+                if (_rtMaskL != null)
+                {
+                    RenderTexture.active = _rtMaskL;
+                    mA_TL = A(4, h - 5); mA_C = A(w / 2, h / 2);
+                }
+                RenderTexture.active = prev;
+                Destroy(tex);
+                Log("C5a eyeL finalA TL=" + aTL.ToString("F2") + " C=" + aC.ToString("F2") +
+                    " maskA TL=" + (mA_TL < 0f ? "na" : mA_TL.ToString("F2")) + " C=" + (mA_C < 0f ? "na" : mA_C.ToString("F2")) + " active=" + _maskActive);
+            }
+            catch (Exception e) { Log("P2 alpha probe threw: " + e.Message); }
         }
 
         private void RenderEyeCam(Camera cam, RenderTexture rt, OpenXR.XrView v)
@@ -1452,6 +1647,8 @@ namespace XRSandbox
             OpenXR.PathToStringFn = OpenXR.Resolve<OpenXR.XrPathToStringFn>(i, "xrPathToString");
             OpenXR.CreateActionSpaceFn = OpenXR.Resolve<OpenXR.XrCreateActionSpaceFn>(i, "xrCreateActionSpace");
             OpenXR.LocateSpaceFn = OpenXR.Resolve<OpenXR.XrLocateSpaceFn>(i, "xrLocateSpace");
+            // P1: passthrough capability probe (resolve only; probe logs support, does not change submission).
+            OpenXR.EnumerateEnvironmentBlendModesFn = OpenXR.Resolve<OpenXR.XrEnumerateEnvironmentBlendModesFn>(i, "xrEnumerateEnvironmentBlendModes");
             OpenXR.GetActionStateFloatFn = OpenXR.Resolve<OpenXR.XrGetActionStateFloatFn>(i, "xrGetActionStateFloat");
             bool ok = OpenXR.GetSystemFn != null && OpenXR.CreateSessionFn != null && OpenXR.WaitFrameFn != null && OpenXR.LocateViewsFn != null && OpenXR.EndFrameFn != null;
             Log("instance api resolved ok=" + ok);
@@ -2180,7 +2377,7 @@ namespace XRSandbox
             if (menuPressed) Log("C3r menu key(event) pressed");
             if (menuPressed) { _vrMenu?.Toggle(); Log("C3y menu toggle -> " + (_vrMenu != null ? _vrMenu.Shown : false) + " leftValid=" + _leftValid + " leftPos=" + F3(_leftPos)); }
             if (_vrMenu != null) _vrMenu.SetPointer(_rightPos, _rightRot, _trigValue);
-            if (_vrMenu != null && _vrMenu.Shown && _leftValid) { HeadWorld(out var hp, out var _); _vrMenu.FollowLeftHand(_leftPos, _leftRot, hp); }
+            if (_vrMenu != null && _vrMenu.Shown && _leftValid) { HeadWorld(out var hp, out var hf); _vrMenu.FollowLeftHand(_leftPos, _leftRot, hp, hf); }
             if (_handProxy != null)
             {
                 bool show = _vrMenu != null && _vrMenu.Shown;

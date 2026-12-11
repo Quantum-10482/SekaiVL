@@ -85,9 +85,11 @@ namespace XRSandbox
         public const int XR_REFERENCE_SPACE_TYPE_LOCAL = 2;
         public const int XR_REFERENCE_SPACE_TYPE_STAGE = 3;
         public const int XR_ENVIRONMENT_BLEND_MODE_OPAQUE = 1;
+        public const int XR_ENVIRONMENT_BLEND_MODE_ADDITIVE = 2;
         public const int XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND = 3;
 
         // ---- flags ----
+        public const ulong XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT = 0x00000002UL;
         public const ulong XR_SWAPCHAIN_USAGE_COLOR_ATTACHMENT_BIT = 0x00000001;
         public const ulong XR_SWAPCHAIN_USAGE_TRANSFER_DST_BIT = 0x00000010;
         public const ulong XR_SWAPCHAIN_USAGE_SAMPLED_BIT = 0x00000020;
@@ -417,6 +419,8 @@ namespace XRSandbox
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrCreateInstance(ref XrInstanceCreateInfo info, out ulong instance);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrInitializeLoaderKHRFn(IntPtr loaderInitInfo);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrPollEventFn(ulong instance, IntPtr eventDataBuffer);
+        // NOTE: unlike most system-level calls this one takes the XrInstance as its first arg (see openxr.h).
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrEnumerateEnvironmentBlendModesFn(ulong instance, ulong systemId, int viewConfigType, uint capacity, out uint count, IntPtr blendModes);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrSyncActionsFn(ulong session, IntPtr syncActionsInfo);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrDestroyInstanceFn(ulong instance);
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrGetInstancePropertiesFn(ulong instance, out XrInstanceProperties props);
@@ -453,6 +457,7 @@ namespace XRSandbox
         public static XrCreateInstance CreateInstanceFn;
         public static XrInitializeLoaderKHRFn InitializeLoaderFn;
         public static XrPollEventFn PollEventFn;
+        public static XrEnumerateEnvironmentBlendModesFn EnumerateEnvironmentBlendModesFn;
         public static XrSyncActionsFn SyncActionsFn;
         public static XrDestroyInstanceFn DestroyInstanceFn;
         public static XrGetInstancePropertiesFn GetInstancePropertiesFn;
