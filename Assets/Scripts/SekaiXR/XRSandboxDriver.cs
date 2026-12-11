@@ -1709,6 +1709,32 @@ namespace XRSandbox
         // solid-color misjudgment). Decide "texture never reached the GPU" vs "shader doesn't sample it":
         // per material log shader.isSupported + keyword count + every texture slot (name/wxh/isReadyToDraw).
         // isReadyToDraw=False => texture not uploaded (streaming/async/bundle); True but no image => shader/UV/keyword.
+        // Decisive "is the texture content actually on the GPU" probe (this Unity has no Texture.isReadyToDraw):
+        // Graphics.Blit the texture into a small temp RT, ReadPixels back and return the mean brightness.
+        // mean>0 => texture has GPU content (so a black result in the eye image is a shader/UV/keyword problem);
+        // mean==0 => texture is empty/not uploaded (streaming/async/bundle). -1/-2 = error.
+        private RenderTexture _texProbeRt;
+        private float TextureGpuMean(Texture t)
+        {
+            try
+            {
+                if (t == null) return -1f;
+                if (_texProbeRt == null) { _texProbeRt = new RenderTexture(32, 32, 0, RenderTextureFormat.ARGB32); _texProbeRt.Create(); }
+                RenderTexture prev = RenderTexture.active;
+                Graphics.Blit(t, _texProbeRt);
+                RenderTexture.active = _texProbeRt;
+                var tmp = new Texture2D(32, 32, TextureFormat.RGBA32, false);
+                tmp.ReadPixels(new Rect(0, 0, 32, 32), 0, 0); tmp.Apply();
+                var px = tmp.GetPixels32();
+                double sum = 0; foreach (var p in px) sum += (p.r + p.g + p.b) / 3.0;
+                float mean = (float)(sum / px.Length);
+                UnityEngine.Object.Destroy(tmp);
+                RenderTexture.active = prev;
+                return mean;
+            }
+            catch (Exception) { return -2f; }
+        }
+
         private void TextureHealthCheck(string tag)
         {
             try
@@ -1733,7 +1759,7 @@ namespace XRSandbox
                             var t = m.GetTexture(pn);
                             if (t == null) { sb.Append("\n    ").Append(pn).Append("=NULL"); continue; }
                             sb.Append("\n    ").Append(pn).Append('=').Append(t.name).Append(' ').Append(t.width).Append('x').Append(t.height)
-                              .Append(" ready=").Append(t.isReadyToDraw).Append(" fmt=").Append(t.format);
+                              .Append(" type=").Append(t.GetType().Name).Append(" gpuAvg=").Append(TextureGpuMean(t).ToString("F1"));
                         }
                         n++;
                     }
