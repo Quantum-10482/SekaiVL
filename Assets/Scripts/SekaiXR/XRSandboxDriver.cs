@@ -113,6 +113,7 @@ namespace XRSandbox
                 }
                 else if (_hasPose)
                 {
+                    EnsureCharacterAmbient(); // C3g: populate the per-character ambient light arrays the toon samples
                     ApplyEyeCameras();
                     // C3c: at END OF FRAME (reliable ReadPixels) sample the actual eye images + the rp_* global light
                     // values, so we can self-verify character textures without the headset.
@@ -1709,8 +1710,50 @@ namespace XRSandbox
         // solid-color misjudgment). Decide "texture never reached the GPU" vs "shader doesn't sample it":
         // per material log shader.isSupported + keyword count + every texture slot (name/wxh/isReadyToDraw).
         // isReadyToDraw=False => texture not uploaded (streaming/async/bundle); True but no image => shader/UV/keyword.
+        // C3g ROOT-CAUSE FIX: the character toon samples _SekaiCharacterAmbientLightColor/IntensityArray (per
+        // formation). In our VR path these arrays are NEVER populated (len=0; the writer SekaiCharacterAmbientLight
+        // .Update() does not run) -> ambient term = 0 -> characters render as black silhouettes even though their
+        // textures ARE on the GPU (gpuAvg~200) and _SekaiAllLightIntensity=1.0. Populate sane defaults each frame.
+        private static Vector4[] _ambColor, _ambSpec, _ambOutline;
+        private static float[] _ambInt, _ambBlend;
+        private bool _ambCensusLogged;
+        private void EnsureCharacterAmbient()
+        {
+            if (_ambColor == null)
+            {
+                _ambColor = new Vector4[12]; _ambSpec = new Vector4[12]; _ambOutline = new Vector4[12];
+                _ambInt = new float[12]; _ambBlend = new float[12];
+                for (int i = 0; i < 12; i++)
+                {
+                    _ambColor[i] = new Vector4(0.5f, 0.5f, 0.5f, 1f);
+                    _ambSpec[i] = new Vector4(1f, 1f, 1f, 1f);
+                    _ambOutline[i] = new Vector4(0f, 0f, 0f, 1f);
+                    _ambInt[i] = 1f; _ambBlend[i] = 0.5f;
+                }
+            }
+            Shader.SetGlobalVectorArray("_SekaiCharacterAmbientLightColorArray", _ambColor);
+            Shader.SetGlobalFloatArray("_SekaiCharacterAmbientLightIntensityArray", _ambInt);
+            Shader.SetGlobalVectorArray("_SekaiCharacterSpecularColorArray", _ambSpec);
+            Shader.SetGlobalVectorArray("_SekaiCharacterOutlineColorArray", _ambOutline);
+            Shader.SetGlobalFloatArray("_SekaiCharacterOutlineBlendingArray", _ambBlend);
+            if (!_ambCensusLogged)
+            {
+                _ambCensusLogged = true;
+                try
+                {
+                    int total = 0, active = 0;
+                    foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.Core.SekaiCharacterAmbientLight>())
+                    {
+                        if (c == null) continue; total++;
+                        if (c.isActiveAndEnabled && c.gameObject.activeInHierarchy) active++;
+                    }
+                    Log("C3g ambient census: SekaiCharacterAmbientLight total=" + total + " activeAndEnabled=" + active + " -> manual-populated arrays (color0.5/int1)");
+                }
+                catch (Exception e) { Log("C3g ambient census threw: " + e.Message); }
+            }
+        }
+
         // Decisive "is the texture content actually on the GPU" probe (this Unity has no Texture.isReadyToDraw):
-        // Graphics.Blit the texture into a small temp RT, ReadPixels back and return the mean brightness.
         // mean>0 => texture has GPU content (so a black result in the eye image is a shader/UV/keyword problem);
         // mean==0 => texture is empty/not uploaded (streaming/async/bundle). -1/-2 = error.
         private RenderTexture _texProbeRt;
