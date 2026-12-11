@@ -46,6 +46,8 @@ namespace XRSandbox
         private int _enterAttempts;         // auto-enter attempt counter (cap 3)
         private float _nextEnterTime;       // backoff timestamp between attempts
         private bool _liveActive;           // eye cams switched to SekaiRendererLive + live culling mask
+        private Camera _liveCam;            // C2k: live viewpoint base (eye cams mirror it + XR IPD offset)
+        private System.Collections.Generic.List<GameObject> _synthetic; // C2k: hide on live
         private float _autoEnterDelay = 6f;
 
         // ---- per-frame located raw views (native coords, for the layer) ----
@@ -674,8 +676,22 @@ namespace XRSandbox
             if (_eyeCamL != null) { if (idx >= 0) SetEyeRenderer(_eyeCamL, idx); _eyeCamL.cullingMask = liveCam.cullingMask; }
             if (_eyeCamR != null) { if (idx >= 0) SetEyeRenderer(_eyeCamR, idx); _eyeCamR.cullingMask = liveCam.cullingMask; }
             if (_marker != null) _marker.SetActive(false);
+            // C2k: live viewpoint = the live camera's transform (stage/characters are authored around it, NOT the
+            // XR world origin my eye cams sat at). Hide synthetic cubes so they don't contaminate the eye image.
+            _liveCam = liveCam;
+            if (_synthetic != null) foreach (var g in _synthetic) if (g != null) g.SetActive(false);
+            Vector3 sp = liveCam.transform.position;
+            string firstChar = "none"; float dist = -1f;
+            foreach (var s in Resources.FindObjectsOfTypeAll<SkinnedMeshRenderer>())
+            {
+                if (s == null || !s.gameObject.scene.IsValid() || !s.enabled || !s.gameObject.activeInHierarchy) continue;
+                Bounds b = s.bounds; firstChar = s.gameObject.name; dist = Vector3.Distance(sp, b.center);
+                break;
+            }
             _liveActive = true;
-            Log("LIVE detected -> eye cams renderer idx=" + idx + " culling=0x" + liveCam.cullingMask.ToString("X") + " (forward default; SekaiRendererLive only if SEKAI_LIVESEKAI=1)");
+            Log("LIVE detected -> eye cams idx=" + idx + " culling=0x" + liveCam.cullingMask.ToString("X") +
+                " base=liveCam pos=(" + sp.x.ToString("F2") + "," + sp.y.ToString("F2") + "," + sp.z.ToString("F2") + ")" +
+                " firstChar=" + firstChar + " dist=" + dist.ToString("F2") + " synthHidden=" + (_synthetic != null ? _synthetic.Count : 0));
         }
 
         // C2i census: after live, every 5s (<=10 samples) log active SkinnedMeshRenderers (characters), how many
@@ -835,9 +851,20 @@ namespace XRSandbox
         private void PoseOne(Camera cam, RenderTexture rt, OpenXR.XrView v)
         {
             if (cam == null) return;
-            Vector3 pos = new Vector3(v.pose.position.x, v.pose.position.y, -v.pose.position.z);
-            Quaternion rot = new Quaternion(-v.pose.orientation.x, -v.pose.orientation.y, v.pose.orientation.z, v.pose.orientation.w);
-            cam.transform.SetPositionAndRotation(pos, rot);
+            if (_liveActive && _liveCam != null)
+            {
+                // C2k: live content is authored around the live camera's transform, not XR world origin.
+                // Use the live camera as the head base + XR per-eye IPD offset; keep XR fov. (Head rotation
+                // delta can be layered back later once content is confirmed visible.)
+                Transform b = _liveCam.transform;
+                cam.transform.SetPositionAndRotation(b.position + b.right * v.pose.position.x, b.rotation);
+            }
+            else
+            {
+                Vector3 pos = new Vector3(v.pose.position.x, v.pose.position.y, -v.pose.position.z);
+                Quaternion rot = new Quaternion(-v.pose.orientation.x, -v.pose.orientation.y, v.pose.orientation.z, v.pose.orientation.w);
+                cam.transform.SetPositionAndRotation(pos, rot);
+            }
             cam.projectionMatrix = FovToProjection(v.fov, cam.nearClipPlane, cam.farClipPlane);
             cam.targetTexture = rt;
         }
@@ -1136,6 +1163,8 @@ namespace XRSandbox
         {
             var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
             go.name = name;
+            if (_synthetic == null) _synthetic = new System.Collections.Generic.List<GameObject>();
+            _synthetic.Add(go);   // C2k: hide all synthetic cubes once live renders (they sat at world origin, not the live stage)
             go.transform.position = pos;
             go.transform.localScale = new Vector3(sx, sy, sz);
             var col = go.GetComponent<Collider>();

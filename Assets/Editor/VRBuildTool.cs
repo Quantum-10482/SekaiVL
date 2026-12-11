@@ -114,6 +114,10 @@ public static class VRBuildTool
 	// download GetDownloadAssetBundleNameList() incl live_pv/model/stage/0015 -> ReSekaiBundlePatcher.PrepareAsync)
 	// before RequestScene(Core). Fixes the "live scene never builds / renderersActive=0" (only pre-download ran).
 	private const string OutApkC2j = OutDir + @"\SekaiVL-Quest-C2j.apk";
+	// C2k = C2j + eye cams use the LIVE CAMERA transform as the viewpoint base (+XR IPD) instead of XR world origin
+	// (live stage/characters are authored around the live cam, so origin-based eye cams saw only synthetic cubes),
+	// + hide all synthetic cubes on live + log first-character bounds vs eye pos. Decides ①/③(viewpoint) vs ②(shader).
+	private const string OutApkC2k = OutDir + @"\SekaiVL-Quest-C2k.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -526,6 +530,32 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2h build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2k APK (eye cams anchored to liveCam + hide synth)")]
+	public static void BuildAndroidC2k()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_LIVESEKAI");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2k);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2k build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2k build done; defines restored.");
 		}
 	}
 
