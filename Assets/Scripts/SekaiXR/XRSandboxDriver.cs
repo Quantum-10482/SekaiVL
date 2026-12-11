@@ -936,8 +936,15 @@ namespace XRSandbox
             // L->blit->R->blit avoids the shared back buffer being overwritten). liveCam only supplies base pose.
             if (_liveActive && _baseCaptured)
             {
+#if SEKAI_APPCAM
+                // C3 (authoritative ReSekaiVR.RenderEyes replica): drive the APP's own main camera (liveCam) per eye
+                // instead of bare eye cams. The app camera carries the per-camera Sekai state (light rig/volume/
+                // components) that character Toon-v3 needs -> bare cams rendered chars as black silhouettes.
+                RenderAppCamEyes();
+#else
                 RenderEyeCam(_eyeCamL, _rtL, _views[0]);
                 RenderEyeCam(_eyeCamR, _rtR, _views[1]);
+#endif
                 _eyeRenderCalls++;
                 if (_eyeRenderCalls <= 3 || Time.unscaledTime - _lastRtProbe > 2f)
                 {
@@ -1029,6 +1036,48 @@ namespace XRSandbox
 
         // C2t: manually render one eye cam (idx5 SekaiRendererLive) then blit Sekai's composed back buffer into it.
         private static string F3(Vector3 v) { return "(" + v.x.ToString("F2") + "," + v.y.ToString("F2") + "," + v.z.ToString("F2") + ")"; }
+        // C3: replica of ReSekaiVR.RenderEyes() but driving the APP's own main camera (_liveCam). Per eye:
+        // targetTexture=eyeRT, projection=Frustum(eye fov), pose=frozenBase∘XR eye pose, Render(). Restore after.
+        private void RenderAppCamEyes()
+        {
+            Camera cam = _liveCam;
+            if (cam == null || _views == null || _views.Length < 2) return;
+            cam.enabled = false;                 // stop auto-render; we Render manually (ReSekaiVR L173)
+            cam.forceIntoRenderTexture = true;
+            RenderTexture savedTarget = cam.targetTexture;
+            try
+            {
+                for (int eye = 0; eye < 2; eye++)
+                {
+                    RenderTexture rt = eye == 0 ? _rtL : _rtR;
+                    var v = _views[eye];
+                    Vector3 xrPos = new Vector3(v.pose.position.x, v.pose.position.y, -v.pose.position.z);
+                    Quaternion xrRot = new Quaternion(-v.pose.orientation.x, -v.pose.orientation.y, v.pose.orientation.z, v.pose.orientation.w);
+                    cam.targetTexture = rt;
+                    cam.projectionMatrix = FovToProjection(v.fov, cam.nearClipPlane, cam.farClipPlane);
+                    cam.transform.SetPositionAndRotation(_basePos + _baseRot * xrPos, _baseRot * xrRot);
+                    cam.Render();
+                }
+            }
+            finally
+            {
+                cam.ResetProjectionMatrix();
+                cam.targetTexture = savedTarget;
+                // between frames keep the camera at the head pose so look-at/lock-on read the head (ReSekaiVR L259/296)
+                var h = _views[0];
+                Vector3 hp = new Vector3(h.pose.position.x, h.pose.position.y, -h.pose.position.z);
+                Quaternion hr = new Quaternion(-h.pose.orientation.x, -h.pose.orientation.y, h.pose.orientation.z, h.pose.orientation.w);
+                cam.transform.SetPositionAndRotation(_basePos + _baseRot * hp, _baseRot * hr);
+            }
+            if (_eyeRenderCalls <= 3 || Time.unscaledTime - _lastRtProbe > 2f)
+            {
+                _lastRtProbe = Time.unscaledTime;
+                string rn = "?";
+                try { var d = cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>(); if (d != null && d.scriptableRenderer != null) rn = d.scriptableRenderer.GetType().Name; } catch { }
+                Log("C3 appCam eye render calls=" + _eyeRenderCalls + " cam=" + cam.name + " renderer=" + rn);
+            }
+        }
+
         private void RenderEyeCam(Camera cam, RenderTexture rt, OpenXR.XrView v)
         {
             if (cam == null) return;
