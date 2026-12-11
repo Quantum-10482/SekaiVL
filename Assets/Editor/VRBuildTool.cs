@@ -134,6 +134,11 @@ public static class VRBuildTool
 	// liveCam every frame -> director cam drags the world -> motion sickness). Now world = frozenBase ∘ XR head:
 	// stage world-locked, user walks/turns/leans freely. Supersedes C2o for testing (same idx5 GL question + correct base).
 	private const string OutApkC2p = OutDir + @"\SekaiVL-Quest-C2p.apk";
+	// C2q (A route real fix): drive the LIVE camera itself per-eye (enabled=false + targetTexture=eyeRT +
+	// frozenBase∘XR pose + Render()) — desktop ReSekaiVR pattern — because SekaiRenderer ignores a foreign camera's
+	// targetTexture (C2o/C2p separate eye cams rendered black). liveCam already uses SekaiRendererLive + has all
+	// live bindings, so it should render full-fidelity into the eye RTs. liveCam GO kept active (only .enabled off).
+	private const string OutApkC2q = OutDir + @"\SekaiVL-Quest-C2q.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -546,6 +551,32 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2h build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2q APK (drive liveCam per-eye, A route)")]
+	public static void BuildAndroidC2q()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_SHADERFB");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2q);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2q build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2q build done; defines restored.");
 		}
 	}
 

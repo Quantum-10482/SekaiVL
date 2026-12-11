@@ -545,6 +545,7 @@ namespace XRSandbox
                 if (_seenCamIds.Add(id))
                     Log("NEW camera spawn: " + c.name + " (en=" + (c.enabled ? 1 : 0) + ",go=" + (c.gameObject.activeSelf ? 1 : 0) + ")");
                 if (c == _eyeCamL || c == _eyeCamR || c == _triggerCam) continue;
+                if (c == _liveCam) { c.enabled = false; continue; } // C2q: keep liveCam GO active (we Render it manually), just stop auto-render
                 if (c.enabled || c.gameObject.activeSelf)
                 {
                     c.enabled = false;
@@ -872,6 +873,23 @@ namespace XRSandbox
 
         private void ApplyEyeCameras()
         {
+            // C2q (A route): SekaiRenderer ignores a FOREIGN camera's targetTexture (it drives its own SekaiBuffer
+            // MRT and needs the live camera's bindings). Desktop ReSekaiVR renders the LIVE camera itself per-eye.
+            // So in live we drive _liveCam directly: enabled=false + targetTexture=eyeRT + pose(frozenBase∘XR) + Render().
+            if (_liveActive && _liveCam != null && _baseCaptured)
+            {
+                RenderLiveEye(_rtL, _views[0]);
+                RenderLiveEye(_rtR, _views[1]);
+                _eyeRenderCalls++;
+                if (_eyeRenderCalls <= 3 || Time.unscaledTime - _lastRtProbe > 2f)
+                {
+                    _lastRtProbe = Time.unscaledTime;
+                    ProbeRt(_rtL, "L"); ProbeRt(_rtR, "R");
+                    Log("liveEyeRender calls=" + _eyeRenderCalls + " liveCam=" + (_liveCam != null));
+                }
+                return;
+            }
+
             // C1f: position both eye cams, place ONE shared bright marker dead-center on their average view ray
             // (shared world point => L/R parallax; on-axis => guaranteed in frustum), THEN render each.
             PoseOne(_eyeCamL, _rtL, _views[0]);
@@ -933,6 +951,20 @@ namespace XRSandbox
             }
             catch (Exception e) { LogThrottled("ProbeRt " + tag + " threw: " + e.Message); }
             finally { RenderTexture.active = prev; if (t != null) Destroy(t); }
+        }
+
+        // C2q: render the LIVE camera itself into an eye RT at (frozenBase ∘ XR head pose) — desktop ReSekaiVR pattern.
+        private void RenderLiveEye(RenderTexture rt, OpenXR.XrView v)
+        {
+            if (_liveCam == null) return;
+            _liveCam.enabled = false;
+            _liveCam.forceIntoRenderTexture = true;
+            Vector3 xrPos = new Vector3(v.pose.position.x, v.pose.position.y, -v.pose.position.z);
+            Quaternion xrRot = new Quaternion(-v.pose.orientation.x, -v.pose.orientation.y, v.pose.orientation.z, v.pose.orientation.w);
+            _liveCam.transform.SetPositionAndRotation(_basePos + _baseRot * xrPos, _baseRot * xrRot);
+            _liveCam.projectionMatrix = FovToProjection(v.fov, _liveCam.nearClipPlane, _liveCam.farClipPlane);
+            _liveCam.targetTexture = rt;
+            _liveCam.Render();
         }
 
         private void PoseOne(Camera cam, RenderTexture rt, OpenXR.XrView v)
