@@ -285,7 +285,8 @@ namespace XRSandbox
                 _lastStatus = Time.unscaledTime;
                 Log("status frame=" + _frame + " hasPose=" + _hasPose + " eyeRenderCalls=" + _eyeRenderCalls +
                     " view0pos=(" + _views[0].pose.position.x.ToString("F2") + "," + _views[0].pose.position.y.ToString("F2") + "," + _views[0].pose.position.z.ToString("F2") + ")" +
-                    " view1pos=(" + _views[1].pose.position.x.ToString("F2") + "," + _views[1].pose.position.y.ToString("F2") + "," + _views[1].pose.position.z.ToString("F2") + ")");
+                    " view0ori=(" + _views[0].pose.orientation.x.ToString("F2") + "," + _views[0].pose.orientation.y.ToString("F2") + "," + _views[0].pose.orientation.z.ToString("F2") + "," + _views[0].pose.orientation.w.ToString("F2") + ")" +
+                    " camFwd=(" + (_eyeCamL != null ? _eyeCamL.transform.forward.x.ToString("F2") : "?") + "," + (_eyeCamL != null ? _eyeCamL.transform.forward.y.ToString("F2") : "?") + "," + (_eyeCamL != null ? _eyeCamL.transform.forward.z.ToString("F2") : "?") + ")");
                 ProbeRt(_rtL, "L"); ProbeRt(_rtR, "R");
             }
 
