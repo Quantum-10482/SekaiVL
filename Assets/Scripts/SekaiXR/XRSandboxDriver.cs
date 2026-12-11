@@ -1833,7 +1833,7 @@ namespace XRSandbox
         private ulong _actionSet, _actMove, _actTurn, _actMenu, _actA, _actB, _actX, _actY, _actL3;
         private bool _prevA, _prevB, _prevX, _prevY, _prevL3;
         private ulong _actAimR, _actTrigR, _actGripL, _aimSpace; private bool _prevGripL; // C3r controller ray
-        private Vector3 _rightPos; private Quaternion _rightRot = Quaternion.identity; private float _trigValue;
+        private Vector3 _rightPos; private Quaternion _rightRot = Quaternion.identity; private float _trigValue; private bool _rightValid;
         private bool _inputReady;
         private IntPtr _syncInfoPtr;
         private float _snapCooldown;
@@ -1983,7 +1983,8 @@ namespace XRSandbox
             Log("C3i inputDiag syncRet=" + _syncRet +
                 " L(x=" + sl.currentState.x.ToString("F2") + ",y=" + sl.currentState.y.ToString("F2") + " active=" + sl.isActive + " chg=" + sl.changedSinceLastSync + " t=" + sl.lastChangeTime + " ret=" + rl + ")" +
                 " R(x=" + sr.currentState.x.ToString("F2") + ",y=" + sr.currentState.y.ToString("F2") + " active=" + sr.isActive + " chg=" + sr.changedSinceLastSync + " t=" + sr.lastChangeTime + " ret=" + rr + ")" +
-                " menu(state=" + sm.currentState + " active=" + sm.isActive + " ret=" + rm + ") basePos=" + F3(_basePos));
+                " menu(state=" + sm.currentState + " active=" + sm.isActive + " ret=" + rm + ") basePos=" + F3(_basePos) +
+                " | aimValid=" + _rightValid + " rightPos=" + F3(_rightPos) + " rightFwd=" + F3(_rightRot * Vector3.forward));
         }
         private void ApplyLocomotion()
         {
@@ -2048,8 +2049,9 @@ namespace XRSandbox
             _spotPos[4] = new Vector3(-8.5f, 3f, -7.5f); _spotRot[4] = YawTo(_spotPos[4], T0); _spotLabel[4] = "左侧";
             _spotPos[5] = new Vector3(8.5f, 3f, -7.5f); _spotRot[5] = YawTo(_spotPos[5], T0); _spotLabel[5] = "右侧";
             _spotPos[6] = new Vector3(0f, 6.5f, -16f); _spotRot[6] = YawTo(_spotPos[6], T0); _spotLabel[6] = "高远";
-            _spotIdx = 1; _spotsReady = true; // default index=正面; do NOT PlaceAt on build (keep current view until A/B/L3)
-            Log("C3m spots built 7: 开始/正面/近景/台上/左侧/右侧/高远 (desktop presets absolute; live space stage@origin)");
+            _spotIdx = 3; _spotsReady = true; // C3y: default entering baseline = 台上 (stage spot); cyan light unaffected
+            PlaceAt(_spotIdx);
+            Log("C3y spots built 7 (开始/正面/近景/台上/左侧/右侧/高远); default = 台上 idx=" + _spotIdx);
         }
         private void PlaceAt(int idx)
         {
@@ -2066,10 +2068,12 @@ namespace XRSandbox
                     var loc = new OpenXR.XrSpaceLocation { type = OpenXR.XR_TYPE_SPACE_LOCATION };
                     if (OpenXR.LocateSpaceFn(_aimSpace, _locSpace, _predictedTime, ref loc) == 0 && (loc.locationFlags & 1UL) != 0UL)
                     {
+                        _rightValid = true;
                         var p = loc.pose.position; var q = loc.pose.orientation;
                         _rightPos = _basePos + _baseRot * new Vector3(p.x, p.y, -p.z);
                         _rightRot = _baseRot * new Quaternion(-q.x, -q.y, q.z, q.w);
                     }
+                    else _rightValid = false;
                 }
                 catch { }
             }
@@ -2082,6 +2086,14 @@ namespace XRSandbox
             }
             catch { }
         }
+        private void HeadWorld(out Vector3 pos, out Vector3 fwd)
+        {
+            var v = _views[0];
+            Vector3 xp = new Vector3(v.pose.position.x, v.pose.position.y, -v.pose.position.z);
+            Quaternion xr = new Quaternion(-v.pose.orientation.x, -v.pose.orientation.y, v.pose.orientation.z, v.pose.orientation.w);
+            pos = _basePos + _baseRot * xp;
+            fwd = _baseRot * xr * Vector3.forward;
+        }
         private void InputButtons()
         {
             if (!_inputReady || !_liveActive) return;
@@ -2089,7 +2101,7 @@ namespace XRSandbox
             // Menu toggle: left Menu button (/user/hand/left/input/menu/click). C3q proved this event fires.
             bool menuPressed = ReadBoolEdge(_actMenu, ref _prevMenu);
             if (menuPressed) Log("C3r menu key(event) pressed");
-            if (menuPressed) { _vrMenu?.Toggle(); Log("C3r menu toggle -> " + (_vrMenu != null ? _vrMenu.Shown : false)); }
+            if (menuPressed) { _vrMenu?.Toggle(); if (_vrMenu != null && _vrMenu.Shown) { HeadWorld(out var hp, out var hf); _vrMenu.PlaceInFront(hp, hf); Log("C3y menu opened at head " + F3(hp)); } Log("C3r menu toggle -> " + (_vrMenu != null ? _vrMenu.Shown : false)); }
             if (_vrMenu != null) _vrMenu.SetPointer(_rightPos, _rightRot, _trigValue);
             if (_handProxy != null)
             {

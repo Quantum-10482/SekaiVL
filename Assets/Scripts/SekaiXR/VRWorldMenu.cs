@@ -44,7 +44,37 @@ namespace XRSandbox
 
         public void SetPointer(Vector3 pos, Quaternion rot, float trigger) { _ptrPos = pos; _ptrRot = rot; _trig = trigger; }
 
+        // C3y: place the panel in front of an explicit head pose (driver supplies frozenBase∘XR head), not cam.transform.
+        public void PlaceInFront(Vector3 headPos, Vector3 headFwd)
+        {
+            if (_canvas == null) return;
+            if (headFwd.sqrMagnitude < 1e-6f) headFwd = Vector3.forward;
+            headFwd.Normalize();
+            Vector3 up = Vector3.up;
+            _canvas.transform.position = headPos + headFwd * 0.6f - up * 0.25f;
+            _canvas.transform.rotation = Quaternion.LookRotation(headFwd, up);
+        }
+
         private Font _font;
+        private Sprite _rounded;
+        private Sprite RoundedSprite()
+        {
+            if (_rounded != null) return _rounded;
+            int n = 32, r = 10;
+            var tex = new Texture2D(n, n, TextureFormat.RGBA32, false);
+            for (int y = 0; y < n; y++)
+                for (int x = 0; x < n; x++)
+                {
+                    float dx = 0f, dy = 0f;
+                    if (x < r) dx = r - x; else if (x >= n - r) dx = x - (n - r - 1);
+                    if (y < r) dy = r - y; else if (y >= n - r) dy = y - (n - r - 1);
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, Mathf.Clamp01(r - dist + 0.5f)));
+                }
+            tex.Apply();
+            _rounded = Sprite.Create(tex, new Rect(0, 0, n, n), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, new Vector4(r, r, r, r));
+            return _rounded;
+        }
         private void Build()
         {
             _font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -59,6 +89,9 @@ namespace XRSandbox
             _panel.transform.SetParent(canvasGo.transform, false);
             var prt = _panel.GetComponent<RectTransform>(); prt.anchorMin = Vector2.zero; prt.anchorMax = Vector2.one; prt.offsetMin = Vector2.zero; prt.offsetMax = Vector2.zero;
             _panel.GetComponent<Image>().color = new Color(0.06f, 0.08f, 0.10f, 0.92f);
+            _panel.GetComponent<Image>().sprite = RoundedSprite();
+            _panel.GetComponent<Image>().type = Image.Type.Sliced;
+            _panel.GetComponent<Image>().pixelsPerUnitMultiplier = 3f;
 
             float y = -10f; const float rowH = 74f;
             for (int i = 0; i < ReSekai.ReSekaiVRLayers.Order.Length; i++)
@@ -103,6 +136,7 @@ namespace XRSandbox
             rt.offsetMin = new Vector2(12, 0); rt.offsetMax = new Vector2(-12, 0);
             rt.anchoredPosition = new Vector2(0, y); rt.sizeDelta = new Vector2(-24, h);
             var bg = rowGo.GetComponent<Image>();
+            bg.sprite = RoundedSprite(); bg.type = Image.Type.Sliced; bg.pixelsPerUnitMultiplier = 3f;
             var col = rowGo.GetComponent<BoxCollider>();
             col.size = new Vector3(490, h, 6); col.center = Vector3.zero;
 
