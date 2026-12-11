@@ -1785,6 +1785,13 @@ namespace XRSandbox
                     var v = Shader.GetGlobalVectorArray(Shader.PropertyToID(a));
                     sb.Append(' ').Append(a).Append("[len=").Append(v != null ? v.Length : 0).Append(v != null && v.Length > 0 ? " [0]=" + v[0].ToString() : "").Append(']');
                 }
+                // C3f: the toon shader (hidden-character-toon.shader:272-274) actually samples the _Sekai* family,
+                // NOT rp_*. Log the REAL ones.
+                sb.Append(" | _SekaiAllLightIntensity=").Append(Shader.GetGlobalFloat(Shader.PropertyToID("_SekaiAllLightIntensity")).ToString("F3"));
+                var ac = Shader.GetGlobalVectorArray(Shader.PropertyToID("_SekaiCharacterAmbientLightColorArray"));
+                sb.Append(" _SekaiCharAmbColor[len=").Append(ac != null ? ac.Length : 0).Append(ac != null && ac.Length > 0 ? " [0]=" + ac[0].ToString() : "").Append(']');
+                var ai = Shader.GetGlobalFloatArray(Shader.PropertyToID("_SekaiCharacterAmbientLightIntensityArray"));
+                sb.Append(" _SekaiCharAmbInt[len=").Append(ai != null ? ai.Length : 0).Append(ai != null && ai.Length > 0 ? " [0]=" + ai[0].ToString("F3") : "").Append(']');
                 Log(sb.ToString());
             }
             catch (Exception e) { Log("LogRpGlobals threw: " + e.Message); }
