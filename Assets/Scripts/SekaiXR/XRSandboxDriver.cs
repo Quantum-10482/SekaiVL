@@ -561,7 +561,9 @@ namespace XRSandbox
         }
 
         // When a live is up: retarget eye cams to SekaiRendererLive (single-view per-eye) + the live camera's
-        // culling mask; hide the synthetic marker. This is THE C2 variable (SekaiRendererLive must not GL-spam).
+        // C2c: live uses the CLEAN ForwardRenderer by default (SekaiRendererLive spams GL_INVALID ~3133 even
+        // single-view on Quest GLES -> author's "Unity/Sekai XR incompatible" holds even without multiview).
+        // Set pref SEKAI_LIVESEKAI=1 to retry SekaiRendererLive (fidelity experiment, not the default).
         private void MaybeSwitchToLive()
         {
             if (_liveActive) return;
@@ -569,12 +571,17 @@ namespace XRSandbox
             if (ctrl == null || ctrl.VirtualLiveCameraManager == null) return;
             Camera liveCam = ctrl.VirtualLiveCameraManager.Camera;
             if (liveCam == null) return;
-            int idx = FindRendererIndexByName("SekaiRendererLive");
+            int idx = _stockRendererIndex;   // forward (idx6) -> GL-clean
+            if (PlayerPrefs.GetInt("SEKAI_LIVESEKAI", 0) == 1)
+            {
+                int sk = FindRendererIndexByName("SekaiRendererLive");
+                if (sk >= 0) idx = sk;
+            }
             if (_eyeCamL != null) { if (idx >= 0) SetEyeRenderer(_eyeCamL, idx); _eyeCamL.cullingMask = liveCam.cullingMask; }
             if (_eyeCamR != null) { if (idx >= 0) SetEyeRenderer(_eyeCamR, idx); _eyeCamR.cullingMask = liveCam.cullingMask; }
             if (_marker != null) _marker.SetActive(false);
             _liveActive = true;
-            Log("LIVE detected -> eye cams renderer idx=" + idx + " culling=0x" + liveCam.cullingMask.ToString("X") + " (SekaiRendererLive single-view per-eye)");
+            Log("LIVE detected -> eye cams renderer idx=" + idx + " culling=0x" + liveCam.cullingMask.ToString("X") + " (forward default; SekaiRendererLive only if SEKAI_LIVESEKAI=1)");
         }
 
         private int FindRendererIndexByName(string name)
