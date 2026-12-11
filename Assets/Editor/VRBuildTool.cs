@@ -125,6 +125,11 @@ public static class VRBuildTool
 	// C2n = C2l + B' shader fallback: swap Sekai/Live/* materials to URP Unlit (light-independent, keeps albedo
 	// texture) and hide Sekai Shadow cards, so characters/stage show in colour instead of black under ForwardRenderer.
 	private const string OutApkC2n = OutDir + @"\SekaiVL-Quest-C2n.apk";
+	// C2o (A route) = fix C2k head-lock (compose liveCam anchor * XR head pose, don't drop head rotation) +
+	// eye cams use SekaiRendererLive (idx5, all features) with app anchors hard-disabled (never-tested combo; the
+	// old 72/s was likely the app's own anchor cameras) + B' shader fallback OFF (real Sekai shaders). Target:
+	// characters with outline/color AND GL=0 AND free 6DoF.
+	private const string OutApkC2o = OutDir + @"\SekaiVL-Quest-C2o.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -537,6 +542,33 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2h build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2o APK (A route: SekaiRendererLive + head-lock fix)")]
+	public static void BuildAndroidC2o()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_LIVEFORWARD");   // default = SekaiRendererLive
+			PlayerPrefs.DeleteKey("SEKAI_SHADERFB");       // fallback off -> real Sekai shaders
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2o);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2o build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2o build done; defines restored.");
 		}
 	}
 

@@ -646,6 +646,7 @@ namespace XRSandbox
         private int _fallbackSwapped, _fallbackHidden;
         private void ApplySekaiShaderFallback()
         {
+            if (PlayerPrefs.GetInt("SEKAI_SHADERFB", 0) != 1) return; // C2o A-route: use real Sekai shaders; B' fallback opt-in only
             if (fbShader == null)
                 fbShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture")
                            ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
@@ -713,12 +714,11 @@ namespace XRSandbox
                 return;
             }
 
-            int idx = _stockRendererIndex;   // forward (idx6) -> GL-clean
-            if (PlayerPrefs.GetInt("SEKAI_LIVESEKAI", 0) == 1)
-            {
-                int sk = FindRendererIndexByName("SekaiRendererLive");
-                if (sk >= 0) idx = sk;
-            }
+            // C2o (A route): default = SekaiRendererLive (idx5, all 13 features) on OUR eye cams with app anchors
+            // hard-disabled — the combo never tested. Pref SEKAI_LIVEFORWARD=1 falls back to clean ForwardRenderer.
+            int idx = FindRendererIndexByName("SekaiRendererLive");
+            if (idx < 0) idx = _stockRendererIndex;
+            if (PlayerPrefs.GetInt("SEKAI_LIVEFORWARD", 0) == 1) idx = _stockRendererIndex;
             if (_eyeCamL != null) { if (idx >= 0) SetEyeRenderer(_eyeCamL, idx); _eyeCamL.cullingMask = liveCam.cullingMask; }
             if (_eyeCamR != null) { if (idx >= 0) SetEyeRenderer(_eyeCamR, idx); _eyeCamR.cullingMask = liveCam.cullingMask; }
             if (_marker != null) _marker.SetActive(false);
@@ -932,11 +932,13 @@ namespace XRSandbox
             if (cam == null) return;
             if (_liveActive && _liveCam != null)
             {
-                // C2k: live content is authored around the live camera's transform, not XR world origin.
-                // Use the live camera as the head base + XR per-eye IPD offset; keep XR fov. (Head rotation
-                // delta can be layered back later once content is confirmed visible.)
+                // C2o head-lock FIX: liveCam is the world anchor for the stage; the user's XR head pose must be
+                // COMPOSED inside it (not replaced by it). C2k wrongly set rot=liveCam.rotation (dropped head rot)
+                // -> head-locked. Now: world = liveCam * xrHead(+IPD).
+                Vector3 xrPos = new Vector3(v.pose.position.x, v.pose.position.y, -v.pose.position.z);
+                Quaternion xrRot = new Quaternion(-v.pose.orientation.x, -v.pose.orientation.y, v.pose.orientation.z, v.pose.orientation.w);
                 Transform b = _liveCam.transform;
-                cam.transform.SetPositionAndRotation(b.position + b.right * v.pose.position.x, b.rotation);
+                cam.transform.SetPositionAndRotation(b.position + b.rotation * xrPos, b.rotation * xrRot);
             }
             else
             {
