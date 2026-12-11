@@ -1405,8 +1405,6 @@ namespace XRSandbox
             OpenXR.AttachSessionActionSetsFn = OpenXR.Resolve<OpenXR.XrAttachSessionActionSetsFn>(i, "xrAttachSessionActionSets");
             OpenXR.GetActionStateVector2fFn = OpenXR.Resolve<OpenXR.XrGetActionStateVector2fFn>(i, "xrGetActionStateVector2f");
             OpenXR.GetActionStateBooleanFn = OpenXR.Resolve<OpenXR.XrGetActionStateBooleanFn>(i, "xrGetActionStateBoolean");
-            OpenXR.GetCurrentInteractionProfileFn = OpenXR.Resolve<OpenXR.XrGetCurrentInteractionProfileFn>(i, "xrGetCurrentInteractionProfile");
-            OpenXR.PathToStringFn = OpenXR.Resolve<OpenXR.XrPathToStringFn>(i, "xrPathToString");
             bool ok = OpenXR.GetSystemFn != null && OpenXR.CreateSessionFn != null && OpenXR.WaitFrameFn != null && OpenXR.LocateViewsFn != null && OpenXR.EndFrameFn != null;
             Log("instance api resolved ok=" + ok);
             return ok;
@@ -1828,18 +1826,7 @@ namespace XRSandbox
                 _syncInfoPtr = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(OpenXR.XrActionsSyncInfo)));
                 Marshal.StructureToPtr(new OpenXR.XrActionsSyncInfo { type = OpenXR.XR_TYPE_ACTIONS_SYNC_INFO }, _syncInfoPtr, false);
                 _inputReady = (r == 0);
-                // Confirm the runtime actually bound the Oculus touch profile.
-                try
-                {
-                    ulong pUser;
-                    OpenXR.StringToPathFn(_instance, "/user", out pUser);
-                    var ips = new OpenXR.XrInteractionProfileState { type = OpenXR.XR_TYPE_INTERACTION_PROFILE_STATE };
-                    int rp = OpenXR.GetCurrentInteractionProfileFn(_session, pUser, ref ips);
-                    string actual = PathToStr(ips.interactionProfile);
-                    Log("C3i xrGetCurrentInteractionProfile=" + OpenXR.ResultName(rp) + " actual=" + actual +
-                        " matchesOculusTouch=" + (ips.interactionProfile == pProfile) + " (expected=" + PathToStr(pProfile) + ")");
-                }
-                catch (Exception e) { Log("C3i profile query threw: " + e.Message); }
+                Log("C3i input ready=" + _inputReady + " (bindings suggested for oculus/touch_controller; profile query removed to avoid a boot hang)");
             }
             catch (Exception e) { Log("C3h SetupInputActions threw: " + e.Message); }
         }
@@ -1853,8 +1840,7 @@ namespace XRSandbox
         }
         private string PathToStr(ulong path)
         {
-            try { var sb = new System.Text.StringBuilder(256); uint n; int r = OpenXR.PathToStringFn(_instance, path, 256, out n, sb); return r == 0 ? sb.ToString() : ("pathErr" + r); }
-            catch (Exception e) { return "pathEx:" + e.Message; }
+            return "path#" + path; // profile-string query removed (boot hang); raw handle only
         }
         // C3i diagnostic: 1s log of xrSyncActions return + raw stick/menu reads (+ basePos) to bisect
         // "reads always 0/inactive (binding/profile)" vs "reads fine but not driving (app layer / base overwrite)".

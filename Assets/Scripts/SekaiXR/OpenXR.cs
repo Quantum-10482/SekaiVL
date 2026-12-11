@@ -537,14 +537,6 @@ namespace XRSandbox
         public static XrGetActionStateVector2fFn GetActionStateVector2fFn;
         public static XrGetActionStateBooleanFn GetActionStateBooleanFn;
 
-        public const int XR_TYPE_INTERACTION_PROFILE_STATE = 53;
-        [StructLayout(LayoutKind.Sequential)] public struct XrInteractionProfileState
-        { public int type; public IntPtr next; public ulong interactionProfile; }
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrGetCurrentInteractionProfileFn(ulong session, ulong topLevelUserPath, ref XrInteractionProfileState state);
-        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrPathToStringFn(ulong instance, ulong path, uint bufferCapacityInput, out uint bufferCountOutput, System.Text.StringBuilder buffer);
-        public static XrGetCurrentInteractionProfileFn GetCurrentInteractionProfileFn;
-        public static XrPathToStringFn PathToStringFn;
-
         public static T Resolve<T>(ulong instance, string name) where T : Delegate
         {
             IntPtr addr;
