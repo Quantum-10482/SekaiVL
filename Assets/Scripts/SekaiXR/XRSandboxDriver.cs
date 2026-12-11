@@ -368,6 +368,7 @@ namespace XRSandbox
             LiveDump();   // C2l: capture eye images during live too
             LiveForensics(); // C2cc: time-based _ColorBuffer dump + material/texture census (6s/12s/20s after live)
             CameraCensus();  // C3c: per-5s camera+renderer census (which camera/renderer the cm phase uses)
+            MaterialCensus(); // C3t: live+30s full material census manifest + HEALTH DIFF vs previous build
             EnsureLightRig(); // C3i: if StageManager's light rig (character ambient/directional/rim) is missing, create it
             FixFraming();     // C3i: once characters appear, move the frozen base to a close stage-side viewpoint
 #if SEKAI_INPUT
@@ -2225,6 +2226,58 @@ namespace XRSandbox
             _framingTarget = best.gameObject != null ? best.gameObject.name : best.name;
             _framingDist = bestDist;
             Log("C3i framing: base moved to " + F3(_basePos) + " looking at " + _framingTarget + " (dist " + bestDist.ToString("F1") + ")");
+        }
+
+        // C3t discipline: FULL material census at live+30s -> manifest + auto-diff vs previous build. Catches ANY
+        // material regression (body/hair/stage/effects) as "HEALTH DIFF: N", not guessing which part is sensitive.
+        private bool _censusDone;
+        private void MaterialCensus()
+        {
+            if (_censusDone || !_liveActive || _liveT0 < 0f) return;
+            if (Time.unscaledTime - _liveT0 < 30f) return;
+            _censusDone = true;
+            try
+            {
+                var lines = new System.Collections.Generic.List<string>();
+                foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>())
+                {
+                    if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                    string n = r.gameObject.name; string grp;
+                    if (n.Contains("stage") || n.Contains("Stage")) grp = "舞台";
+                    else if (r.GetType().Name.Contains("Particle")) grp = "特效";
+                    else if (n.Contains("Body") || n.Contains("Hair") || n.Contains("Face") || n.Contains("Acc") || n.Contains("chr")) grp = "角色";
+                    else grp = "其他";
+                    int L = r.gameObject.layer;
+                    var mats = r.sharedMaterials; if (mats == null) continue;
+                    foreach (var m in mats)
+                    {
+                        if (m == null || m.shader == null) continue;
+                        Texture t = null; if (m.HasProperty("_MainTex")) t = m.GetTexture("_MainTex"); if (t == null && m.HasProperty("_BaseMap")) t = m.GetTexture("_BaseMap");
+                        string tex = t != null ? t.name : "null"; int tw = t != null ? t.width : 0, th = t != null ? t.height : 0; float gpu = t != null ? TextureGpuMean(t) : -9f;
+                        string kw = "";
+                        if (m.enabledKeywords != null && m.enabledKeywords.Length > 0) { var sb2 = new StringBuilder(); foreach (var k in m.enabledKeywords) sb2.Append(k.name).Append(','); kw = sb2.ToString().TrimEnd(','); }
+                        lines.Add(grp + "|" + n + "|L" + L + "|" + m.shader.name + "|" + tex + "|" + tw + "x" + th + "|" + gpu.ToString("F1") + "|" + kw);
+                    }
+                }
+                lines.Sort();
+                string dir = !string.IsNullOrEmpty(_pngDir) ? _pngDir : Application.persistentDataPath;
+                string cur = dir + "/material-census-current.txt", prev = dir + "/material-census-prev.txt";
+                System.IO.File.WriteAllLines(cur, lines.ToArray());
+                if (System.IO.File.Exists(prev))
+                {
+                    var prevSet = new System.Collections.Generic.HashSet<string>(System.IO.File.ReadAllLines(prev));
+                    var curSet = new System.Collections.Generic.HashSet<string>(lines);
+                    int added = 0, removed = 0, k = 0; var detail = new StringBuilder();
+                    foreach (var l in lines) if (!prevSet.Contains(l)) { added++; if (k++ < 8) detail.Append("\n  + ").Append(l); }
+                    foreach (var l in prevSet) if (!curSet.Contains(l)) { removed++; if (k++ < 8) detail.Append("\n  - ").Append(l); }
+                    int diffs = added + removed;
+                    if (diffs > 0) Log("HEALTH DIFF: " + diffs + " entries (" + added + " added, " + removed + " removed)" + detail);
+                    else Log("HEALTH CENSUS: no diff vs previous (" + lines.Count + " entries)");
+                }
+                else Log("HEALTH CENSUS: baseline written (" + lines.Count + " entries)");
+                try { System.IO.File.Copy(cur, prev, true); } catch { }
+            }
+            catch (Exception e) { Log("Census threw: " + e.Message); }
         }
 
         // Decisive "is the texture content actually on the GPU" probe (this Unity has no Texture.isReadyToDraw):
