@@ -638,6 +638,8 @@ namespace XRSandbox
         }
         private int _lastDlTick;
 
+        private int lastDlTick;
+
         // B' (C2n): forward renderer can't run Sekai/Live/* toon shaders -> characters render black. Swap them to
         // URP Unlit (light-independent, shows albedo) preserving the main texture; hide cross-shadow cards.
         private readonly System.Collections.Generic.HashSet<int> _fallbackDone = new System.Collections.Generic.HashSet<int>();
