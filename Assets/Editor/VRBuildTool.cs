@@ -122,6 +122,9 @@ public static class VRBuildTool
 	// name+bounds.center+size (fixes the firstChar=none vs skinnedActive=7 mismatch). Answers "what does live look
 	// like" with images + character world positions.
 	private const string OutApkC2l = OutDir + @"\SekaiVL-Quest-C2l.apk";
+	// C2n = C2l + B' shader fallback: swap Sekai/Live/* materials to URP Unlit (light-independent, keeps albedo
+	// texture) and hide Sekai Shadow cards, so characters/stage show in colour instead of black under ForwardRenderer.
+	private const string OutApkC2n = OutDir + @"\SekaiVL-Quest-C2n.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -534,6 +537,32 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2h build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2n APK (B-prime Sekai shader->URP Unlit fallback)")]
+	public static void BuildAndroidC2n()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_LIVESEKAI");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2n);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2n build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2n build done; defines restored.");
 		}
 	}
 

@@ -636,7 +636,50 @@ namespace XRSandbox
             }, ct);
             Log("download[" + tag + "] done (was missing " + seen + ")");
         }
-        private int lastDlTick;
+        private int _lastDlTick;
+
+        // B' (C2n): forward renderer can't run Sekai/Live/* toon shaders -> characters render black. Swap them to
+        // URP Unlit (light-independent, shows albedo) preserving the main texture; hide cross-shadow cards.
+        private readonly System.Collections.Generic.HashSet<int> _fallbackDone = new System.Collections.Generic.HashSet<int>();
+        private int _fallbackSwapped, _fallbackHidden;
+        private void ApplySekaiShaderFallback()
+        {
+            if (fbShader == null)
+                fbShader = Shader.Find("Universal Render Pipeline/Unlit") ?? Shader.Find("Unlit/Texture")
+                           ?? Shader.Find("Sprites/Default") ?? Shader.Find("Standard");
+            if (fbShader == null) { LogThrottled("no fallback shader found"); return; }
+            foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>())
+            {
+                if (r == null || !r.gameObject.scene.IsValid()) continue;
+                int id = r.GetInstanceID();
+                if (_fallbackDone.Contains(id)) continue;
+                var shared = r.sharedMaterials;
+                if (shared == null || shared.Length == 0) continue;
+                bool touched = false;
+                var inst = r.materials; // per-instance copies to mutate
+                for (int i = 0; i < inst.Length && i < shared.Length; i++)
+                {
+                    var m = shared[i];
+                    if (m == null || m.shader == null || m.shader.name == null) continue;
+                    if (!m.shader.name.StartsWith("Sekai/")) continue;
+                    if (m.shader.name.Contains("Shadow"))
+                    {
+                        r.gameObject.SetActive(false); _fallbackHidden++; touched = true; break;
+                    }
+                    var nm = new Material(fbShader);
+                    var main = m.mainTexture;
+                    if (main != null) { nm.mainTexture = main; nm.SetTexture("_BaseMap", main); nm.SetTexture("_MainTex", main); }
+                    else nm.color = new Color(0.8f, 0.8f, 0.85f, 1f);
+                    nm.SetColor("_BaseColor", Color.white);
+                    if (nm.HasProperty("_Color")) nm.SetColor("_Color", Color.white);
+                    inst[i] = nm; _fallbackSwapped++; touched = true;
+                }
+                if (touched) { r.materials = inst; _fallbackDone.Add(id); }
+            }
+            if (_fallbackSwapped + _fallbackHidden > 0)
+                Log("SekaiFallback swapped=" + _fallbackSwapped + " hiddenShadow=" + _fallbackHidden + " fb=" + fbShader.name);
+        }
+        private Shader fbShader;
 
         // When a live is up: retarget eye cams to SekaiRendererLive (single-view per-eye) + the live camera's
         // C2c: live uses the CLEAN ForwardRenderer by default (SekaiRendererLive spams GL_INVALID ~3133 even
@@ -703,6 +746,7 @@ namespace XRSandbox
         {
             if (!_liveActive || _censusCount >= 10 || Time.unscaledTime < _nextCensus) return;
             _nextCensus = Time.unscaledTime + 5f; _censusCount++;
+            ApplySekaiShaderFallback();   // B' (C2n): swap Sekai shaders -> URP Unlit so characters aren't black
             int eyeMask = _eyeCamL != null ? _eyeCamL.cullingMask : 0;
             int skinnedActive = 0, skinnedInMask = 0;
             var sb = new StringBuilder();
