@@ -89,6 +89,10 @@ public static class VRBuildTool
 	// BEFORE the idx switch -> suspect the live CONTENT's Sekai materials (or app's own Sekai cameras). C2d isolates:
 	// if GL stops when my eye cams render nothing -> live Sekai shaders are the GLES wall; if it persists -> app cameras.
 	private const string OutApkC2d = OutDir + @"\SekaiVL-Quest-C2d.apk";
+	// C2e = execution-order fix (driver LateUpdate runs LAST, 30000, so our per-frame camera disable lands after the
+	// app re-enables its Sekai cams) + normal live render via ForwardRenderer. Tests whether the C2d GL spam was
+	// the app re-enabling its live SekaiRenderer camera after we disabled it (ordering) -> should drop GL to ~0.
+	private const string OutApkC2e = OutDir + @"\SekaiVL-Quest-C2e.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -404,6 +408,30 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2d build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2e APK (late execution order + live forward render)")]
+	public static void BuildAndroidC2e()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d);
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_LIVESEKAI");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2e);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2e build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2e build done; defines restored.");
 		}
 	}
 

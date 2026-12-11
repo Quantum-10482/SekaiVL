@@ -11,7 +11,10 @@ using UnityEngine;
 
 namespace XRSandbox
 {
-    [DefaultExecutionOrder(-100)]
+    // Run LATE (after the live system's Update/LateUpdate) so our per-frame camera disable lands AFTER the app
+    // re-enables its Sekai cameras and BEFORE the render phase -> otherwise the live cams keep rendering via
+    // SekaiRenderer MRT every frame (the C2d GL spam source was suspected to be exactly this ordering). C2e.
+    [DefaultExecutionOrder(30000)]
     public sealed class XRSandboxDriver : MonoBehaviour
     {
         private const string GLES_EXT = "XR_KHR_opengl_es_enable";
@@ -283,7 +286,7 @@ namespace XRSandbox
             if (Time.unscaledTime - _lastStatus > 2f)
             {
                 _lastStatus = Time.unscaledTime;
-                Log("status frame=" + _frame + " hasPose=" + _hasPose + " eyeRenderCalls=" + _eyeRenderCalls +
+                Log("status frame=" + _frame + " hasPose=" + _hasPose + " eyeRenderCalls=" + _eyeRenderCalls + " foreignDisabled=" + _foreignDisabledLast +
                     " view0pos=(" + _views[0].pose.position.x.ToString("F2") + "," + _views[0].pose.position.y.ToString("F2") + "," + _views[0].pose.position.z.ToString("F2") + ")" +
                     " view0ori=(" + _views[0].pose.orientation.x.ToString("F2") + "," + _views[0].pose.orientation.y.ToString("F2") + "," + _views[0].pose.orientation.z.ToString("F2") + "," + _views[0].pose.orientation.w.ToString("F2") + ")" +
                     " camFwd=(" + (_eyeCamL != null ? _eyeCamL.transform.forward.x.ToString("F2") : "?") + "," + (_eyeCamL != null ? _eyeCamL.transform.forward.y.ToString("F2") : "?") + "," + (_eyeCamL != null ? _eyeCamL.transform.forward.z.ToString("F2") : "?") + ")");
@@ -520,13 +523,16 @@ namespace XRSandbox
         private void DisableForeignCameras()
         {
             Camera[] cams = Camera.allCameras; // == enabled cameras
+            int disabled = 0;
             for (int i = 0; i < cams.Length; i++)
             {
                 Camera c = cams[i];
                 if (c == null || c == _eyeCamL || c == _eyeCamR || c == _triggerCam) continue;
-                if (c.enabled) { c.enabled = false; LogThrottled("disabled foreign cam " + c.name); }
+                if (c.enabled) { c.enabled = false; disabled++; if (disabled <= 6) LogThrottled("disabled cam " + c.name); }
             }
+            _foreignDisabledLast = disabled;
         }
+        private int _foreignDisabledLast;
 
         // C2: auto-enter via the app's own boot path (gated by pref/define). BACKOFF: at most 3 attempts, >=8s apart,
         // never every-frame (per-frame Setup retry was the suspected cause of the synthetic-stage GL_INVALID spike).
