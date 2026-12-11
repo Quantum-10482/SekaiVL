@@ -2243,9 +2243,14 @@ namespace XRSandbox
                 int shadowR = 0; foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>()) if (r != null && r.enabled && r.gameObject.name.IndexOf("Shadow", StringComparison.OrdinalIgnoreCase) >= 0) shadowR++;
                 int fire = 0; string lastCam = "-";
                 try { fire = global::Sekai.VirtualLive.Graphics.VirtualLivePostEffect.FireCount; lastCam = global::Sekai.VirtualLive.Graphics.VirtualLivePostEffect.LastCam; } catch { }
+                int atPost = 0; string atPostCam = "-"; int atTrans = 0; int drawExec = 0;
+                try { atPost = global::Sekai.Rendering.SekaiAfterPostProcessRenderPass.ExecCount; atPostCam = global::Sekai.Rendering.SekaiAfterPostProcessRenderPass.LastCam; } catch { }
+                try { atTrans = global::Sekai.Rendering.SekaiAfterTransparentRenderPass.ExecCount; } catch { }
+                try { drawExec = global::Sekai.Rendering.SekaiDrawObjectsPass.ExecCount; } catch { }
                 Log("C3u POSTDIAG cam=" + (cam != null ? cam.name : "-") + " renderPostProcessing=" + rpp + " volumesActive=" + volActive + "/" + vols.Length +
                     " postFireCount=" + fire + " lastPostCam=" + lastCam + " ambientMode=" + UnityEngine.RenderSettings.ambientMode +
-                    " ambientIntensity=" + UnityEngine.RenderSettings.ambientIntensity.ToString("F2") + " shadowRenderers=" + shadowR);
+                    " ambientIntensity=" + UnityEngine.RenderSettings.ambientIntensity.ToString("F2") + " shadowRenderers=" + shadowR +
+                    " | sekaiPostExec=" + atPost + "(" + atPostCam + ") atTrans=" + atTrans + " drawExec=" + drawExec);
             }
             catch (Exception e) { Log("C3u POSTDIAG threw: " + e.Message); }
         }
