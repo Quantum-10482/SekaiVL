@@ -571,6 +571,25 @@ namespace XRSandbox
             if (ctrl == null || ctrl.VirtualLiveCameraManager == null) return;
             Camera liveCam = ctrl.VirtualLiveCameraManager.Camera;
             if (liveCam == null) return;
+
+            bool blank = PlayerPrefs.GetInt("SEKAI_LIVEBLANK", 0) == 1;
+#if SEKAI_C2D
+            blank = true;   // C2d diagnostic: eye cams render NOTHING after live -> isolates my-eye-vs-app-cameras
+#endif
+            if (blank)
+            {
+                // Keep the app's own Sekai cameras hard-disabled (DisableForeignCameras runs each LateUpdate);
+                // eye cams cullingMask=0 => they render only clear, no live scene content. If GL spam STOPS -> the
+                // spam was my eye cams rendering live Sekai content/materials (shader wall). If it PERSISTS -> it is
+                // the app's own live cameras/pipeline features still running (disable/feature hunt is the fix).
+                if (_eyeCamL != null) _eyeCamL.cullingMask = 0;
+                if (_eyeCamR != null) _eyeCamR.cullingMask = 0;
+                if (_marker != null) _marker.SetActive(false);
+                _liveActive = true;
+                Log("LIVE detected but BLANK (C2d): eye culling=0, app cams disabled -> watch GL rate");
+                return;
+            }
+
             int idx = _stockRendererIndex;   // forward (idx6) -> GL-clean
             if (PlayerPrefs.GetInt("SEKAI_LIVESEKAI", 0) == 1)
             {

@@ -85,6 +85,10 @@ public static class VRBuildTool
 	// single-view on GLES). Forward => live renders (characters/stage/anim/audio/stereo/headtrack) minus Sekai fx.
 	// Pref SEKAI_LIVESEKAI=1 can retry SekaiRendererLive for a later fidelity bisection.
 	private const string OutApkC2c = OutDir + @"\SekaiVL-Quest-C2c.apk";
+	// C2d = C2c + live-detect makes eye cams render BLANK (cullingMask 0). GL spam in C2c starts at RequestScene(Core),
+	// BEFORE the idx switch -> suspect the live CONTENT's Sekai materials (or app's own Sekai cameras). C2d isolates:
+	// if GL stops when my eye cams render nothing -> live Sekai shaders are the GLES wall; if it persists -> app cameras.
+	private const string OutApkC2d = OutDir + @"\SekaiVL-Quest-C2d.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -377,6 +381,29 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2c build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2d APK (live-detect blank render diagnostic)")]
+	public static void BuildAndroidC2d()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2;SEKAI_C2D"
+				: (originalDefines.Contains("SEKAI_C2D") ? originalDefines : originalDefines + ";SEKAI_C2;SEKAI_C2D");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d);
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2d);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2d build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2d build done; defines restored.");
 		}
 	}
 
