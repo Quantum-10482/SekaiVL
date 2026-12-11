@@ -650,6 +650,7 @@ namespace XRSandbox
         // URP Unlit (light-independent, shows albedo) preserving the main texture; hide cross-shadow cards.
         private readonly System.Collections.Generic.HashSet<int> _fallbackDone = new System.Collections.Generic.HashSet<int>();
         private int _fallbackSwapped, _fallbackHidden;
+        private float _lastBlitSrcLog;
         private void ApplySekaiShaderFallback()
         {
             if (PlayerPrefs.GetInt("SEKAI_SHADERFB", 0) != 1) return; // C2o A-route: use real Sekai shaders; B' fallback opt-in only
@@ -968,6 +969,12 @@ namespace XRSandbox
             // C2r: SekaiRenderer wrote its composed image to LastColorAttachmentStatic (NOT to rt). Blit it into the eye RT.
             var src = global::Sekai.Rendering.SekaiRenderer.LastColorAttachmentStatic;
             var srcTex = src != null ? src.rt : null;
+            if (Time.unscaledTime - _lastBlitSrcLog > 2f)
+            {
+                _lastBlitSrcLog = Time.unscaledTime;
+                Log("blitSrc calls=" + _eyeRenderCalls + " handleNull=" + (src == null) + " rtNull=" + (srcTex == null) +
+                    " size=" + (srcTex != null ? srcTex.width + "x" + srcTex.height : "-") + " eyeRt=" + rt.width + "x" + rt.height);
+            }
             if (srcTex != null)
             {
                 uint srcNative = (uint)(srcTex.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);

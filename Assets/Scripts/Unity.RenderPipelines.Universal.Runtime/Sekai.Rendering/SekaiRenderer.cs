@@ -1710,6 +1710,9 @@ namespace Sekai.Rendering
 			SekaiRenderTargetBufferSystem colorBufferSystem = m_ColorBufferSystem;
 			colorBufferSystem.ReAllocate(cmd);
 			global::UnityEngine.Rendering.RTHandle colorTarget = colorBufferSystem.PeekBackBuffer();
+			// C2s: the composed final image lives in the POST-swap back buffer; expose it every frame so the VR
+			// driver blits the current buffer (not a stale pre-swap handle).
+			LastColorAttachmentStatic = colorTarget;
 			if (flag)
 			{
 				ConfigureCameraTarget(colorTarget, m_ColorBufferSystem.PeekBackBuffer());
