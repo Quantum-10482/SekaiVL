@@ -53,6 +53,7 @@ namespace XRSandbox
         // the whole world and cause motion sickness). Stage stays world-fixed; user walks freely.
         private Vector3 _basePos;
         private Quaternion _baseRot = Quaternion.identity;
+        private Vector3 _startPos; private Quaternion _startRot = Quaternion.identity; // C3m: entry liveCam pose = "开始" spot
         private bool _baseCaptured;
         private System.Collections.Generic.List<GameObject> _synthetic; // C2k: hide on live
         private float _autoEnterDelay = 6f;
@@ -370,6 +371,7 @@ namespace XRSandbox
             FixFraming();     // C3i: once characters appear, move the frozen base to a close stage-side viewpoint
 #if SEKAI_INPUT
             InputDiag();      // C3i: 1s log of sync return + raw stick reads + basePos (bisect binding vs app layer)
+            InputButtons();   // C3m: A=next spot, B=prev spot, L3=recenter (desktop ReSekaiVR parity)
 #endif
             StateSnapshot();   // C3j: 5s phase/state snapshot (rig counts, ambient len, framing, skinned, elapsed)
 
@@ -861,7 +863,7 @@ namespace XRSandbox
             _prevLiveInstId = 0; _prevSrcNative = 0;
             // C2p: freeze base = liveCam pose at entry (one-shot). After this, eye cams compose XR head on THIS
             // fixed base, so the stage is world-locked and the user can walk/turn/lean freely.
-            if (!_baseCaptured) { _basePos = liveCam.transform.position; _baseRot = liveCam.transform.rotation; _baseCaptured = true; }
+            if (!_baseCaptured) { _basePos = liveCam.transform.position; _baseRot = liveCam.transform.rotation; _baseCaptured = true; _startPos = _basePos; _startRot = _baseRot; }
             if (_synthetic != null) foreach (var g in _synthetic) if (g != null) g.SetActive(false);
             Vector3 sp = liveCam.transform.position;
             string firstChar = "none"; float dist = -1f;
@@ -1794,7 +1796,8 @@ namespace XRSandbox
 
         // =================================================================== C3h thumbstick locomotion
 #if SEKAI_INPUT
-        private ulong _actionSet, _actMove, _actTurn, _actMenu;
+        private ulong _actionSet, _actMove, _actTurn, _actMenu, _actA, _actB, _actL3;
+        private bool _prevA, _prevB, _prevL3;
         private bool _inputReady;
         private IntPtr _syncInfoPtr;
         private float _snapCooldown;
@@ -1816,16 +1819,28 @@ namespace XRSandbox
                 OpenXR.CreateActionFn(_actionSet, ref aTurn, out _actTurn);
                 var aMenu = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "menu", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "Menu" };
                 OpenXR.CreateActionFn(_actionSet, ref aMenu, out _actMenu);
-                ulong pMove, pTurn, pMenu, pProfile;
+                var aA = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "nextspot", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "NextSpot" };
+                OpenXR.CreateActionFn(_actionSet, ref aA, out _actA);
+                var aB = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "prevspot", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "PrevSpot" };
+                OpenXR.CreateActionFn(_actionSet, ref aB, out _actB);
+                var aL3 = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "recenter", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "Recenter" };
+                OpenXR.CreateActionFn(_actionSet, ref aL3, out _actL3);
+                ulong pMove, pTurn, pMenu, pA, pB, pL3, pProfile;
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/thumbstick", out pMove);
                 OpenXR.StringToPathFn(_instance, "/user/hand/right/input/thumbstick", out pTurn);
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/menu/click", out pMenu);
+                OpenXR.StringToPathFn(_instance, "/user/hand/right/input/a/click", out pA);
+                OpenXR.StringToPathFn(_instance, "/user/hand/right/input/b/click", out pB);
+                OpenXR.StringToPathFn(_instance, "/user/hand/left/input/thumbstick/click", out pL3);
                 OpenXR.StringToPathFn(_instance, "/interaction_profiles/oculus/touch_controller", out pProfile);
                 var binds = new[]
                 {
                     new OpenXR.XrActionSuggestedBinding { action = _actMove, binding = pMove },
                     new OpenXR.XrActionSuggestedBinding { action = _actTurn, binding = pTurn },
                     new OpenXR.XrActionSuggestedBinding { action = _actMenu, binding = pMenu },
+                    new OpenXR.XrActionSuggestedBinding { action = _actA, binding = pA },
+                    new OpenXR.XrActionSuggestedBinding { action = _actB, binding = pB },
+                    new OpenXR.XrActionSuggestedBinding { action = _actL3, binding = pL3 },
                 };
                 int sz = Marshal.SizeOf(typeof(OpenXR.XrActionSuggestedBinding));
                 IntPtr pb = Marshal.AllocHGlobal(sz * binds.Length);
@@ -1927,6 +1942,60 @@ namespace XRSandbox
                 Log("C3h snap turn " + (tu.x > 0f ? "right" : "left"));
             }
             if ((mv.sqrMagnitude > 0.04f || Mathf.Abs(tu.y) > 0.15f) && Time.unscaledTime - _lastStatus > 1f) { _lastStatus = Time.unscaledTime; Log("C3h move L=" + mv.ToString("F2") + " RY=" + tu.y.ToString("F2") + " basePos=" + F3(_basePos)); }
+        }
+
+        // ---- C3m spots + recenter (desktop ReSekaiVR parity) ----
+        // Desktop: WASD move, Q/E vertical, Tab=NextSpot (Shift+Tab=prev), R=Recenter; SteamVR right-menu=NextSpot,
+        // left-touchpad=Recenter. Quest mapping: A=next spot, B=prev spot, left-stick-press(L3)=recenter.
+        // Spots: 开始(entry liveCam) / 正面(5m) / 近景(2.5m) / 台上(char pos). Switching resets the base to the spot.
+        private Vector3[] _spotPos; private Quaternion[] _spotRot; private string[] _spotLabel; private int _spotIdx; private bool _spotsReady;
+        private bool ReadBoolEdge(ulong action, ref bool prev)
+        {
+            var gi = new OpenXR.XrActionStateGetInfo { type = OpenXR.XR_TYPE_ACTION_STATE_GET_INFO, action = action, subactionPath = 0 };
+            var st = new OpenXR.XrActionStateBoolean { type = OpenXR.XR_TYPE_ACTION_STATE_BOOLEAN };
+            int r = OpenXR.GetActionStateBooleanFn(_session, ref gi, ref st);
+            bool cur = (r == 0 && st.isActive != 0 && st.currentState != 0);
+            bool edge = cur && !prev; prev = cur; return edge;
+        }
+        private void BuildQuestSpots()
+        {
+            if (_spotsReady || !_liveActive) return;
+            SkinnedMeshRenderer body = null;
+            foreach (var s in Resources.FindObjectsOfTypeAll<SkinnedMeshRenderer>())
+            {
+                if (s == null || !s.enabled || !s.gameObject.activeInHierarchy || s.bounds.size == Vector3.zero) continue;
+                string sn = s.gameObject.name;
+                if (sn.Contains("stage") || sn.Contains("Stage") || sn.Contains("Acc")) continue;
+                if (sn.Contains("Body")) { body = s; break; }
+                if (body == null) body = s;
+            }
+            if (body == null) return;
+            Vector3 cp = body.bounds.center;
+            Vector3 fwd = _baseRot * Vector3.forward; fwd.y = 0f; if (fwd.sqrMagnitude < 1e-4f) fwd = Vector3.forward; fwd.Normalize();
+            Vector3 back = -fwd;
+            Quaternion Look(Vector3 eye) { Vector3 d = cp - eye; d.y = 0f; if (d.sqrMagnitude < 1e-4f) d = fwd; d.Normalize(); return Quaternion.LookRotation(d, Vector3.up); }
+            _spotPos = new Vector3[4]; _spotRot = new Quaternion[4]; _spotLabel = new string[4];
+            _spotPos[0] = _startPos; _spotRot[0] = _startRot; _spotLabel[0] = "开始";
+            Vector3 e1 = cp + back * 5f + Vector3.up * 0.6f; _spotPos[1] = e1; _spotRot[1] = Look(e1); _spotLabel[1] = "正面";
+            Vector3 e2 = cp + back * 2.5f + Vector3.up * 0.6f; _spotPos[2] = e2; _spotRot[2] = Look(e2); _spotLabel[2] = "近景";
+            Vector3 e3 = cp + Vector3.up * 0.6f; _spotPos[3] = e3; _spotRot[3] = Look(e3); _spotLabel[3] = "台上";
+            _spotIdx = 1; _spotsReady = true;
+            Log("C3m spots built: 0开始/1正面/2近景/3台上 (default idx=" + _spotIdx + "; keep current view until A/B/L3)");
+        }
+        private void PlaceAt(int idx)
+        {
+            if (!_spotsReady || _spotPos == null || idx < 0 || idx >= _spotPos.Length) return;
+            _spotIdx = idx; _basePos = _spotPos[idx]; _baseRot = _spotRot[idx];
+            Log("C3m spot -> " + idx + " " + _spotLabel[idx] + " basePos=" + F3(_basePos));
+        }
+        private void InputButtons()
+        {
+            if (!_inputReady || !_liveActive) return;
+            BuildQuestSpots();
+            if (!_spotsReady) return;
+            if (ReadBoolEdge(_actA, ref _prevA)) PlaceAt((_spotIdx + 1) % _spotPos.Length);
+            if (ReadBoolEdge(_actB, ref _prevB)) PlaceAt((_spotIdx - 1 + _spotPos.Length) % _spotPos.Length);
+            if (ReadBoolEdge(_actL3, ref _prevL3)) PlaceAt(_spotIdx);
         }
 #endif
 
