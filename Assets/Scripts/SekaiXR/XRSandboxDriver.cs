@@ -1562,6 +1562,8 @@ namespace XRSandbox
                     if (n >= 24) break;
                     bool hasMain = m.HasProperty("_MainTex");
                     var tex = hasMain ? m.GetTexture("_MainTex") : null;
+                    if (tex == null && m.HasProperty("_BaseMap")) { hasMain = true; tex = m.GetTexture("_BaseMap"); }
+                    if (tex == null && m.HasProperty("_BaseColorMap")) { hasMain = true; tex = m.GetTexture("_BaseColorMap"); }
                     sb.Append("[").Append(r.GetType().Name).Append(" ").Append(r.name).Append(" mat=").Append(m.name)
                       .Append(" sh=").Append(shn).Append(" mainTex=").Append(hasMain ? (tex != null ? tex.name : "NULL") : "noProp")
                       .Append(tex != null ? " " + tex.width + "x" + tex.height : "").Append("] ");
