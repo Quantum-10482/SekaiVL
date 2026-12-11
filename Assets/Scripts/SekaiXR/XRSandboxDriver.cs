@@ -534,7 +534,7 @@ namespace XRSandbox
             _enterRequested = true;
             int defId = 0;
 #if SEKAI_C2
-            defId = 429;   // C2 build default: auto-enter 君と繋ぐHeart Beat アフターライブ (Leo/need band, music 570)
+            defId = 531;   // C2 build default: auto-enter vl 531 (user verified-played => cache-complete)
 #endif
             int id = PlayerPrefs.GetInt("SEKAI_AUTOVL_ID", defId);
             if (id <= 0) { Log("C2 auto-enter off (SEKAI_AUTOVL_ID<=0)"); return; }
