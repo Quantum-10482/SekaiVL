@@ -661,7 +661,7 @@ namespace XRSandbox
             var sb = new StringBuilder();
             foreach (var s in Resources.FindObjectsOfTypeAll<SkinnedMeshRenderer>())
             {
-                if (s == null || !s.gameObject.scene.IsValid() || !s.isActiveAndEnabled) continue;
+                if (s == null || !s.gameObject.scene.IsValid() || !s.enabled || !s.gameObject.activeInHierarchy) continue;
                 skinnedActive++;
                 int layer = s.gameObject.layer;
                 bool inMask = (eyeMask & (1 << layer)) != 0;
@@ -671,7 +671,7 @@ namespace XRSandbox
             }
             int renderers = 0;
             foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>())
-                if (r != null && r.gameObject.scene.IsValid() && r.isActiveAndEnabled) renderers++;
+                if (r != null && r.gameObject.scene.IsValid() && r.enabled && r.gameObject.activeInHierarchy) renderers++;
             int audioPlaying = 0;
             foreach (var a in Resources.FindObjectsOfTypeAll<AudioSource>())
                 if (a != null && a.isActiveAndEnabled && a.isPlaying) audioPlaying++;
