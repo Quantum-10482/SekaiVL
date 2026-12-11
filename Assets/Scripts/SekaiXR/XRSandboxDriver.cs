@@ -730,6 +730,33 @@ namespace XRSandbox
             Log("CENSUS#" + _censusCount + " skinnedActive=" + skinnedActive + " skinnedInEyeMask=" + skinnedInMask +
                 " renderersActive=" + renderers + " audioPlaying=" + audioPlaying +
                 " eyeCulling=0x" + eyeMask.ToString("X") + " sample[" + sb + "]");
+
+            // C2m shader probe: list material shader names for a few skinned (characters) + a few non-skinned
+            // (stage/decor = the black plane). Confirms "Sekai shader present but renders black under forward".
+            var sh = new StringBuilder();
+            int cnt = 0;
+            foreach (var s in Resources.FindObjectsOfTypeAll<SkinnedMeshRenderer>())
+            {
+                if (s == null || !s.gameObject.scene.IsValid() || !s.enabled || !s.gameObject.activeInHierarchy) continue;
+                var m = s.sharedMaterial;
+                sh.Append(s.gameObject.name).Append(":").Append(m != null && m.shader != null ? m.shader.name : "NULL").Append("  ");
+                if (++cnt >= 6) break;
+            }
+            Log("SHADERS skinned[" + sh + "]");
+            var st = new StringBuilder(); int cnt2 = 0;
+            Vector3 camPos = _liveCam != null ? _liveCam.transform.position : Vector3.zero;
+            foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>())
+            {
+                if (r == null || r is SkinnedMeshRenderer || !r.gameObject.scene.IsValid()) continue;
+                if (!r.enabled || !r.gameObject.activeInHierarchy) continue;
+                var m = r.sharedMaterial;
+                Vector3 c = r.bounds.center;
+                if (Vector3.Distance(c, camPos) > 40f) continue; // near the live viewpoint (stage/black plane area)
+                st.Append(r.gameObject.name).Append(":").Append(m != null && m.shader != null ? m.shader.name : "NULL")
+                  .Append("@").Append(c.x.ToString("F0")).Append(",").Append(c.y.ToString("F0")).Append(",").Append(c.z.ToString("F0")).Append("  ");
+                if (++cnt2 >= 10) break;
+            }
+            Log("SHADERS stage[" + st + "]");
         }
 
         private int FindRendererIndexByName(string name)
