@@ -532,7 +532,11 @@ namespace XRSandbox
         {
             if (_enterRequested) return;
             _enterRequested = true;
-            int id = PlayerPrefs.GetInt("SEKAI_AUTOVL_ID", 0);
+            int defId = 0;
+#if SEKAI_C2
+            defId = 429;   // C2 build default: auto-enter 君と繋ぐHeart Beat アフターライブ (Leo/need band, music 570)
+#endif
+            int id = PlayerPrefs.GetInt("SEKAI_AUTOVL_ID", defId);
             if (id <= 0) { Log("C2 auto-enter off (SEKAI_AUTOVL_ID<=0)"); return; }
             EnterLiveAsync(id);   // async UniTaskVoid -> fire-and-forget (no .Forget needed on UniTaskVoid)
         }

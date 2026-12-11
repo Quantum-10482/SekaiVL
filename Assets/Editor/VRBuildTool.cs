@@ -73,6 +73,11 @@ public static class VRBuildTool
 	// keeps the existing bundle cache; user enters the live once to pull missing entrance bundles, then we
 	// rebuild the VR (C2) package. Restores the VR AndroidManifest afterwards so the repo/VR builds stay intact.
 	private const string OutApk2D = OutDir + @"\SekaiVL-Quest-2DDownload.apk";
+	// C2 = VR build that auto-enters vl 429 (SEKAI_C2 define -> default id 429) and renders the live scene
+	// per-eye via SekaiRendererLive. The key variable this validates: SekaiRendererLive single-view per-eye
+	// must NOT GL-spam (it did under Unity XR multiview; raw OpenXR is single-view). Runtime also surfaces any
+	// still-missing bundle by name.
+	private const string OutApkC2 = OutDir + @"\SekaiVL-Quest-C2.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -295,6 +300,30 @@ public static class VRBuildTool
 		PlayerPrefs.SetInt("SEKAI_PROBE_STEREO", 1);
 		PlayerPrefs.Save();
 		BuildAndroidCore(OutApkB2);
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2 APK (auto-enter live 429 + SekaiRendererLive per-eye)")]
+	public static void BuildAndroidC2()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d);
+			// driver on, OVRPlugin paths off, auto-enter default 429 (SEKAI_C2)
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2 build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2 build done; defines restored (manual git-checkout ProjectSettings to be safe).");
+		}
 	}
 
 	[MenuItem("SekaiVR/Build Quest C1 APK (raw OpenXR driver in fork)")]
