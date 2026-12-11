@@ -106,6 +106,10 @@ public static class VRBuildTool
 	// the app's CenterEyeAnchor/SekaiRendererLive, + DontDestroyOnLoad eye cams), + auto-enter 498. If GL=0 and the
 	// live scene shows (minus Sekai fx) -> forward path works & app's own SekaiLive camera was the spammer.
 	private const string OutApkC2h = OutDir + @"\SekaiVL-Quest-C2h.apk";
+	// C2i = C2h (forward live render + hard-disable anchors + DontDestroy + auto-enter 498) + live census logging
+	// (active SkinnedMeshRenderers / in-eye-cullingMask / renderers / audioPlaying). Diagnoses "scene empty due to
+	// stage/0015" vs "characters not in cullingMask" vs "no audio" WITHOUT needing the user's eyes.
+	private const string OutApkC2i = OutDir + @"\SekaiVL-Quest-C2i.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -518,6 +522,32 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2h build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2i APK (C2h + live census log)")]
+	public static void BuildAndroidC2i()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_LIVESEKAI");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2i);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2i build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2i build done; defines restored.");
 		}
 	}
 

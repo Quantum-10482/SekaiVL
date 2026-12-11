@@ -250,6 +250,7 @@ namespace XRSandbox
             // is detected, retarget the eye cameras to SekaiRendererLive + the live camera's culling mask.
             if (Time.unscaledTime > _autoEnterDelay) TryAutoEnter();
             MaybeSwitchToLive();
+            CensusLive();   // C2i: distinguish live-not-spawned vs spawned-but-not-in-cullingMask vs no-audio
 
             if (!_sessionReady) return;
             PumpEvents();
@@ -645,6 +646,38 @@ namespace XRSandbox
             if (_marker != null) _marker.SetActive(false);
             _liveActive = true;
             Log("LIVE detected -> eye cams renderer idx=" + idx + " culling=0x" + liveCam.cullingMask.ToString("X") + " (forward default; SekaiRendererLive only if SEKAI_LIVESEKAI=1)");
+        }
+
+        // C2i census: after live, every 5s (<=10 samples) log active SkinnedMeshRenderers (characters), how many
+        // are within the eye cam cullingMask (+ a name/layer sample), total renderers, and playing AudioSources.
+        private float _nextCensus;
+        private int _censusCount;
+        private void CensusLive()
+        {
+            if (!_liveActive || _censusCount >= 10 || Time.unscaledTime < _nextCensus) return;
+            _nextCensus = Time.unscaledTime + 5f; _censusCount++;
+            int eyeMask = _eyeCamL != null ? _eyeCamL.cullingMask : 0;
+            int skinnedActive = 0, skinnedInMask = 0;
+            var sb = new StringBuilder();
+            foreach (var s in Resources.FindObjectsOfTypeAll<SkinnedMeshRenderer>())
+            {
+                if (s == null || !s.gameObject.scene.IsValid() || !s.isActiveAndEnabled) continue;
+                skinnedActive++;
+                int layer = s.gameObject.layer;
+                bool inMask = (eyeMask & (1 << layer)) != 0;
+                if (inMask) skinnedInMask++;
+                if (skinnedActive <= 8 && sb.Length < 220)
+                    sb.Append(s.gameObject.name).Append("(L").Append(layer).Append(inMask ? "/in" : "/OUT").Append(") ");
+            }
+            int renderers = 0;
+            foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>())
+                if (r != null && r.gameObject.scene.IsValid() && r.isActiveAndEnabled) renderers++;
+            int audioPlaying = 0;
+            foreach (var a in Resources.FindObjectsOfTypeAll<AudioSource>())
+                if (a != null && a.isActiveAndEnabled && a.isPlaying) audioPlaying++;
+            Log("CENSUS#" + _censusCount + " skinnedActive=" + skinnedActive + " skinnedInEyeMask=" + skinnedInMask +
+                " renderersActive=" + renderers + " audioPlaying=" + audioPlaying +
+                " eyeCulling=0x" + eyeMask.ToString("X") + " sample[" + sb + "]");
         }
 
         private int FindRendererIndexByName(string name)
