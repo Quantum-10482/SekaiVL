@@ -6,6 +6,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using AOT;
+using Cysharp.Threading.Tasks;
 using UnityEngine;
 
 namespace XRSandbox
@@ -37,6 +38,12 @@ namespace XRSandbox
         private int _eyeW, _eyeH;
         private int _stockRendererIndex = -1;
         private GameObject _marker; // C1f: guaranteed dead-center parallax marker to separate "no geometry" from "frustum miss"
+
+        // ---- C2 (live) ----
+        private int _c2AutoVlId;          // >0 => auto-enter this virtual live (pref SEKAI_AUTOVL_ID, default 0 = off)
+        private bool _enterRequested;     // one-shot guard for the async enter
+        private bool _liveActive;         // eye cams switched to SekaiRendererLive + live culling mask
+        private float _autoEnterDelay = 6f;
 
         // ---- per-frame located raw views (native coords, for the layer) ----
         private OpenXR.XrView[] _views = new OpenXR.XrView[2];
@@ -236,6 +243,11 @@ namespace XRSandbox
         // session lifecycle IDLE->READY->...->FOCUSED, and call xrBeginSession once the session is begin-able.
         private void Update()
         {
+            // C2 (independent of the XR session): after boot, auto-enter the configured live, and when a live
+            // is detected, retarget the eye cameras to SekaiRendererLive + the live camera's culling mask.
+            if (Time.unscaledTime > _autoEnterDelay) TryAutoEnter();
+            MaybeSwitchToLive();
+
             if (!_sessionReady) return;
             PumpEvents();
 
@@ -513,6 +525,72 @@ namespace XRSandbox
                 if (c == null || c == _eyeCamL || c == _eyeCamR || c == _triggerCam) continue;
                 if (c.enabled) { c.enabled = false; LogThrottled("disabled foreign cam " + c.name); }
             }
+        }
+
+        // C2: fire-and-forget auto-enter via the app's own (offline) boot path, gated by pref SEKAI_AUTOVL_ID.
+        private void TryAutoEnter()
+        {
+            if (_enterRequested) return;
+            _enterRequested = true;
+            int id = PlayerPrefs.GetInt("SEKAI_AUTOVL_ID", 0);
+            if (id <= 0) { Log("C2 auto-enter off (SEKAI_AUTOVL_ID<=0)"); return; }
+            EnterLiveAsync(id);   // async UniTaskVoid -> fire-and-forget (no .Forget needed on UniTaskVoid)
+        }
+
+        private async UniTaskVoid EnterLiveAsync(int id)
+        {
+            try
+            {
+                var bootData = new global::Sekai.VirtualLiveBootData { IncludeAudienceAvatars = false };
+                bool ok = await bootData.Setup(id, 0, false);
+                if (!ok) { Err("VirtualLiveBootData.Setup(" + id + ") false (entrance/performance_data missing offline)"); _enterRequested = false; return; }
+                global::Sekai.VirtualLiveBootData.ActiveBootData = bootData;
+                global::Sekai.Core.EntryPoint.PlayMode = global::Sekai.Core.PlayMode.SuperVirtualLive;
+                CP.SingletonMonoBehaviour<global::Sekai.SceneManager>.Instance.RequestScene(global::Sekai.SceneManager.Scene.Core);
+                Log("C2 auto-enter vl=" + id + " -> RequestScene(Core)");
+            }
+            catch (Exception e) { Err("auto-enter threw: " + e); _enterRequested = false; }
+        }
+
+        // When a live is up: retarget eye cams to SekaiRendererLive (single-view per-eye) + the live camera's
+        // culling mask; hide the synthetic marker. This is THE C2 variable (SekaiRendererLive must not GL-spam).
+        private void MaybeSwitchToLive()
+        {
+            if (_liveActive) return;
+            var ctrl = FindObjectOfType<global::Sekai.Core.VirtualLive.VirtualLiveController>();
+            if (ctrl == null || ctrl.VirtualLiveCameraManager == null) return;
+            Camera liveCam = ctrl.VirtualLiveCameraManager.Camera;
+            if (liveCam == null) return;
+            int idx = FindRendererIndexByName("SekaiRendererLive");
+            if (_eyeCamL != null) { if (idx >= 0) SetEyeRenderer(_eyeCamL, idx); _eyeCamL.cullingMask = liveCam.cullingMask; }
+            if (_eyeCamR != null) { if (idx >= 0) SetEyeRenderer(_eyeCamR, idx); _eyeCamR.cullingMask = liveCam.cullingMask; }
+            if (_marker != null) _marker.SetActive(false);
+            _liveActive = true;
+            Log("LIVE detected -> eye cams renderer idx=" + idx + " culling=0x" + liveCam.cullingMask.ToString("X") + " (SekaiRendererLive single-view per-eye)");
+        }
+
+        private int FindRendererIndexByName(string name)
+        {
+            var asset = UnityEngine.Rendering.GraphicsSettings.renderPipelineAsset as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset
+                ?? UnityEngine.Rendering.GraphicsSettings.defaultRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            if (asset == null) return -1;
+            var f = typeof(UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset).GetField("m_RendererDataList",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public);
+            System.Collections.IList list = f != null ? f.GetValue(asset) as System.Collections.IList : null;
+            if (list == null) return -1;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var d = list[i] as UnityEngine.Object;
+                if (d != null && d.name == name) return i;
+            }
+            return -1;
+        }
+
+        private void SetEyeRenderer(Camera cam, int idx)
+        {
+            var acad = cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            if (acad == null) acad = cam.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+            acad.SetRenderer(idx);
         }
 
         // Pick the clean STOCK forward renderer. Heuristic "first UniversalRendererData" previously matched the
