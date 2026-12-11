@@ -221,6 +221,11 @@ public static class VRBuildTool
 	// "C2n stage textured" was a solid-color misjudgment) -> decide "texture never reached GPU (isReadyToDraw=False)"
 	// vs "shader doesn't sample it (True but no image)".
 	private const string OutApkC3e = OutDir + @"\SekaiVL-Quest-C3e.apk";
+	// C3h = C3g (manual character-ambient arrays; SekaiCharacterAmbientLight components total=0 so the arrays were
+	// never populated) + SEKAI_INPUT thumbstick locomotion: OpenXR action set (Oculus touch profile), left stick =
+	// smooth translate on the frozen base, right stick X = 30-deg snap turn, left Menu registered (unused). Separate
+	// define so input on/off is distinguishable in logs.
+	private const string OutApkC3h = OutDir + @"\SekaiVL-Quest-C3h.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -987,6 +992,38 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C3e build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C3h APK (thumbstick locomotion + manual char ambient)")]
+	public static void BuildAndroidC3h()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2;SEKAI_APPCAM;SEKAI_INPUT"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			if (!d.Contains("SEKAI_APPCAM")) d += ";SEKAI_APPCAM";
+			if (!d.Contains("SEKAI_INPUT")) d += ";SEKAI_INPUT";
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "")
+			     .Replace("SEKAI_CLONECAM;", "").Replace(";SEKAI_CLONECAM", "").Replace("SEKAI_CLONECAM", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_SHADERFB");
+			PlayerPrefs.DeleteKey("SEKAI_LIVEFORWARD");
+			PlayerPrefs.DeleteKey("SEKAI_LIVEBLANK");
+			PlayerPrefs.DeleteKey("SEKAI_SOFTDISABLE");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC3h);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C3h build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C3h build done; defines restored.");
 		}
 	}
 

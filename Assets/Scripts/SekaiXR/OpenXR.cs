@@ -480,6 +480,62 @@ namespace XRSandbox
         public static bool Loaded;
 
         // Resolve a function pointer via GIPA and wrap into a typed delegate.
+        // ---- C3h input (thumbstick) — values verified against UE_5.3 openxr.h ----
+        public const int XR_TYPE_ACTION_STATE_BOOLEAN = 23;
+        public const int XR_TYPE_ACTION_STATE_VECTOR2F = 25;
+        public const int XR_TYPE_ACTION_SET_CREATE_INFO = 28;
+        public const int XR_TYPE_ACTION_CREATE_INFO = 29;
+        public const int XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING = 51;
+        public const int XR_TYPE_ACTION_STATE_GET_INFO = 58;
+        public const int XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO = 60;
+        public const int XR_TYPE_ACTIONS_SYNC_INFO = 61;
+        public const int XR_ACTION_TYPE_BOOLEAN_INPUT = 1;
+        public const int XR_ACTION_TYPE_VECTOR2F_INPUT = 3;
+
+        [StructLayout(LayoutKind.Sequential)] public struct XrActionSetCreateInfo
+        {
+            public int type; public IntPtr next;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string actionSetName;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string localizedActionSetName;
+            public uint priority;
+        }
+        [StructLayout(LayoutKind.Sequential)] public struct XrActionCreateInfo
+        {
+            public int type; public IntPtr next;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string actionName;
+            public int actionType; public uint countSubactionPaths; public IntPtr subactionPaths;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string localizedActionName;
+        }
+        [StructLayout(LayoutKind.Sequential)] public struct XrActionSuggestedBinding { public ulong action; public ulong binding; }
+        [StructLayout(LayoutKind.Sequential)] public struct XrInteractionProfileSuggestedBinding
+        { public int type; public IntPtr next; public ulong interactionProfile; public uint countSuggestedBindings; public IntPtr suggestedBindings; }
+        [StructLayout(LayoutKind.Sequential)] public struct XrSessionActionSetsAttachInfo
+        { public int type; public IntPtr next; public uint countActionSets; public IntPtr actionSets; }
+        [StructLayout(LayoutKind.Sequential)] public struct XrActionsSyncInfo
+        { public int type; public IntPtr next; public uint countActiveActionSets; public IntPtr activeActionSets; }
+        [StructLayout(LayoutKind.Sequential)] public struct XrActionStateGetInfo
+        { public int type; public IntPtr next; public ulong action; public ulong subactionPath; }
+        [StructLayout(LayoutKind.Sequential)] public struct XrActionStateVector2f
+        { public int type; public IntPtr next; public XrVector2f currentState; public int changedSinceLastSync; public long lastChangeTime; public int isActive; }
+        [StructLayout(LayoutKind.Sequential)] public struct XrActionStateBoolean
+        { public int type; public IntPtr next; public int currentState; public int changedSinceLastSync; public long lastChangeTime; public int isActive; }
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrCreateActionSetFn(ulong instance, ref XrActionSetCreateInfo info, out ulong actionSet);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrCreateActionFn(ulong actionSet, ref XrActionCreateInfo info, out ulong action);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrStringToPathFn(ulong instance, [MarshalAs(UnmanagedType.LPStr)] string pathString, out ulong path);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrSuggestInteractionProfileBindingsFn(ulong instance, ref XrInteractionProfileSuggestedBinding bindings);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrAttachSessionActionSetsFn(ulong session, ref XrSessionActionSetsAttachInfo attachInfo);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrGetActionStateVector2fFn(ulong session, ref XrActionStateGetInfo getInfo, ref XrActionStateVector2f state);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrGetActionStateBooleanFn(ulong session, ref XrActionStateGetInfo getInfo, ref XrActionStateBoolean state);
+
+        public static XrCreateActionSetFn CreateActionSetFn;
+        public static XrCreateActionFn CreateActionFn;
+        public static XrStringToPathFn StringToPathFn;
+        public static XrSuggestInteractionProfileBindingsFn SuggestBindingsFn;
+        public static XrAttachSessionActionSetsFn AttachSessionActionSetsFn;
+        public static XrGetActionStateVector2fFn GetActionStateVector2fFn;
+        public static XrGetActionStateBooleanFn GetActionStateBooleanFn;
+
         public static T Resolve<T>(ulong instance, string name) where T : Delegate
         {
             IntPtr addr;

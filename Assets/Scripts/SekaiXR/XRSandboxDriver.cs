@@ -113,6 +113,9 @@ namespace XRSandbox
                 }
                 else if (_hasPose)
                 {
+#if SEKAI_INPUT
+                    ApplyLocomotion(); // C3h: left stick translate + right stick snap turn on the frozen base
+#endif
                     EnsureCharacterAmbient(); // C3g: populate the per-character ambient light arrays the toon samples
                     ApplyEyeCameras();
                     // C3c: at END OF FRAME (reliable ReadPixels) sample the actual eye images + the rp_* global light
@@ -292,6 +295,9 @@ namespace XRSandbox
             // in RunFrame until the session reaches READY (needs the app focused/resumed = headset worn).
             GLES.InitFbo();
             _sessionReady = true;
+#if SEKAI_INPUT
+            SetupInputActions(); // C3h: create action set + thumbstick/menu bindings, attach to session
+#endif
             _running = true;
             Log("SESSION RESOURCES READY (beginSession deferred to focus)");
         }
@@ -414,6 +420,9 @@ namespace XRSandbox
 
             var fwi = new OpenXR.XrFrameWaitInfo { type = OpenXR.XR_TYPE_FRAME_WAIT_INFO, next = IntPtr.Zero };
             var fs = new OpenXR.XrFrameState { type = OpenXR.XR_TYPE_FRAME_STATE };
+#if SEKAI_INPUT
+            if (_inputReady && _syncInfoPtr != IntPtr.Zero) { try { OpenXR.SyncActionsFn(_session, _syncInfoPtr); } catch { } } // C3h: sync every frame before reading action state
+#endif
             int rw = OpenXR.WaitFrameFn(_session, ref fwi, out fs);
             if (rw != OpenXR.XR_SUCCESS) { LogThrottled("xrWaitFrame=" + OpenXR.ResultName(rw)); return; }
             _predictedTime = fs.predictedDisplayTime;
@@ -1382,6 +1391,14 @@ namespace XRSandbox
             OpenXR.AcquireSwapchainImageFn = OpenXR.Resolve<OpenXR.XrAcquireSwapchainImageFn>(i, "xrAcquireSwapchainImage");
             OpenXR.WaitSwapchainImageFn = OpenXR.Resolve<OpenXR.XrWaitSwapchainImageFn>(i, "xrWaitSwapchainImage");
             OpenXR.ReleaseSwapchainImageFn = OpenXR.Resolve<OpenXR.XrReleaseSwapchainImageFn>(i, "xrReleaseSwapchainImage");
+            // C3h input actions
+            OpenXR.CreateActionSetFn = OpenXR.Resolve<OpenXR.XrCreateActionSetFn>(i, "xrCreateActionSet");
+            OpenXR.CreateActionFn = OpenXR.Resolve<OpenXR.XrCreateActionFn>(i, "xrCreateAction");
+            OpenXR.StringToPathFn = OpenXR.Resolve<OpenXR.XrStringToPathFn>(i, "xrStringToPath");
+            OpenXR.SuggestBindingsFn = OpenXR.Resolve<OpenXR.XrSuggestInteractionProfileBindingsFn>(i, "xrSuggestInteractionProfileBindings");
+            OpenXR.AttachSessionActionSetsFn = OpenXR.Resolve<OpenXR.XrAttachSessionActionSetsFn>(i, "xrAttachSessionActionSets");
+            OpenXR.GetActionStateVector2fFn = OpenXR.Resolve<OpenXR.XrGetActionStateVector2fFn>(i, "xrGetActionStateVector2f");
+            OpenXR.GetActionStateBooleanFn = OpenXR.Resolve<OpenXR.XrGetActionStateBooleanFn>(i, "xrGetActionStateBoolean");
             bool ok = OpenXR.GetSystemFn != null && OpenXR.CreateSessionFn != null && OpenXR.WaitFrameFn != null && OpenXR.LocateViewsFn != null && OpenXR.EndFrameFn != null;
             Log("instance api resolved ok=" + ok);
             return ok;
@@ -1752,6 +1769,86 @@ namespace XRSandbox
                 catch (Exception e) { Log("C3g ambient census threw: " + e.Message); }
             }
         }
+
+        // =================================================================== C3h thumbstick locomotion
+#if SEKAI_INPUT
+        private ulong _actionSet, _actMove, _actTurn, _actMenu;
+        private bool _inputReady;
+        private IntPtr _syncInfoPtr;
+        private float _snapCooldown;
+        private bool _menuLogged;
+        // Left stick = smooth translate along frozenBase forward/right; right stick X = 30-degree snap turn.
+        // Both act on the BASE (_basePos/_baseRot); the eye camera is always frozenBase∘XR head pose, so the stage
+        // stays world-locked and the user walks/turns freely (matches desktop ReSekaiVR Move/Turn + the C2p model).
+        private void SetupInputActions()
+        {
+            try
+            {
+                var asci = new OpenXR.XrActionSetCreateInfo { type = OpenXR.XR_TYPE_ACTION_SET_CREATE_INFO, actionSetName = "sekai_input", localizedActionSetName = "Sekai Input", priority = 0 };
+                int r = OpenXR.CreateActionSetFn(_instance, ref asci, out _actionSet);
+                Log("C3h xrCreateActionSet=" + OpenXR.ResultName(r));
+                if (r != 0) return;
+                var aMove = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "move", actionType = OpenXR.XR_ACTION_TYPE_VECTOR2F_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "Move" };
+                OpenXR.CreateActionFn(_actionSet, ref aMove, out _actMove);
+                var aTurn = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "turn", actionType = OpenXR.XR_ACTION_TYPE_VECTOR2F_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "Turn" };
+                OpenXR.CreateActionFn(_actionSet, ref aTurn, out _actTurn);
+                var aMenu = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "menu", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "Menu" };
+                OpenXR.CreateActionFn(_actionSet, ref aMenu, out _actMenu);
+                ulong pMove, pTurn, pMenu, pProfile;
+                OpenXR.StringToPathFn(_instance, "/user/hand/left/input/thumbstick", out pMove);
+                OpenXR.StringToPathFn(_instance, "/user/hand/right/input/thumbstick", out pTurn);
+                OpenXR.StringToPathFn(_instance, "/user/hand/left/input/menu/click", out pMenu);
+                OpenXR.StringToPathFn(_instance, "/interaction_profiles/oculus/touch_controller", out pProfile);
+                var binds = new[]
+                {
+                    new OpenXR.XrActionSuggestedBinding { action = _actMove, binding = pMove },
+                    new OpenXR.XrActionSuggestedBinding { action = _actTurn, binding = pTurn },
+                    new OpenXR.XrActionSuggestedBinding { action = _actMenu, binding = pMenu },
+                };
+                int sz = Marshal.SizeOf(typeof(OpenXR.XrActionSuggestedBinding));
+                IntPtr pb = Marshal.AllocHGlobal(sz * binds.Length);
+                for (int i = 0; i < binds.Length; i++) Marshal.StructureToPtr(binds[i], pb + i * sz, false);
+                var sb = new OpenXR.XrInteractionProfileSuggestedBinding { type = OpenXR.XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING, interactionProfile = pProfile, countSuggestedBindings = (uint)binds.Length, suggestedBindings = pb };
+                r = OpenXR.SuggestBindingsFn(_instance, ref sb);
+                Log("C3h xrSuggestInteractionProfileBindings=" + OpenXR.ResultName(r) + " profile=oculus/touch_controller");
+                Marshal.FreeHGlobal(pb);
+                IntPtr pa = Marshal.AllocHGlobal(8); Marshal.WriteInt64(pa, (long)_actionSet);
+                var attach = new OpenXR.XrSessionActionSetsAttachInfo { type = OpenXR.XR_TYPE_SESSION_ACTION_SETS_ATTACH_INFO, countActionSets = 1, actionSets = pa };
+                r = OpenXR.AttachSessionActionSetsFn(_session, ref attach);
+                Log("C3h xrAttachSessionActionSets=" + OpenXR.ResultName(r));
+                Marshal.FreeHGlobal(pa);
+                _syncInfoPtr = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(OpenXR.XrActionsSyncInfo)));
+                Marshal.StructureToPtr(new OpenXR.XrActionsSyncInfo { type = OpenXR.XR_TYPE_ACTIONS_SYNC_INFO }, _syncInfoPtr, false);
+                _inputReady = (r == 0);
+            }
+            catch (Exception e) { Log("C3h SetupInputActions threw: " + e.Message); }
+        }
+        private Vector2 ReadStick(ulong action)
+        {
+            var gi = new OpenXR.XrActionStateGetInfo { type = OpenXR.XR_TYPE_ACTION_STATE_GET_INFO, action = action, subactionPath = 0 };
+            var st = new OpenXR.XrActionStateVector2f { type = OpenXR.XR_TYPE_ACTION_STATE_VECTOR2F };
+            int r = OpenXR.GetActionStateVector2fFn(_session, ref gi, ref st);
+            if (r != 0 || st.isActive == 0) return Vector2.zero;
+            return new Vector2(st.currentState.x, st.currentState.y);
+        }
+        private void ApplyLocomotion()
+        {
+            if (!_inputReady || !_liveActive) return;
+            Vector2 mv = ReadStick(_actMove);
+            Vector2 tu = ReadStick(_actTurn);
+            Vector3 fwd = _baseRot * Vector3.forward; fwd.y = 0f; if (fwd.sqrMagnitude > 1e-6f) fwd.Normalize();
+            Vector3 right = _baseRot * Vector3.right; right.y = 0f; if (right.sqrMagnitude > 1e-6f) right.Normalize();
+            _basePos += (fwd * mv.y + right * mv.x) * 1.6f * Time.unscaledDeltaTime;
+            _snapCooldown -= Time.unscaledDeltaTime;
+            if (Mathf.Abs(tu.x) > 0.6f && _snapCooldown <= 0f)
+            {
+                _baseRot = Quaternion.AngleAxis(tu.x > 0f ? -30f : 30f, Vector3.up) * _baseRot;
+                _snapCooldown = 0.35f;
+                Log("C3h snap turn " + (tu.x > 0f ? "right" : "left"));
+            }
+            if (mv.sqrMagnitude > 0.04f && Time.unscaledTime - _lastStatus > 1f) { _lastStatus = Time.unscaledTime; Log("C3h move stick=" + mv.ToString("F2") + " basePos=" + F3(_basePos)); }
+        }
+#endif
 
         // Decisive "is the texture content actually on the GPU" probe (this Unity has no Texture.isReadyToDraw):
         // mean>0 => texture has GPU content (so a black result in the eye image is a shader/UV/keyword problem);
