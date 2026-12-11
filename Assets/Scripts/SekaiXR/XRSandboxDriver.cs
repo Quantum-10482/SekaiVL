@@ -54,7 +54,7 @@ namespace XRSandbox
         private Vector3 _basePos;
         private Quaternion _baseRot = Quaternion.identity;
         private Vector3 _startPos; private Quaternion _startRot = Quaternion.identity; // C3m: entry liveCam pose = "开始" spot
-        private ReSekai.ReSekaiVRLayers _vrLayers; private VRWorldMenu _vrMenu; private bool _prevMenu; // C3q layer-hiding menu
+        private ReSekai.ReSekaiVRLayers _vrLayers; private global::ReSekai.ReSekaiFlatEffectsOff _flatOff; private bool _flatBeginLogged; private VRWorldMenu _vrMenu; private bool _prevMenu; // C3q layer-hiding menu
         private GameObject _handProxy; // C3x controller model proxy, shown only while the menu is open
         private bool _baseCaptured;
         private System.Collections.Generic.List<GameObject> _synthetic; // C2k: hide on live
@@ -86,6 +86,7 @@ namespace XRSandbox
         private void Start()
         {
             _active = this;
+            Log("[BOOT] colorSpace=" + QualitySettings.activeColorSpace + " format=ARGB32 flatEffects=" + (_flatOff != null));
             _renderEvent = new RenderEventDelegate(OnRenderEvent);
             _renderEventPtr = Marshal.GetFunctionPointerForDelegate(_renderEvent);
             Log("render-event ptr=0x" + _renderEventPtr.ToInt64().ToString("X"));
@@ -510,7 +511,7 @@ namespace XRSandbox
                 type = OpenXR.XR_TYPE_FRAME_END_INFO,
                 next = IntPtr.Zero,
                 displayTime = _predictedTime,
-                environmentBlendMode = OpenXR.XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND, // P2: passthrough (P1 proved OPAQUE+ALPHA_BLEND supported)
+                environmentBlendMode = _maskActive ? OpenXR.XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND : OpenXR.XR_ENVIRONMENT_BLEND_MODE_OPAQUE, // C6g: original OPAQUE look unless passthrough
                 layerCount = layerCount,
                 layers = layersPtr
             };
@@ -666,7 +667,7 @@ namespace XRSandbox
             {
                 type = OpenXR.XR_TYPE_COMPOSITION_LAYER_PROJECTION,
                 next = IntPtr.Zero,
-                layerFlags = OpenXR.XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT, // P2: composite source alpha (0=see room)
+                layerFlags = _maskActive ? OpenXR.XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT : 0UL, // C6g: flag only while passthrough
                 space = _locSpace,
                 viewCount = 2,
                 views = viewsBuf
@@ -937,6 +938,13 @@ namespace XRSandbox
             // XR world origin my eye cams sat at). Hide synthetic cubes so they don't contaminate the eye image.
             _liveCam = liveCam;
             _liveCamOrigTarget = liveCam.targetTexture; // C3b probe1: remember the app camera's own render target
+            // C6a: parity with upstream desktop VR (ReSekaiVR.OnRenderingStarted): while the eyes render, a
+            // top-priority global volume turns flat-only screen effects off and flares/particles are re-aligned.
+            if (_flatOff == null)
+            {
+                try { _flatOff = new ReSekai.ReSekaiFlatEffectsOff(liveCam.gameObject.layer); Log("C6a FlatEffectsOff created"); }
+                catch (Exception e) { Log("C6a FlatEffectsOff threw: " + e.Message); }
+            }
             // C3q: world-space layer menu + ReSekaiVRLayers (layer hiding). Root = the live player (stage/performers under it).
             if (_vrLayers == null)
             {
@@ -1251,6 +1259,7 @@ namespace XRSandbox
                 // P2: keep RGB, force cleared alpha to 0 so the compositor shows passthrough where nothing opaque is drawn.
                 var bgc = cam.backgroundColor;
                 cam.backgroundColor = new Color(bgc.r, bgc.g, bgc.b, 0f);
+                if (_flatOff != null) { try { _flatOff.Begin(); if (!_flatBeginLogged) { _flatBeginLogged = true; Log("C6a flat.Begin first OK (eye render wrapped)"); } } catch (Exception e) { LogThrottled("C6a flat.Begin threw: " + e.Message); } } // C6a desktop-VR parity: eyes see no flat-only effects
                 if (_vrLayers != null) { try { _vrLayers.Begin(cam.cullingMask); } catch { } } // C3q: hide toggled-off layers for the eyes
                 for (int eye = 0; eye < 2; eye++)
                 {
@@ -1264,11 +1273,15 @@ namespace XRSandbox
                     cam.Render();
                     if (_maskActive) RenderMaskEye(eye);
                 }
+                // C6h: end-stage gamma->linear decode BEFORE the premultiply (premult must happen in linear space).
+                LinearizeEye(_rtL);
+                LinearizeEye(_rtR);
                 if (_maskActive) { CompositeMaskEye(_rtL, _rtMaskL); CompositeMaskEye(_rtR, _rtMaskR); }
             }
             finally
             {
                 if (_vrLayers != null) { try { _vrLayers.End(); } catch { } } // C3q: restore what Begin hid
+                if (_flatOff != null) { try { _flatOff.End(); } catch { } } // C6a
                 cam.ResetProjectionMatrix();
                 cam.targetTexture = savedTarget;
                 // between frames keep the camera at the head pose so look-at/lock-on read the head (ReSekaiVR L259/296)
@@ -1290,6 +1303,33 @@ namespace XRSandbox
         // C5a: coverage-mask double pass. A dedicated mask camera (same pose/projection, stock URP renderer,
         // post OFF, clear alpha 0) re-renders the scene; its colortarget alpha = geometric coverage (opaque=1,
         // transparent materials keep their own alpha). Composite premultiplies Sekai-post color by that alpha.
+        private Material _linMat; private RenderTexture _rtLin; private bool _linLogged;
+        // C6h: exact sRGB->Linear decode on the final eye image (alpha untouched). Quest's compositor applies its
+        // own sRGB encode; decoding once here cancels the double encode (C6e overexposure).
+        private void LinearizeEye(RenderTexture rt)
+        {
+            if (rt == null) return;
+            try
+            {
+                if (_linMat == null)
+                {
+                    var sh = Shader.Find("Hidden/XRSandbox/LinearizeEye");
+                    if (sh == null) { LogThrottled("C6h linearize shader missing"); return; }
+                    _linMat = new Material(sh) { hideFlags = HideFlags.DontSave };
+                }
+                if (_rtLin == null || _rtLin.width != rt.width || _rtLin.height != rt.height)
+                {
+                    if (_rtLin != null) { _rtLin.Release(); Destroy(_rtLin); }
+                    _rtLin = new RenderTexture(rt.width, rt.height, 0, RenderTextureFormat.ARGB32) { name = "SbLinTmp" };
+                    _rtLin.Create();
+                }
+                Graphics.Blit(rt, _rtLin, _linMat);
+                Graphics.Blit(_rtLin, rt);
+                if (!_linLogged) { _linLogged = true; Log("C6h linearize first OK (sRGB->Linear on submit path)"); }
+            }
+            catch (Exception e) { LogThrottled("C6h linearize threw: " + e.Message); }
+        }
+
         private bool _maskActive, _maskLogged;
         private RenderTexture _rtMaskL, _rtMaskR, _rtTmp; private Material _maskMat;
         private Camera _maskCamL, _maskCamR;
@@ -1322,8 +1362,8 @@ namespace XRSandbox
             {
                 if (_rtMaskL == null)
                 {
-                    _rtMaskL = new RenderTexture(_rtL.width, _rtL.height, 24, RenderTextureFormat.ARGB32) { name = "SbMaskL" };
-                    _rtMaskR = new RenderTexture(_rtL.width, _rtL.height, 24, RenderTextureFormat.ARGB32) { name = "SbMaskR" };
+                    _rtMaskL = new RenderTexture(_rtL.width, _rtL.height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "SbMaskL" };
+                    _rtMaskR = new RenderTexture(_rtL.width, _rtL.height, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "SbMaskR" };
                     _rtMaskL.Create(); _rtMaskR.Create();
                 }
                 if (_maskCamL == null) _maskCamL = MakeMaskCam("SbMaskCamL", _rtMaskL);
@@ -1357,12 +1397,12 @@ namespace XRSandbox
                 if (_rtTmp == null || _rtTmp.width != colorRt.width || _rtTmp.height != colorRt.height)
                 {
                     if (_rtTmp != null) { _rtTmp.Release(); Destroy(_rtTmp); }
-                    _rtTmp = new RenderTexture(colorRt.width, colorRt.height, 0, RenderTextureFormat.ARGB32) { name = "SbCompTmp" };
+                    _rtTmp = new RenderTexture(colorRt.width, colorRt.height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "SbCompTmp" };
                     _rtTmp.Create();
                 }
                 _maskMat.SetTexture("_MaskTex", maskRt);
                 Graphics.Blit(colorRt, _rtTmp, _maskMat);
-                Graphics.CopyTexture(_rtTmp, colorRt);
+                Graphics.Blit(_rtTmp, colorRt); // C6f: plain copy instead of CopyTexture (no GLES3 copy-image -> GL_INVALID_OPERATION)
             }
             catch (Exception e) { LogThrottled("C5a composite threw: " + e.Message); }
         }
@@ -1797,8 +1837,10 @@ namespace XRSandbox
             Log("formats: " + string.Join(",", Array.ConvertAll(formats, f => "0x" + f.ToString("X"))));
             long srgb = 0x8C49; // GL_SRGB8_ALPHA8
             long rgba = 0x8058; // GL_RGBA8
-            foreach (var f in formats) if (f == rgba) return rgba;
+            // C6g: Quest's compositor outputs through an sRGB display path; hand it sRGB-typed textures like the
+            // Unity OpenXR path does, else gamma-encoded bytes get encoded a second time (C6e overexposure).
             foreach (var f in formats) if (f == srgb) return srgb;
+            foreach (var f in formats) if (f == rgba) return rgba;
             return formats.Length > 0 ? formats[0] : 0;
         }
 
@@ -1819,9 +1861,12 @@ namespace XRSandbox
         // =================================================================== scene build
         private void BuildScene()
         {
-            _rtL = new RenderTexture(_eyeW, _eyeH, 24, RenderTextureFormat.ARGB32) { name = "SbEyeL", antiAliasing = 1 };
-            _rtR = new RenderTexture(_eyeW, _eyeH, 24, RenderTextureFormat.ARGB32) { name = "SbEyeR", antiAliasing = 1 };
+            // C6g: sRGB-typed eye RTs so the same-format GL blit into the sRGB swapchain needs no conversion and the
+            // compositor decodes exactly once (Gamma project does not enable FRAMEBUFFER_SRGB, bytes stay as written).
+            _rtL = new RenderTexture(_eyeW, _eyeH, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "SbEyeL", antiAliasing = 1 };
+            _rtR = new RenderTexture(_eyeW, _eyeH, 24, RenderTextureFormat.ARGB32, RenderTextureReadWrite.sRGB) { name = "SbEyeR", antiAliasing = 1 };
             _rtL.Create(); _rtR.Create();
+            Log("C6g eyeRT fmt L=" + _rtL.graphicsFormat + " R=" + _rtR.graphicsFormat);
             _texL = (uint)(_rtL.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
             _texR = (uint)(_rtR.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
             Log("eyeRT native tex L=" + _texL + " R=" + _texR);

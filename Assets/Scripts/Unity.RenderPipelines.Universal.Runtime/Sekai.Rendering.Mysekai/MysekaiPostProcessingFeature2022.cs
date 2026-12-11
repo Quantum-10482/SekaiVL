@@ -8,6 +8,7 @@ namespace Sekai.Rendering.Mysekai
 {
 	public class MysekaiPostProcessingFeature2022 : global::UnityEngine.Rendering.Universal.ScriptableRendererFeature
 	{
+		private static int _c6bLogged;
 		[global::UnityEngine.SerializeField]
 		private bool allowFinalPostProcess = true;
 
@@ -55,7 +56,6 @@ namespace Sekai.Rendering.Mysekai
 		public override void SetupRenderPasses(global::UnityEngine.Rendering.Universal.ScriptableRenderer renderer, in global::UnityEngine.Rendering.Universal.RenderingData renderingData)
 		{
 			base.SetupRenderPasses(renderer, in renderingData);
-			if (global::UnityEngine.Rendering.Universal.PlatformAutoDetect.isXRMobile) return;
 			if (!renderingData.cameraData.isPreviewCamera && renderingData.postProcessingEnabled)
 			{
 				MysekaiBuffer.ReAllocateTextureIfNeeded(in renderingData.cameraData.cameraTargetDescriptor);
@@ -65,10 +65,9 @@ namespace Sekai.Rendering.Mysekai
 
 		public override void AddRenderPasses(global::UnityEngine.Rendering.Universal.ScriptableRenderer renderer, ref global::UnityEngine.Rendering.Universal.RenderingData renderingData)
 		{
-			// DIAGNOSTIC: skip custom Mysekai post passes under XR (isolate GL_INVALID_OPERATION).
-			if (global::UnityEngine.Rendering.Universal.PlatformAutoDetect.isXRMobile) return;
 			if (renderingData.cameraData.renderType != global::UnityEngine.Rendering.Universal.CameraRenderType.Overlay && !renderingData.cameraData.isPreviewCamera && renderingData.postProcessingEnabled)
 			{
+				if (_c6bLogged++ < 3) global::UnityEngine.Debug.Log("[XRsb] C6b Mysekai post chain cam=" + renderingData.cameraData.camera.name + " isXRMobile=" + global::UnityEngine.Rendering.Universal.PlatformAutoDetect.isXRMobile);
 				global::UnityEngine.Rendering.VolumeStack stack = global::UnityEngine.Rendering.VolumeManager.instance.stack;
 				global::UnityEngine.Camera camera = renderingData.cameraData.camera;
 				AddTextureSetupPass(renderer);

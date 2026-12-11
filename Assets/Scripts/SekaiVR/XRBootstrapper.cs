@@ -22,6 +22,10 @@ namespace Sekai.VR
 			{
 				return;
 			}
+			// OFF from the raw-OpenXR era on: starting the Unity XR subsystem here would run a second XR display
+			// next to XRSandboxDriver and makes PlatformAutoDetect.isXRMobile true (which trims/drops pieces of the
+			// original rendering path). The raw driver owns XR now. Opt-in only.
+			if (PlayerPrefs.GetInt("SEKAI_UNITY_XR", 0) != 1) { Debug.Log("[SekaiVR] XRBootstrapper disabled (raw OpenXR path)"); return; }
 			GameObject go = new GameObject("SekaiVR XR Root");
 			UnityEngine.Object.DontDestroyOnLoad(go);
 			go.AddComponent<XRBootstrapperRunner>();

@@ -250,8 +250,11 @@ public static class VRBuildTool
 		// built APK has NO XR runtime native libs and hangs on the Meta VR-launch animation.
 		EnableOpenXRAndroid();
 
-		// Meta Oculus Utilities + OpenXR require Linear color space (build fails otherwise).
-		PlayerSettings.colorSpace = ColorSpace.Linear;
+		// C6d: align with upstream v2.4.3 (Gamma). The old "Linear required" note belonged to the Unity-XR era;
+		// the raw OpenXR loader (renamed Khronos loader) does not need it, and upstream's shaders/post are authored
+		// for Gamma. NOTE: this call silently rewrote ProjectSettings on every build, which is why earlier Gamma
+		// edits never stuck — keep this the single source of truth.
+		PlayerSettings.colorSpace = ColorSpace.Gamma;
 
 		// Use Unity's BUNDLED Android toolchain on D (has build-tools 34 / platform 33-35 / NDK / OpenJDK),
 		// NOT the external C:\Users\MrQua\AppData\Local\Android\Sdk — C: is nearly full and the external

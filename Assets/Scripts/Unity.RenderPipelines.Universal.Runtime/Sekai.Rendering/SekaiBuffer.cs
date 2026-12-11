@@ -101,7 +101,7 @@ namespace Sekai.Rendering
 			cmd.SetRenderTarget(handle.nameID);
 			cmd.ClearRenderTarget(clearDepth: false, clearColor: true, new global::UnityEngine.Color
 			{
-				a = global::Sekai.Rendering.SekaiPassthrough.Enabled ? 0f : 1f
+				a = 1f
 			});
 		}
 

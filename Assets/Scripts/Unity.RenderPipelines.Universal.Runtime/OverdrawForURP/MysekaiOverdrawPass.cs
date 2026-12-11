@@ -65,7 +65,7 @@ namespace OverdrawForURP
 						{
 							commandBuffer.ClearRenderTarget(clearDepth: true, clearColor: true, new global::UnityEngine.Color
 							{
-								a = global::Sekai.Rendering.SekaiPassthrough.Enabled ? 0f : 1f
+								a = 1f
 							});
 						}
 					}
@@ -73,7 +73,7 @@ namespace OverdrawForURP
 					{
 						commandBuffer.ClearRenderTarget(clearDepth: true, clearColor: true, new global::UnityEngine.Color
 						{
-							a = global::Sekai.Rendering.SekaiPassthrough.Enabled ? 0f : 1f
+							a = 1f
 						});
 					}
 				}

@@ -20,6 +20,9 @@ namespace Sekai.VR
 			{
 				return;
 			}
+			// OFF from C5a on: this legacy planar passthrough path nulls the skybox and rewrites every live camera's
+			// clear color; the real-alpha coverage-mask path in XRSandboxDriver supersedes it. Opt-in only.
+			if (PlayerPrefs.GetInt("SEKAI_LEGACY_PASSTHROUGH", 0) != 1) { Debug.Log("[SekaiVR] PassthroughBootstrapper disabled (C5a mask path)"); return; }
 			GameObject go = new GameObject("SekaiVR Passthrough");
 			Object.DontDestroyOnLoad(go);
 			go.AddComponent<PassthroughRunner>();

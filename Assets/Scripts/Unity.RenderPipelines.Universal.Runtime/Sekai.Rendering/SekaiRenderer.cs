@@ -1092,7 +1092,9 @@ namespace Sekai.Rendering
 				int cw = colorRt != null ? colorRt.width : 1;
 				int ch = colorRt != null ? colorRt.height : 1;
 				sekaiDesc = new global::UnityEngine.RenderTextureDescriptor(cw, ch,
-					global::UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB, 0);
+					global::UnityEngine.QualitySettings.activeColorSpace == global::UnityEngine.ColorSpace.Linear
+						? global::UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB
+						: global::UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, 0); // C6g: match SekaiBuffer ctor
 				sekaiDesc.msaaSamples = colorRt != null ? colorRt.antiAliasing : 1;
 				SekaiBuffer.AllocSekaiBufferHandles(sekaiDesc);
 			}
