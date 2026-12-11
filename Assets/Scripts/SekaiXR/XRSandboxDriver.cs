@@ -2011,24 +2011,46 @@ namespace XRSandbox
             // (SteamVR touchpad)=Recenter, right A=Pause, left X (SteamVR left A)=Seek-, left Y (=AppMenu)=Seek+.
             if (ReadBoolEdge(_actB, ref _prevB)) { if (_spotsReady) PlaceAt((_spotIdx + 1) % _spotPos.Length); }
             if (ReadBoolEdge(_actL3, ref _prevL3)) { if (_spotsReady) PlaceAt(_spotIdx); }
-            if (ReadBoolEdge(_actA, ref _prevA)) { Log("C3m rightA=Pause pressed (LiveState.Pause wiring TBD)"); DoPause(); }
-            if (ReadBoolEdge(_actX, ref _prevX)) { Log("C3m leftX=Seek-10s pressed (wiring TBD)"); }
-            if (ReadBoolEdge(_actY, ref _prevY)) { Log("C3m leftY=Seek+10s pressed (wiring TBD)"); }
+            if (ReadBoolEdge(_actA, ref _prevA)) { DoPause(); }
+            if (ReadBoolEdge(_actX, ref _prevX)) { DoSeek(-10000); }
+            if (ReadBoolEdge(_actY, ref _prevY)) { DoSeek(+10000); }
+        }
+        // Wire real pause/seek to the app's LiveState (VLPlayerController.PerformanceManager.CurrentState).
+        // LiveState.Pause() stops audio + pauses the timeline; Resume(ms) resumes; SeekTo(ms,true) seeks.
+        private bool _livePaused; private long _livePausedAtMs;
+        private global::Sekai.Core.VirtualLive.LiveState CurrentLive()
+        {
+            try
+            {
+                var vlc = FindObjectOfType<global::Sekai.VLPlayer.VLPlayerController>();
+                if (vlc == null || vlc.PerformanceManager == null) return null;
+                return vlc.PerformanceManager.CurrentState as global::Sekai.Core.VirtualLive.LiveState;
+            }
+            catch { return null; }
         }
         private void DoPause()
         {
             try
             {
-                var t = System.Type.GetType("Sekai.Core.VirtualLive.LiveState, Assembly-CSharp");
-                if (t != null)
-                {
-                    var m = t.GetMethod("Pause", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
-                    if (m != null)
-                        foreach (var o in Resources.FindObjectsOfTypeAll(t)) { m.Invoke(o, null); Log("C3m Pause() invoked"); return; }
-                }
-                Log("C3m Pause: LiveState not reachable (mapping registered, wiring TBD)");
+                var ls = CurrentLive();
+                if (ls == null) { Log("C3n A=Pause: current state not LiveState (MC?) — ignored"); return; }
+                if (!_livePaused) { long t; if (ls.TryGetAudioTimeMs(out t)) _livePausedAtMs = t; ls.Pause(); _livePaused = true; Log("C3n A=Pause -> LiveState.Pause() @" + _livePausedAtMs + "ms"); }
+                else { ls.Resume(_livePausedAtMs); _livePaused = false; Log("C3n A=Resume -> LiveState.Resume(" + _livePausedAtMs + ")"); }
             }
-            catch (Exception e) { Log("C3m Pause threw: " + e.Message); }
+            catch (Exception e) { Log("C3n Pause threw: " + e.Message); }
+        }
+        private void DoSeek(int deltaMs)
+        {
+            try
+            {
+                var ls = CurrentLive();
+                if (ls == null) { Log("C3n X/Y=Seek: current state not LiveState (MC?) — ignored"); return; }
+                long t; if (!ls.TryGetAudioTimeMs(out t)) { Log("C3n Seek: no audio time"); return; }
+                long target = System.Math.Max(0L, t + deltaMs);
+                ls.SeekTo(target, true);
+                Log("C3n " + (deltaMs > 0 ? "Y=Seek+10s" : "X=Seek-10s") + " -> " + target + "ms");
+            }
+            catch (Exception e) { Log("C3n Seek threw: " + e.Message); }
         }
 #endif
 
