@@ -139,6 +139,10 @@ public static class VRBuildTool
 	// targetTexture (C2o/C2p separate eye cams rendered black). liveCam already uses SekaiRendererLive + has all
 	// live bindings, so it should render full-fidelity into the eye RTs. liveCam GO kept active (only .enabled off).
 	private const string OutApkC2q = OutDir + @"\SekaiVL-Quest-C2q.apk";
+	// C2r (A route): SekaiRenderer never writes camera.targetTexture under GLES manual per-eye render (C2q black).
+	// So expose its composed final color RT (SekaiRenderer.LastColorAttachmentStatic) and, after liveCam.Render(),
+	// GLES-blit that RT into each eye RT. Full Sekai fidelity into stereo without multiview. + frozen base.
+	private const string OutApkC2r = OutDir + @"\SekaiVL-Quest-C2r.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -551,6 +555,32 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2h build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2r APK (blit Sekai final colorRT -> eye RTs)")]
+	public static void BuildAndroidC2r()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_SHADERFB");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2r);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2r build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2r build done; defines restored.");
 		}
 	}
 

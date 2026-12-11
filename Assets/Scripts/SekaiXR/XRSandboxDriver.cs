@@ -965,6 +965,18 @@ namespace XRSandbox
             _liveCam.projectionMatrix = FovToProjection(v.fov, _liveCam.nearClipPlane, _liveCam.farClipPlane);
             _liveCam.targetTexture = rt;
             _liveCam.Render();
+            // C2r: SekaiRenderer wrote its composed image to LastColorAttachmentStatic (NOT to rt). Blit it into the eye RT.
+            var src = global::Sekai.Rendering.SekaiRenderer.LastColorAttachmentStatic;
+            var srcTex = src != null ? src.rt : null;
+            if (srcTex != null)
+            {
+                uint srcNative = (uint)(srcTex.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
+                uint dstNative = (uint)(rt.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
+                string e;
+                bool okb = GLES.BlitRgba(srcNative, dstNative, rt.width, rt.height, out e);
+                if (!okb) LogThrottled("C2r blit failed: " + e + " src=" + srcTex.width + "x" + srcTex.height + " dst=" + rt.width + "x" + rt.height);
+            }
+            else LogThrottled("C2r LastColorAttachment null");
         }
 
         private void PoseOne(Camera cam, RenderTexture rt, OpenXR.XrView v)

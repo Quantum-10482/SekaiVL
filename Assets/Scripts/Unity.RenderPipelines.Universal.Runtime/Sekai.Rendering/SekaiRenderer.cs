@@ -201,6 +201,8 @@ namespace Sekai.Rendering
 		internal global::UnityEngine.Rendering.Universal.StencilStateData StencilData { get; }
 
 		internal global::UnityEngine.Rendering.RTHandle ActiveCameraColorAttachment => m_ActiveCameraColorAttachment;
+		// C2r: last composed color RT (set during Setup) for the VR driver to blit into eye RTs.
+		public static global::UnityEngine.Rendering.RTHandle LastColorAttachmentStatic;
 
 		internal global::UnityEngine.Material BlitMaterial => m_BlitMaterial;
 
@@ -1194,6 +1196,9 @@ namespace Sekai.Rendering
 				baseDescriptor = descriptor;
 			}
 			global::UnityEngine.Rendering.RTHandle activeCameraColorAttachment = m_ActiveCameraColorAttachment;
+			// C2r: expose the composed final color RT so the raw-OpenXR driver can blit it into its eye RTs
+			// (SekaiRenderer writes here, not to camera.targetTexture, under GLES manual per-eye render).
+			LastColorAttachmentStatic = activeCameraColorAttachment;
 			if (num24 != 0)
 			{
 				((global::UnityEngine.Rendering.Universal.PostProcessPasses)m_PostProcessPasses).finalPostProcessPass.SetupFinalPass((global::UnityEngine.Rendering.RTHandle)activeCameraColorAttachment, useSwapBuffer: true, flag18);
