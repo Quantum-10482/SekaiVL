@@ -97,6 +97,10 @@ public static class VRBuildTool
 	// camera + one-time CORE camera dump. Still BLANK (SEKAI_C2D). Target: GL rate -> 0 after RequestScene(Core),
 	// proving we found+suppressed the offending app render chain.
 	private const string OutApkC2f = OutDir + @"\SekaiVL-Quest-C2f.apk";
+	// C2g = C2f + (b) log every newly-spawned scene camera + (c) SEKAI_C2G also disables our own eye cams after live.
+	// Decisive: if GL stays ~72/s even with ALL cameras (incl eye) off -> source is Core background GL (live system
+	// SekaiBuffer/MRT via CommandBuffer/Blit, not a camera). If GL->0 -> it was our eye render chain.
+	private const string OutApkC2g = OutDir + @"\SekaiVL-Quest-C2g.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -459,6 +463,29 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2f build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2g APK (kill eye cams too + per-spawn cam log)")]
+	public static void BuildAndroidC2g()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2;SEKAI_C2D;SEKAI_C2G"
+				: (originalDefines.Contains("SEKAI_C2G") ? originalDefines : originalDefines + ";SEKAI_C2;SEKAI_C2D;SEKAI_C2G");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d);
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2g);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2g build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2g build done; defines restored.");
 		}
 	}
 

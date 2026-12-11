@@ -530,16 +530,29 @@ namespace XRSandbox
             for (int i = 0; i < cams.Length; i++)
             {
                 Camera c = cams[i];
-                if (c == null || c == _eyeCamL || c == _eyeCamR || c == _triggerCam) continue;
-                if (!c.gameObject.scene.IsValid()) continue; // skip prefab/asset cameras
+                if (c == null || !c.gameObject.scene.IsValid()) continue;
+                // (b) log EVERY newly-appearing scene camera (live cams spawn async after Core load)
+                int id = c.gameObject.GetInstanceID();
+                if (_seenCamIds.Add(id))
+                    Log("NEW camera spawn: " + c.name + " (en=" + (c.enabled ? 1 : 0) + ",go=" + (c.gameObject.activeSelf ? 1 : 0) + ")");
+                if (c == _eyeCamL || c == _eyeCamR || c == _triggerCam) continue;
                 if (c.enabled || c.gameObject.activeSelf)
                 {
                     c.enabled = false;
                     c.gameObject.SetActive(false);
                     disabled++;
-                    if (disabled <= 12) LogThrottled("hard-off cam " + c.name + " (go=" + c.gameObject.name + ")");
+                    if (disabled <= 12) LogThrottled("hard-off cam " + c.name);
                 }
             }
+            // (c) C2G decisive: ALSO kill our own eye cams -> if GL still 72/s the source is Core background GL
+            // (live system SekaiBuffer/MRT via CommandBuffer/Blit, not any camera); if GL->0 it's our eye render chain.
+#if SEKAI_C2G
+            if (_liveActive)
+            {
+                if (_eyeCamL != null && _eyeCamL.enabled) _eyeCamL.enabled = false;
+                if (_eyeCamR != null && _eyeCamR.enabled) _eyeCamR.enabled = false;
+            }
+#endif
             _foreignDisabledLast = disabled;
             if (!_camDumpDone && _liveActive)
             {
@@ -557,12 +570,13 @@ namespace XRSandbox
         }
         private int _foreignDisabledLast;
         private bool _camDumpDone;
+        private readonly System.Collections.Generic.HashSet<int> _seenCamIds = new System.Collections.Generic.HashSet<int>();
 
         // C2: auto-enter via the app's own boot path (gated by pref/define). BACKOFF: at most 3 attempts, >=8s apart,
         // never every-frame (per-frame Setup retry was the suspected cause of the synthetic-stage GL_INVALID spike).
         private void TryAutoEnter()
         {
-            if (_liveActive || _enterAttempts >= 3 || Time.unscaledTime < _nextEnterTime) return;
+            if (_liveActive || _enterAttempts >= 5 || Time.unscaledTime < _nextEnterTime) return;
             int defId = 0;
 #if SEKAI_C2
             defId = 498;   // C2 build default: auto-enter vl 498 (6th Anniversary スペシャルソロライブ 雫, musicId 429; user verified-played)
