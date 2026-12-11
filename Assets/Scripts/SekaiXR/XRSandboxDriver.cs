@@ -1069,6 +1069,24 @@ namespace XRSandbox
                 Log("C2aa liveCall=" + _liveCalls + " bright=" + (bright != null ? bright.name + "/" + bright.width + "x" + bright.height : "null") +
                     " camCol=" + (camCol != null ? camCol.name : "null"));
             }
+            // C2bb: FULL RenderTexture census at ONE char-active frame (call 11) — dump EVERY created RT with an
+            // index so we see exactly which RT (camera color A/B, ReSekaiDisplay, player.RenderTexture, ...) holds
+            // the full Sekai picture, if any. Decisive for "all 3 MRTs black".
+            if (_liveCalls == 11 && _pngDir != null)
+            {
+                int k = 0;
+                var sb2 = new StringBuilder("[XRsb] C2bb RTcensus:");
+                foreach (var r in Resources.FindObjectsOfTypeAll<RenderTexture>())
+                {
+                    if (r == null || !r.IsCreated()) continue;
+                    if (r.width < 64 || r.height < 64) continue;
+                    string safe = (r.name ?? "noname").Replace("/", "_").Replace(" ", "_");
+                    try { SaveRtPng(r, "rt_" + k.ToString("D2") + "_" + safe + ".png"); } catch { }
+                    sb2.Append(" [").Append(k).Append("]").Append(safe).Append("(").Append(r.width).Append("x").Append(r.height).Append(")");
+                    k++;
+                }
+                Log(sb2.Append(" total=").Append(k).ToString());
+            }
             if (sN != 0)
             {
                 string e;
