@@ -9,6 +9,9 @@ namespace Sekai.Rendering
 {
 	public class SekaiDrawObjectsPass : global::UnityEngine.Rendering.Universal.ScriptableRenderPass
 	{
+		public static int ExecCount;      // C2y/C2z: increments each time this pass draws (driver logs to see if draw stops after frame1)
+		public static int LastLayerMask;  // C2z: layer mask this pass was last Setup with
+		public static string LastCamName = ""; // C2z: camera name the pass last executed for
 		private global::UnityEngine.Rendering.FilteringSettings m_FilteringSettings;
 
 		private global::UnityEngine.Rendering.RenderStateBlock m_RenderStateBlock;
@@ -53,6 +56,7 @@ namespace Sekai.Rendering
 			m_FilteringSettings.layerMask = layerMask2;
 			m_Buffer = buffer;
 			global::UnityEngine.Rendering.StencilState stencilState2 = stencilState;
+			LastLayerMask = layerMask2; // C2z: which layer this pass draws (driver logs it to see if chars' layer is expected)
 			if (stencilState2.enabled)
 			{
 				m_RenderStateBlock.stencilReference = stencilReference;
@@ -80,6 +84,7 @@ namespace Sekai.Rendering
 		public override void Execute(global::UnityEngine.Rendering.ScriptableRenderContext context, ref global::UnityEngine.Rendering.Universal.RenderingData renderingData)
 		{
 			global::UnityEngine.Rendering.ScriptableRenderContext scriptableRenderContext = context;
+			ExecCount++; LastCamName = renderingData.cameraData.camera != null ? renderingData.cameraData.camera.name : "-"; // C2z forensic
 			global::UnityEngine.Rendering.CommandBuffer commandBuffer = global::UnityEngine.Rendering.CommandBufferPool.Get();
 			global::UnityEngine.Rendering.ProfilingSampler sampler = m_ProfilingSampler;
 			global::UnityEngine.Rendering.ProfilingScope profilingScope = default;

@@ -174,6 +174,10 @@ public static class VRBuildTool
 	// widened to first 6 live calls. Pins whether the _ColorBuffer is freed/recreated between frames (the "frame-3
 	// empty" symptom) vs Sekai genuinely not drawing.
 	private const string OutApkC2y = OutDir + @"\SekaiVL-Quest-C2y.apk";
+	// C2z = C2y (ManualNoRelease kept) + per-frame draw-pass/culling forensic for first 8 live calls:
+	// eye cam pose+cullingMask, SkinnedMeshRenderer active/in-mask census + nearest char, SekaiDrawObjectsPass
+	// ExecCount/LastCamName/LastLayerMask. Pins the "frame1 colored, frame2+ black" cause (pass stopped vs culled vs gone).
+	private const string OutApkC2z = OutDir + @"\SekaiVL-Quest-C2z.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -640,6 +644,34 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2y build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2z APK (frame-black forensic: draw-pass ExecCount + eye cull census)")]
+	public static void BuildAndroidC2z()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_SHADERFB");
+			PlayerPrefs.DeleteKey("SEKAI_LIVEFORWARD");
+			PlayerPrefs.DeleteKey("SEKAI_LIVEBLANK");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2z);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2z build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2z build done; defines restored.");
 		}
 	}
 

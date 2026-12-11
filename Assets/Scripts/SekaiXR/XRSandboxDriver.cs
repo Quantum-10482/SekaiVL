@@ -981,6 +981,7 @@ namespace XRSandbox
         }
 
         // C2t: manually render one eye cam (idx5 SekaiRendererLive) then blit Sekai's composed back buffer into it.
+        private static string F3(Vector3 v) { return "(" + v.x.ToString("F2") + "," + v.y.ToString("F2") + "," + v.z.ToString("F2") + ")"; }
         private void RenderEyeCam(Camera cam, RenderTexture rt, OpenXR.XrView v)
         {
             if (cam == null) return;
@@ -1017,6 +1018,26 @@ namespace XRSandbox
                 " sN=" + sN0 + " prevSN=" + _prevSrcNative + " setupCnt=" + global::Sekai.Rendering.SekaiRenderer.SetupCount +
                 " rendInst=" + global::Sekai.Rendering.SekaiRenderer.LiveInstanceID + " prevInst=" + _prevLiveInstId);
             _prevSrcNative = sN0; _prevLiveInstId = global::Sekai.Rendering.SekaiRenderer.LiveInstanceID;
+            // C2z: why does the source go black after frame1? Log draw-pass activity + eye-cam cull context for first 8 live calls.
+            if (_liveCalls <= 8)
+            {
+                int skActive = 0; int skInMask = 0; float near = 1e9f; string nearL = "-";
+                foreach (var s in Resources.FindObjectsOfTypeAll<SkinnedMeshRenderer>())
+                {
+                    if (s == null || !s.enabled || !s.gameObject.activeInHierarchy) continue;
+                    skActive++;
+                    int layer = 1 << s.gameObject.layer;
+                    if ((cam.cullingMask & layer) != 0) skInMask++;
+                    if (s.bounds.center != Vector3.zero) { float d = Vector3.Distance(cam.transform.position, s.bounds.center); if (d < near) { near = d; nearL = s.name + "@L" + s.gameObject.layer; } }
+                }
+                Vector3 cp = cam.transform.position; Vector3 cf = cam.transform.forward;
+                string pass = "exec=" + global::Sekai.Rendering.SekaiDrawObjectsPass.ExecCount +
+                    " cam=" + global::Sekai.Rendering.SekaiDrawObjectsPass.LastCamName +
+                    " lmask=" + global::Sekai.Rendering.SekaiDrawObjectsPass.LastLayerMask;
+                Log("C2z liveCall=" + _liveCalls + " eyePos=" + F3(cp) + " eyeFwd=" + F3(cf) +
+                    " eyeMask=" + cam.cullingMask + " skActive=" + skActive + " skInMask=" + skInMask +
+                    " near=" + (near > 1e8f ? "-1" : near.ToString("F1")) + " nearName=" + nearL + " | drawPass[" + pass + "]");
+            }
             uint sN = srcTex != null ? (uint)(srcTex.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL) : 0u;
             uint dN = (uint)(rt.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
             // verify (first 6 live calls): read SOURCE before blit, then DST after blit.
