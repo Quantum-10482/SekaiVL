@@ -1859,9 +1859,7 @@ namespace XRSandbox
                 OpenXR.CreateActionFn(_actionSet, ref aAimR, out _actAimR);
                 var aTrigR = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "triggerright", actionType = OpenXR.XR_ACTION_TYPE_FLOAT_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "TriggerRight" };
                 OpenXR.CreateActionFn(_actionSet, ref aTrigR, out _actTrigR);
-                var aGripL = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "gripleft", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "GripLeft" };
-                OpenXR.CreateActionFn(_actionSet, ref aGripL, out _actGripL);
-                ulong pMove, pTurn, pMenu, pA, pB, pX, pY, pL3, pAimR, pTrigR, pGripL, pRight, pProfile;
+                ulong pMove, pTurn, pMenu, pA, pB, pX, pY, pL3, pAimR, pTrigR, pRight, pProfile;
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/thumbstick", out pMove);
                 OpenXR.StringToPathFn(_instance, "/user/hand/right/input/thumbstick", out pTurn);
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/menu/click", out pMenu);
@@ -1872,7 +1870,6 @@ namespace XRSandbox
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/thumbstick/click", out pL3);
                 OpenXR.StringToPathFn(_instance, "/user/hand/right/input/aim/pose", out pAimR);
                 OpenXR.StringToPathFn(_instance, "/user/hand/right/input/trigger/value", out pTrigR);
-                OpenXR.StringToPathFn(_instance, "/user/hand/left/input/squeeze/click", out pGripL);
                 OpenXR.StringToPathFn(_instance, "/user/hand/right", out pRight);
                 OpenXR.StringToPathFn(_instance, "/interaction_profiles/oculus/touch_controller", out pProfile);
                 var binds = new[]
@@ -1887,7 +1884,6 @@ namespace XRSandbox
                     new OpenXR.XrActionSuggestedBinding { action = _actL3, binding = pL3 },
                     new OpenXR.XrActionSuggestedBinding { action = _actAimR, binding = pAimR },
                     new OpenXR.XrActionSuggestedBinding { action = _actTrigR, binding = pTrigR },
-                    new OpenXR.XrActionSuggestedBinding { action = _actGripL, binding = pGripL },
                 };
                 int sz = Marshal.SizeOf(typeof(OpenXR.XrActionSuggestedBinding));
                 IntPtr pb = Marshal.AllocHGlobal(sz * binds.Length);
@@ -2079,10 +2075,9 @@ namespace XRSandbox
         {
             if (!_inputReady || !_liveActive) return;
             LocateRightHand();
-            // Menu toggle: left Menu (may be system-reserved) OR left grip (reliable fallback).
+            // Menu toggle: left Menu button (/user/hand/left/input/menu/click). C3q proved this event fires.
             bool menuPressed = ReadBoolEdge(_actMenu, ref _prevMenu);
             if (menuPressed) Log("C3r menu key(event) pressed");
-            if (ReadBoolEdge(_actGripL, ref _prevGripL)) { Log("C3r left grip pressed (menu fallback)"); menuPressed = true; }
             if (menuPressed) { _vrMenu?.Toggle(); Log("C3r menu toggle -> " + (_vrMenu != null ? _vrMenu.Shown : false)); }
             if (_vrMenu != null) _vrMenu.SetPointer(_rightPos, _rightRot, _trigValue);
             BuildQuestSpots();
