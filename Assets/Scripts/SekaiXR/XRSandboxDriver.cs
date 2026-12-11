@@ -2145,6 +2145,7 @@ namespace XRSandbox
         // arrays stay empty -> black silhouettes. If the rig is missing ~2s after live, recreate it (same calls as
         // StageManager.SetupLightObject) under a DontDestroyOnLoad parent so its Update()s populate the arrays.
         private bool _lightRigDone;
+        private GameObject _bridgeGo; // C3s: our bridge light-rig root (destroyed once the native rig appears)
         private float _nextRigCheck;
         private void EnsureLightRig()
         {
@@ -2164,10 +2165,20 @@ namespace XRSandbox
                 foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.Core.SekaiCharacterRimLight>()) if (c != null) rim++;
                 foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.SekaiGlobalSpotLight>()) if (c != null) spot++;
                 if (!_lightRigDone) Log("C3i lightRig BEFORE: charAmb=" + amb + " dir=" + dir + " rim=" + rim + " spot=" + spot);
+                // C3s dedupe: our bridge makes exactly 6 character-ambient lights. If the count exceeds 6 the app's
+                // own native rig has also appeared -> TWO rigs stacking (charAmb=12/dir=2/... = wrong colors). Keep the
+                // native (per-song) rig; destroy ours.
+                if (_bridgeGo != null && amb > 6)
+                {
+                    UnityEngine.Object.Destroy(_bridgeGo); _bridgeGo = null;
+                    Log("C3s dedupe: native rig present (charAmb=" + amb + ">6), destroyed bridge -> single native rig");
+                    amb = 6;
+                }
                 if (amb == 0)
                 {
                     var parentGo = new GameObject("SekaiXR LightRig");
                     UnityEngine.Object.DontDestroyOnLoad(parentGo);
+                    _bridgeGo = parentGo;
                     var parent = parentGo.transform;
                     try { global::Sekai.Core.GraphicsUtility.CreateDirectionalLight(parent); } catch (Exception e) { Log("C3i dir threw: " + e.Message); }
                     try { global::Sekai.Core.GraphicsUtility.CreateAmbientLight(parent); } catch (Exception e) { Log("C3i amb threw: " + e.Message); }
