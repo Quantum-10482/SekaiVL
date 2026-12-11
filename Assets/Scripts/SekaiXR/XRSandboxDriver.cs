@@ -749,6 +749,20 @@ namespace XRSandbox
             if (PlayerPrefs.GetInt("SEKAI_LIVEFORWARD", 0) == 1) idx = _stockRendererIndex;
             if (_eyeCamL != null) { if (idx >= 0) SetEyeRenderer(_eyeCamL, idx); _eyeCamL.cullingMask = liveCam.cullingMask; _eyeCamL.enabled = false; }
             if (_eyeCamR != null) { if (idx >= 0) SetEyeRenderer(_eyeCamR, idx); _eyeCamR.cullingMask = liveCam.cullingMask; _eyeCamR.enabled = false; }
+#if SEKAI_CLONECAM
+            // C2dd (single variable): replace the bare eye cams with CLONES of the app's liveCam GameObject so they
+            // inherit the FULL component set (UniversalAdditionalCameraData, post/volume, Sekai camera scripts, ...).
+            // Hypothesis: stage shaders need no per-camera state (they render) but character Toon-v3 lighting does
+            // (it renders black on bare cams). Author ReSekaiVR renders per-eye with the app MainCamera.
+            try
+            {
+                Camera cl = CloneCamFrom(liveCam, "EyeCamL_clone", _rtL, idx);
+                Camera cr = CloneCamFrom(liveCam, "EyeCamR_clone", _rtR, idx);
+                if (cl != null && cr != null) { _eyeCamL = cl; _eyeCamR = cr; Log("C2dd cloned eye cams from liveCam (full component set)"); }
+                else Log("C2dd clone FAILED cl=" + (cl != null) + " cr=" + (cr != null));
+            }
+            catch (Exception e) { Log("C2dd clone threw: " + e.Message); }
+#endif
             if (_marker != null) _marker.SetActive(false);
             // C2k: live viewpoint = the live camera's transform (stage/characters are authored around it, NOT the
             // XR world origin my eye cams sat at). Hide synthetic cubes so they don't contaminate the eye image.
@@ -863,6 +877,22 @@ namespace XRSandbox
             var acad = cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
             if (acad == null) acad = cam.gameObject.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
             acad.SetRenderer(idx);
+        }
+
+        // C2dd: clone the app camera's GameObject (full component set) into a per-eye camera.
+        private Camera CloneCamFrom(Camera src, string name, RenderTexture rt, int rendererIdx)
+        {
+            if (src == null) return null;
+            GameObject go = UnityEngine.Object.Instantiate(src.gameObject);
+            go.name = name;
+            var cam = go.GetComponent<Camera>();
+            if (cam == null) { UnityEngine.Object.Destroy(go); return null; }
+            foreach (var al in go.GetComponents<AudioListener>()) UnityEngine.Object.Destroy(al); // avoid duplicate listener
+            cam.targetTexture = rt;
+            cam.enabled = false;
+            cam.forceIntoRenderTexture = true;
+            if (rendererIdx >= 0) SetEyeRenderer(cam, rendererIdx);
+            return cam;
         }
 
         // Pick the clean STOCK forward renderer. Heuristic "first UniversalRendererData" previously matched the
