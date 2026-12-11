@@ -116,7 +116,8 @@ namespace XRSandbox
 #if SEKAI_INPUT
                     ApplyLocomotion(); // C3h: left stick translate + right stick snap turn on the frozen base
 #endif
-                    EnsureCharacterAmbient(); // C3g: populate the per-character ambient light arrays the toon samples
+                    // C3i: the real light rig (EnsureLightRig) now provides the _Sekai* ambient/directional values;
+                    // the C3g manual fill would overwrite them with constants, so it is no longer called here.
                     ApplyEyeCameras();
                     // C3c: at END OF FRAME (reliable ReadPixels) sample the actual eye images + the rp_* global light
                     // values, so we can self-verify character textures without the headset.
@@ -356,6 +357,8 @@ namespace XRSandbox
             LiveDump();   // C2l: capture eye images during live too
             LiveForensics(); // C2cc: time-based _ColorBuffer dump + material/texture census (6s/12s/20s after live)
             CameraCensus();  // C3c: per-5s camera+renderer census (which camera/renderer the cm phase uses)
+            EnsureLightRig(); // C3i: if StageManager's light rig (character ambient/directional/rim) is missing, create it
+            FixFraming();     // C3i: once characters appear, move the frozen base to a close stage-side viewpoint
 
             // C1e unconditional status probe (runs even if _hasPose false, so we can tell whether ApplyEyeCameras
             // was ever reached). Throttled.
@@ -1849,6 +1852,71 @@ namespace XRSandbox
             if (mv.sqrMagnitude > 0.04f && Time.unscaledTime - _lastStatus > 1f) { _lastStatus = Time.unscaledTime; Log("C3h move stick=" + mv.ToString("F2") + " basePos=" + F3(_basePos)); }
         }
 #endif
+
+        // C3i: StageManager.SetupLightObject() creates the light rig (directional + ambient + 6 character-ambient +
+        // 6 rim + global spot). In our run SekaiCharacterAmbientLight total=0 -> the toon's per-character ambient
+        // arrays stay empty -> black silhouettes. If the rig is missing ~2s after live, recreate it (same calls as
+        // StageManager.SetupLightObject) under a DontDestroyOnLoad parent so its Update()s populate the arrays.
+        private bool _lightRigDone;
+        private void EnsureLightRig()
+        {
+            if (_lightRigDone || !_liveActive || _liveT0 < 0f) return;
+            if (Time.unscaledTime - _liveT0 < 2f) return; // let the app's own stage setup settle first
+            _lightRigDone = true;
+            try
+            {
+                int amb = 0, dir = 0, rim = 0, spot = 0;
+                foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.Core.SekaiCharacterAmbientLight>()) if (c != null) amb++;
+                foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.SekaiDirectionalLight>()) if (c != null) dir++;
+                foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.Core.SekaiCharacterRimLight>()) if (c != null) rim++;
+                foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.SekaiGlobalSpotLight>()) if (c != null) spot++;
+                Log("C3i lightRig BEFORE: charAmb=" + amb + " dir=" + dir + " rim=" + rim + " spot=" + spot);
+                if (amb == 0)
+                {
+                    var parentGo = new GameObject("SekaiXR LightRig");
+                    UnityEngine.Object.DontDestroyOnLoad(parentGo);
+                    var parent = parentGo.transform;
+                    try { global::Sekai.Core.GraphicsUtility.CreateDirectionalLight(parent); } catch (Exception e) { Log("C3i dir threw: " + e.Message); }
+                    try { global::Sekai.Core.GraphicsUtility.CreateAmbientLight(parent); } catch (Exception e) { Log("C3i amb threw: " + e.Message); }
+                    try { var gs = global::Sekai.Core.GraphicsUtility.CreateGlobalSpotLight(parent); gs.SetEnabled(true); } catch (Exception e) { Log("C3i spot threw: " + e.Message); }
+                    for (int i = 0; i < 6; i++)
+                    {
+                        try { global::Sekai.Core.GraphicsUtility.CreateCharacterAmbientLight(i, parent); } catch (Exception e) { Log("C3i camb" + i + " threw: " + e.Message); }
+                        try { var rl = global::Sekai.Core.GraphicsUtility.CreateCharacterRimLight(parent); rl.Setup(i, null, 1f); } catch (Exception e) { Log("C3i rim" + i + " threw: " + e.Message); }
+                    }
+                    Log("C3i lightRig CREATED under DontDestroyOnLoad parent (replica of StageManager.SetupLightObject)");
+                }
+                int amb2 = 0; foreach (var c in Resources.FindObjectsOfTypeAll<global::Sekai.Core.SekaiCharacterAmbientLight>()) if (c != null) amb2++;
+                Log("C3i lightRig AFTER: charAmb=" + amb2);
+            }
+            catch (Exception e) { Log("C3i EnsureLightRig threw: " + e.Message); }
+        }
+
+        // C3i framing: the frozen base was captured at the liveCam pose (0,3,-10.5) which is ~10m from the stage,
+        // making characters tiny. Once characters appear, move the base to a close stage-side viewpoint: 3m in
+        // front of the first active character, eye height, looking at it (desktop default spot is "on stage").
+        private bool _framingDone;
+        private void FixFraming()
+        {
+            if (_framingDone || !_liveActive) return;
+            SkinnedMeshRenderer best = null; float bestDist = float.MaxValue;
+            foreach (var s in Resources.FindObjectsOfTypeAll<SkinnedMeshRenderer>())
+            {
+                if (s == null || !s.enabled || !s.gameObject.activeInHierarchy) continue;
+                if (s.bounds.size == Vector3.zero) continue;
+                float d = Vector3.Distance(_basePos, s.bounds.center);
+                if (d < bestDist) { bestDist = d; best = s; }
+            }
+            if (best == null) return;
+            Vector3 cp = best.bounds.center;
+            Vector3 eyePos = cp + (_baseRot * Vector3.back * 3f);
+            eyePos.y = cp.y + 0.4f;
+            _basePos = eyePos;
+            Vector3 look = (cp - eyePos).normalized; look.y = 0f; if (look.sqrMagnitude < 1e-6f) look = Vector3.forward;
+            _baseRot = Quaternion.LookRotation(look, Vector3.up);
+            _framingDone = true;
+            Log("C3i framing: base moved to " + F3(_basePos) + " looking at " + best.name + " (dist " + bestDist.ToString("F1") + ")");
+        }
 
         // Decisive "is the texture content actually on the GPU" probe (this Unity has no Texture.isReadyToDraw):
         // mean>0 => texture has GPU content (so a black result in the eye image is a shader/UV/keyword problem);
