@@ -236,6 +236,9 @@ public static class VRBuildTool
 	// (2) sync with an EXPLICIT active action set (count=1) instead of count=0 "sync all"; (3) FixFraming skips stage
 	// models and picks a CHARACTER (C3i picked stage_model_N_01).
 	private const string OutApkC3j = OutDir + @"\SekaiVL-Quest-C3j.apk";
+	// C3l = C3j + right-stick Y = vertical ascend/descend (world up, clamp 0.3-6m, independent of X snap turn) +
+	// FixFraming prefers Body/Face and skips accessories (C3j picked "Acc" at 8.8m). C3k session recovery kept.
+	private const string OutApkC3l = OutDir + @"\SekaiVL-Quest-C3l.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -1098,6 +1101,38 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C3j build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C3l APK (right stick Y vertical + framing Body/Face)")]
+	public static void BuildAndroidC3l()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2;SEKAI_APPCAM;SEKAI_INPUT"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			if (!d.Contains("SEKAI_APPCAM")) d += ";SEKAI_APPCAM";
+			if (!d.Contains("SEKAI_INPUT")) d += ";SEKAI_INPUT";
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "")
+			     .Replace("SEKAI_CLONECAM;", "").Replace(";SEKAI_CLONECAM", "").Replace("SEKAI_CLONECAM", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_SHADERFB");
+			PlayerPrefs.DeleteKey("SEKAI_LIVEFORWARD");
+			PlayerPrefs.DeleteKey("SEKAI_LIVEBLANK");
+			PlayerPrefs.DeleteKey("SEKAI_SOFTDISABLE");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC3l);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C3l build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C3l build done; defines restored.");
 		}
 	}
 

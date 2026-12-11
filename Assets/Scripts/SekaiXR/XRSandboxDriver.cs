@@ -1913,6 +1913,12 @@ namespace XRSandbox
             Vector3 fwd = _baseRot * Vector3.forward; fwd.y = 0f; if (fwd.sqrMagnitude > 1e-6f) fwd.Normalize();
             Vector3 right = _baseRot * Vector3.right; right.y = 0f; if (right.sqrMagnitude > 1e-6f) right.Normalize();
             _basePos += (fwd * mv.y + right * mv.x) * 1.6f * Time.unscaledDeltaTime;
+            // C3l: right stick Y = vertical ascend/descend (world up), independent of X snap turn.
+            if (Mathf.Abs(tu.y) > 0.15f)
+            {
+                _basePos.y += tu.y * 1.2f * Time.unscaledDeltaTime;
+                _basePos.y = Mathf.Clamp(_basePos.y, 0.3f, 6f);
+            }
             _snapCooldown -= Time.unscaledDeltaTime;
             if (Mathf.Abs(tu.x) > 0.6f && _snapCooldown <= 0f)
             {
@@ -1920,7 +1926,7 @@ namespace XRSandbox
                 _snapCooldown = 0.35f;
                 Log("C3h snap turn " + (tu.x > 0f ? "right" : "left"));
             }
-            if (mv.sqrMagnitude > 0.04f && Time.unscaledTime - _lastStatus > 1f) { _lastStatus = Time.unscaledTime; Log("C3h move stick=" + mv.ToString("F2") + " basePos=" + F3(_basePos)); }
+            if ((mv.sqrMagnitude > 0.04f || Mathf.Abs(tu.y) > 0.15f) && Time.unscaledTime - _lastStatus > 1f) { _lastStatus = Time.unscaledTime; Log("C3h move L=" + mv.ToString("F2") + " RY=" + tu.y.ToString("F2") + " basePos=" + F3(_basePos)); }
         }
 #endif
 
@@ -2002,15 +2008,16 @@ namespace XRSandbox
         private void FixFraming()
         {
             if (_framingDone || !_liveActive) return;
-            SkinnedMeshRenderer best = null; float bestDist = float.MaxValue;
+            SkinnedMeshRenderer best = null; float bestDist = float.MaxValue; int bestScore = -1;
             foreach (var s in Resources.FindObjectsOfTypeAll<SkinnedMeshRenderer>())
             {
                 if (s == null || !s.enabled || !s.gameObject.activeInHierarchy) continue;
                 if (s.bounds.size == Vector3.zero) continue;
                 string sn = s.gameObject != null ? s.gameObject.name : "";
-                if (sn.Contains("stage") || sn.Contains("Stage")) continue; // C3j: skip stage models, pick a CHARACTER
+                if (sn.Contains("stage") || sn.Contains("Stage") || sn.Contains("Acc")) continue; // skip stage models & accessories
+                int score = sn.Contains("Body") ? 3 : (sn.Contains("Face") ? 2 : (sn.Contains("Hair") ? 1 : 0));
                 float d = Vector3.Distance(_basePos, s.bounds.center);
-                if (d < bestDist) { bestDist = d; best = s; }
+                if (score > bestScore || (score == bestScore && d < bestDist)) { bestScore = score; bestDist = d; best = s; }
             }
             if (best == null) return;
             Vector3 cp = best.bounds.center;
