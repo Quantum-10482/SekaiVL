@@ -101,13 +101,9 @@ namespace Sekai.VR
 			{
 				return;
 			}
-			if (FindObjectOfType<VRWorldPanel>() != null)
-			{
-				return;
-			}
-			GameObject go = new GameObject("SekaiVR WorldPanel");
-			UnityEngine.Object.DontDestroyOnLoad(go);
-			go.AddComponent<VRWorldPanel>();
+			// C3r: disabled — the old world-space panel (placed in front of Camera.main, lands on the floor) is replaced
+			// by the new SekaiXR VRWorldMenu (left-menu + controller ray). Do not auto-create it.
+			return;
 		}
 
 		private void AddTitle()

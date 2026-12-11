@@ -545,6 +545,25 @@ namespace XRSandbox
         public static XrGetCurrentInteractionProfileFn GetCurrentInteractionProfileFn;
         public static XrPathToStringFn PathToStringFn;
 
+        // C3r: hand aim pose + trigger(float) for the controller ray UI.
+        public const int XR_TYPE_ACTION_STATE_FLOAT = 24;
+        public const int XR_TYPE_ACTION_SPACE_CREATE_INFO = 38;
+        public const int XR_TYPE_SPACE_LOCATION = 42;
+        public const int XR_ACTION_TYPE_FLOAT_INPUT = 2;
+        public const int XR_ACTION_TYPE_POSE_INPUT = 4;
+        [StructLayout(LayoutKind.Sequential)] public struct XrActionStateFloat
+        { public int type; public IntPtr next; public float currentState; public int changedSinceLastSync; public long lastChangeTime; public int isActive; }
+        [StructLayout(LayoutKind.Sequential)] public struct XrActionSpaceCreateInfo
+        { public int type; public IntPtr next; public ulong action; public ulong subactionPath; public XrPosef poseInActionSpace; }
+        [StructLayout(LayoutKind.Sequential)] public struct XrSpaceLocation
+        { public int type; public IntPtr next; public ulong locationFlags; public XrPosef pose; }
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrCreateActionSpaceFn(ulong session, ref XrActionSpaceCreateInfo info, out ulong space);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrLocateSpaceFn(ulong space, ulong baseSpace, long time, ref XrSpaceLocation location);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)] public delegate int XrGetActionStateFloatFn(ulong session, ref XrActionStateGetInfo getInfo, ref XrActionStateFloat state);
+        public static XrCreateActionSpaceFn CreateActionSpaceFn;
+        public static XrLocateSpaceFn LocateSpaceFn;
+        public static XrGetActionStateFloatFn GetActionStateFloatFn;
+
         public static T Resolve<T>(ulong instance, string name) where T : Delegate
         {
             IntPtr addr;

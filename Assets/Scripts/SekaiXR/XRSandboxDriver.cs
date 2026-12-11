@@ -1438,6 +1438,9 @@ namespace XRSandbox
             OpenXR.GetActionStateBooleanFn = OpenXR.Resolve<OpenXR.XrGetActionStateBooleanFn>(i, "xrGetActionStateBoolean");
             OpenXR.GetCurrentInteractionProfileFn = OpenXR.Resolve<OpenXR.XrGetCurrentInteractionProfileFn>(i, "xrGetCurrentInteractionProfile");
             OpenXR.PathToStringFn = OpenXR.Resolve<OpenXR.XrPathToStringFn>(i, "xrPathToString");
+            OpenXR.CreateActionSpaceFn = OpenXR.Resolve<OpenXR.XrCreateActionSpaceFn>(i, "xrCreateActionSpace");
+            OpenXR.LocateSpaceFn = OpenXR.Resolve<OpenXR.XrLocateSpaceFn>(i, "xrLocateSpace");
+            OpenXR.GetActionStateFloatFn = OpenXR.Resolve<OpenXR.XrGetActionStateFloatFn>(i, "xrGetActionStateFloat");
             bool ok = OpenXR.GetSystemFn != null && OpenXR.CreateSessionFn != null && OpenXR.WaitFrameFn != null && OpenXR.LocateViewsFn != null && OpenXR.EndFrameFn != null;
             Log("instance api resolved ok=" + ok);
             return ok;
@@ -1817,6 +1820,8 @@ namespace XRSandbox
 #if SEKAI_INPUT
         private ulong _actionSet, _actMove, _actTurn, _actMenu, _actA, _actB, _actX, _actY, _actL3;
         private bool _prevA, _prevB, _prevX, _prevY, _prevL3;
+        private ulong _actAimR, _actTrigR, _actGripL, _aimSpace; private bool _prevGripL; // C3r controller ray
+        private Vector3 _rightPos; private Quaternion _rightRot = Quaternion.identity; private float _trigValue;
         private bool _inputReady;
         private IntPtr _syncInfoPtr;
         private float _snapCooldown;
@@ -1849,7 +1854,13 @@ namespace XRSandbox
                 OpenXR.CreateActionFn(_actionSet, ref aY, out _actY);
                 var aL3 = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "recenter", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "Recenter" };
                 OpenXR.CreateActionFn(_actionSet, ref aL3, out _actL3);
-                ulong pMove, pTurn, pMenu, pA, pB, pX, pY, pL3, pProfile;
+                var aAimR = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "aimright", actionType = OpenXR.XR_ACTION_TYPE_POSE_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "AimRight" };
+                OpenXR.CreateActionFn(_actionSet, ref aAimR, out _actAimR);
+                var aTrigR = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "triggerright", actionType = OpenXR.XR_ACTION_TYPE_FLOAT_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "TriggerRight" };
+                OpenXR.CreateActionFn(_actionSet, ref aTrigR, out _actTrigR);
+                var aGripL = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "gripleft", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "GripLeft" };
+                OpenXR.CreateActionFn(_actionSet, ref aGripL, out _actGripL);
+                ulong pMove, pTurn, pMenu, pA, pB, pX, pY, pL3, pAimR, pTrigR, pGripL, pRight, pProfile;
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/thumbstick", out pMove);
                 OpenXR.StringToPathFn(_instance, "/user/hand/right/input/thumbstick", out pTurn);
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/menu/click", out pMenu);
@@ -1858,6 +1869,10 @@ namespace XRSandbox
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/x/click", out pX);
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/y/click", out pY);
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/thumbstick/click", out pL3);
+                OpenXR.StringToPathFn(_instance, "/user/hand/right/input/aim/pose", out pAimR);
+                OpenXR.StringToPathFn(_instance, "/user/hand/right/input/trigger/value", out pTrigR);
+                OpenXR.StringToPathFn(_instance, "/user/hand/left/input/squeeze/click", out pGripL);
+                OpenXR.StringToPathFn(_instance, "/user/hand/right", out pRight);
                 OpenXR.StringToPathFn(_instance, "/interaction_profiles/oculus/touch_controller", out pProfile);
                 var binds = new[]
                 {
@@ -1869,6 +1884,9 @@ namespace XRSandbox
                     new OpenXR.XrActionSuggestedBinding { action = _actX, binding = pX },
                     new OpenXR.XrActionSuggestedBinding { action = _actY, binding = pY },
                     new OpenXR.XrActionSuggestedBinding { action = _actL3, binding = pL3 },
+                    new OpenXR.XrActionSuggestedBinding { action = _actAimR, binding = pAimR },
+                    new OpenXR.XrActionSuggestedBinding { action = _actTrigR, binding = pTrigR },
+                    new OpenXR.XrActionSuggestedBinding { action = _actGripL, binding = pGripL },
                 };
                 int sz = Marshal.SizeOf(typeof(OpenXR.XrActionSuggestedBinding));
                 IntPtr pb = Marshal.AllocHGlobal(sz * binds.Length);
@@ -1885,6 +1903,17 @@ namespace XRSandbox
                 _syncInfoPtr = Marshal.AllocHGlobal(Marshal.SizeOf(typeof(OpenXR.XrActionsSyncInfo)));
                 Marshal.StructureToPtr(new OpenXR.XrActionsSyncInfo { type = OpenXR.XR_TYPE_ACTIONS_SYNC_INFO }, _syncInfoPtr, false);
                 _inputReady = (r == 0);
+                // C3r: create the right-hand aim action space (controller ray origin/pose).
+                if (r == 0)
+                {
+                    try
+                    {
+                        var asci = new OpenXR.XrActionSpaceCreateInfo { type = OpenXR.XR_TYPE_ACTION_SPACE_CREATE_INFO, action = _actAimR, subactionPath = pRight, poseInActionSpace = new OpenXR.XrPosef { orientation = new OpenXR.XrQuaternionf { w = 1f } } };
+                        int rs = OpenXR.CreateActionSpaceFn(_session, ref asci, out _aimSpace);
+                        Log("C3r xrCreateActionSpace(aimR)=" + OpenXR.ResultName(rs) + " space=" + _aimSpace);
+                    }
+                    catch (Exception e) { Log("C3r aim space threw: " + e.Message); }
+                }
                 // Confirm the runtime actually bound the Oculus touch profile (isActive=0 => bindings not applied).
                 try
                 {
@@ -2020,10 +2049,41 @@ namespace XRSandbox
             _spotIdx = idx; _basePos = _spotPos[idx]; _baseRot = _spotRot[idx];
             Log("C3m spot -> " + idx + " " + _spotLabel[idx] + " basePos=" + F3(_basePos));
         }
+        private void LocateRightHand()
+        {
+            if (_aimSpace != 0UL && OpenXR.LocateSpaceFn != null)
+            {
+                try
+                {
+                    var loc = new OpenXR.XrSpaceLocation { type = OpenXR.XR_TYPE_SPACE_LOCATION };
+                    if (OpenXR.LocateSpaceFn(_aimSpace, _locSpace, _predictedTime, ref loc) == 0 && (loc.locationFlags & 1UL) != 0UL)
+                    {
+                        var p = loc.pose.position; var q = loc.pose.orientation;
+                        _rightPos = _basePos + _baseRot * new Vector3(p.x, p.y, -p.z);
+                        _rightRot = _baseRot * new Quaternion(-q.x, -q.y, q.z, q.w);
+                    }
+                }
+                catch { }
+            }
+            _trigValue = 0f;
+            try
+            {
+                var gi = new OpenXR.XrActionStateGetInfo { type = OpenXR.XR_TYPE_ACTION_STATE_GET_INFO, action = _actTrigR, subactionPath = 0 };
+                var st = new OpenXR.XrActionStateFloat { type = OpenXR.XR_TYPE_ACTION_STATE_FLOAT };
+                if (OpenXR.GetActionStateFloatFn(_session, ref gi, ref st) == 0 && st.isActive != 0) _trigValue = st.currentState;
+            }
+            catch { }
+        }
         private void InputButtons()
         {
             if (!_inputReady || !_liveActive) return;
-            if (ReadBoolEdge(_actMenu, ref _prevMenu)) { _vrMenu?.Toggle(); Log("C3q menu toggle -> " + (_vrMenu != null ? _vrMenu.Shown : false)); }
+            LocateRightHand();
+            // Menu toggle: left Menu (may be system-reserved) OR left grip (reliable fallback).
+            bool menuPressed = ReadBoolEdge(_actMenu, ref _prevMenu);
+            if (menuPressed) Log("C3r menu key(event) pressed");
+            if (ReadBoolEdge(_actGripL, ref _prevGripL)) { Log("C3r left grip pressed (menu fallback)"); menuPressed = true; }
+            if (menuPressed) { _vrMenu?.Toggle(); Log("C3r menu toggle -> " + (_vrMenu != null ? _vrMenu.Shown : false)); }
+            if (_vrMenu != null) _vrMenu.SetPointer(_rightPos, _rightRot, _trigValue);
             BuildQuestSpots();
             // Desktop VR parity (ReSekaiVR.HandleControllers): right B (SteamVR AppMenu)=NextSpot, left L3
             // (SteamVR touchpad)=Recenter, right A=Pause, left X (SteamVR left A)=Seek-, left Y (=AppMenu)=Seek+.
@@ -2033,42 +2093,24 @@ namespace XRSandbox
             if (ReadBoolEdge(_actX, ref _prevX)) { DoSeek(-10000); }
             if (ReadBoolEdge(_actY, ref _prevY)) { DoSeek(+10000); }
         }
-        // Wire real pause/seek to the app's LiveState (VLPlayerController.PerformanceManager.CurrentState).
-        // LiveState.Pause() stops audio + pauses the timeline; Resume(ms) resumes; SeekTo(ms,true) seeks.
-        private bool _livePaused; private long _livePausedAtMs;
-        private global::Sekai.Core.VirtualLive.LiveState CurrentLive()
-        {
-            try
-            {
-                var vlc = FindObjectOfType<global::Sekai.VLPlayer.VLPlayerController>();
-                if (vlc == null || vlc.PerformanceManager == null) return null;
-                return vlc.PerformanceManager.CurrentState as global::Sekai.Core.VirtualLive.LiveState;
-            }
-            catch { return null; }
-        }
+        // C3r: use the app's AUTHORITATIVE controls (VLPlayerController is external-clock-driven; the Clock must be
+        // seeked, not just LiveState, or every frame re-syncs back). TogglePause()/Seek() move clock+audio+timeline.
+        private global::Sekai.VLPlayer.VLPlayerController Player2() { try { return FindObjectOfType<global::Sekai.VLPlayer.VLPlayerController>(); } catch { return null; } }
         private void DoPause()
         {
-            try
-            {
-                var ls = CurrentLive();
-                if (ls == null) { Log("C3n A=Pause: current state not LiveState (MC?) — ignored"); return; }
-                if (!_livePaused) { long t; if (ls.TryGetAudioTimeMs(out t)) _livePausedAtMs = t; ls.Pause(); _livePaused = true; Log("C3n A=Pause -> LiveState.Pause() @" + _livePausedAtMs + "ms"); }
-                else { ls.Resume(_livePausedAtMs); _livePaused = false; Log("C3n A=Resume -> LiveState.Resume(" + _livePausedAtMs + ")"); }
-            }
-            catch (Exception e) { Log("C3n Pause threw: " + e.Message); }
+            try { var vlc = Player2(); if (vlc == null) { Log("C3r Pause: no VLPlayerController"); return; } vlc.TogglePause(); Log("C3r A=TogglePause -> paused=" + (vlc.Clock != null ? vlc.Clock.IsPaused : false)); }
+            catch (Exception e) { Log("C3r Pause threw: " + e.Message); }
         }
         private void DoSeek(int deltaMs)
         {
             try
             {
-                var ls = CurrentLive();
-                if (ls == null) { Log("C3n X/Y=Seek: current state not LiveState (MC?) — ignored"); return; }
-                long t; if (!ls.TryGetAudioTimeMs(out t)) { Log("C3n Seek: no audio time"); return; }
-                long target = System.Math.Max(0L, t + deltaMs);
-                ls.SeekTo(target, true);
-                Log("C3n " + (deltaMs > 0 ? "Y=Seek+10s" : "X=Seek-10s") + " -> " + target + "ms");
+                var vlc = Player2(); if (vlc == null) { Log("C3r Seek: no VLPlayerController"); return; }
+                long cur = vlc.CurrentLiveElapsedTime; long target = System.Math.Max(0L, cur + deltaMs);
+                vlc.Seek(target);
+                Log("C3r " + (deltaMs > 0 ? "Y=Seek+10s" : "X=Seek-10s") + " " + cur + " -> " + target);
             }
-            catch (Exception e) { Log("C3n Seek threw: " + e.Message); }
+            catch (Exception e) { Log("C3r Seek threw: " + e.Message); }
         }
 #endif
 

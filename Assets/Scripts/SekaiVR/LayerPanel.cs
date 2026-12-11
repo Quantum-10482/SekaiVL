@@ -37,7 +37,7 @@ namespace Sekai.VR
 		// UNFROZEN 2026-12-09: user wants our own layer panel now (not waiting for official mobile).
 		// This OnGUI panel runs the toggle-apply logic on every platform; on Android it draws no UI
 		// (the world-space VRWorldPanel is the Quest UI) — see OnGUI's platform gate.
-		public static readonly bool AutoInstallEnabled = true;
+		public static readonly bool AutoInstallEnabled = false; // C3r: replaced by VRWorldMenu; disable old in-scene panel
 
 		[RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
 		private static void Bootstrap()
