@@ -44,6 +44,15 @@ namespace XRSandbox
 
         public void SetPointer(Vector3 pos, Quaternion rot, float trigger) { _ptrPos = pos; _ptrRot = rot; _trig = trigger; }
 
+        // C3z: hold the panel in the LEFT hand like a tablet (offset from the grip), angled to face the head so it's readable.
+        public void FollowLeftHand(Vector3 leftPos, Quaternion leftRot, Vector3 headPos)
+        {
+            if (_canvas == null) return;
+            _canvas.transform.position = leftPos + leftRot * new Vector3(0f, 0.05f, 0.10f);
+            Vector3 dir = headPos - _canvas.transform.position;
+            if (dir.sqrMagnitude < 1e-4f) dir = leftRot * Vector3.forward;
+            _canvas.transform.rotation = Quaternion.LookRotation(dir.normalized, Vector3.up);
+        }
         // C3y: place the panel in front of an explicit head pose (driver supplies frozenBase∘XR head), not cam.transform.
         public void PlaceInFront(Vector3 headPos, Vector3 headFwd)
         {

@@ -1833,6 +1833,7 @@ namespace XRSandbox
         private ulong _actionSet, _actMove, _actTurn, _actMenu, _actA, _actB, _actX, _actY, _actL3;
         private bool _prevA, _prevB, _prevX, _prevY, _prevL3;
         private ulong _actAimR, _actTrigR, _actGripL, _aimSpace; private bool _prevGripL; // C3r controller ray
+        private ulong _actGripPoseL, _leftSpace; private Vector3 _leftPos; private Quaternion _leftRot = Quaternion.identity; private bool _leftValid; // C3z left-hand tablet
         private Vector3 _rightPos; private Quaternion _rightRot = Quaternion.identity; private float _trigValue; private bool _rightValid;
         private bool _inputReady;
         private IntPtr _syncInfoPtr;
@@ -1870,6 +1871,8 @@ namespace XRSandbox
                 OpenXR.CreateActionFn(_actionSet, ref aAimR, out _actAimR);
                 var aTrigR = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "triggerright", actionType = OpenXR.XR_ACTION_TYPE_FLOAT_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "TriggerRight" };
                 OpenXR.CreateActionFn(_actionSet, ref aTrigR, out _actTrigR);
+                var aGripPoseL = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "gripleftpose", actionType = OpenXR.XR_ACTION_TYPE_POSE_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "GripLeftPose" };
+                OpenXR.CreateActionFn(_actionSet, ref aGripPoseL, out _actGripPoseL);
                 ulong pMove, pTurn, pMenu, pA, pB, pX, pY, pL3, pAimR, pTrigR, pRight, pProfile;
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/thumbstick", out pMove);
                 OpenXR.StringToPathFn(_instance, "/user/hand/right/input/thumbstick", out pTurn);
@@ -1882,6 +1885,9 @@ namespace XRSandbox
                 OpenXR.StringToPathFn(_instance, "/user/hand/right/input/aim/pose", out pAimR);
                 OpenXR.StringToPathFn(_instance, "/user/hand/right/input/trigger/value", out pTrigR);
                 OpenXR.StringToPathFn(_instance, "/user/hand/right", out pRight);
+                ulong pGripPoseL, pLeft;
+                OpenXR.StringToPathFn(_instance, "/user/hand/left/input/grip/pose", out pGripPoseL);
+                OpenXR.StringToPathFn(_instance, "/user/hand/left", out pLeft);
                 OpenXR.StringToPathFn(_instance, "/interaction_profiles/oculus/touch_controller", out pProfile);
                 var binds = new[]
                 {
@@ -1895,6 +1901,7 @@ namespace XRSandbox
                     new OpenXR.XrActionSuggestedBinding { action = _actL3, binding = pL3 },
                     new OpenXR.XrActionSuggestedBinding { action = _actAimR, binding = pAimR },
                     new OpenXR.XrActionSuggestedBinding { action = _actTrigR, binding = pTrigR },
+                    new OpenXR.XrActionSuggestedBinding { action = _actGripPoseL, binding = pGripPoseL },
                 };
                 int sz = Marshal.SizeOf(typeof(OpenXR.XrActionSuggestedBinding));
                 IntPtr pb = Marshal.AllocHGlobal(sz * binds.Length);
@@ -1919,6 +1926,9 @@ namespace XRSandbox
                         var aimAsci = new OpenXR.XrActionSpaceCreateInfo { type = OpenXR.XR_TYPE_ACTION_SPACE_CREATE_INFO, action = _actAimR, subactionPath = pRight, poseInActionSpace = new OpenXR.XrPosef { orientation = new OpenXR.XrQuaternionf { w = 1f } } };
                         int rs = OpenXR.CreateActionSpaceFn(_session, ref aimAsci, out _aimSpace);
                         Log("C3r xrCreateActionSpace(aimR)=" + OpenXR.ResultName(rs) + " space=" + _aimSpace);
+                        var leftAsci = new OpenXR.XrActionSpaceCreateInfo { type = OpenXR.XR_TYPE_ACTION_SPACE_CREATE_INFO, action = _actGripPoseL, subactionPath = pLeft, poseInActionSpace = new OpenXR.XrPosef { orientation = new OpenXR.XrQuaternionf { w = 1f } } };
+                        int rl2 = OpenXR.CreateActionSpaceFn(_session, ref leftAsci, out _leftSpace);
+                        Log("C3z xrCreateActionSpace(gripL)=" + OpenXR.ResultName(rl2) + " space=" + _leftSpace);
                     }
                     catch (Exception e) { Log("C3r aim space threw: " + e.Message); }
                 }
@@ -2094,15 +2104,34 @@ namespace XRSandbox
             pos = _basePos + _baseRot * xp;
             fwd = _baseRot * xr * Vector3.forward;
         }
+        private void LocateLeftHand()
+        {
+            _leftValid = false;
+            if (_leftSpace == 0UL || OpenXR.LocateSpaceFn == null) return;
+            try
+            {
+                var loc = new OpenXR.XrSpaceLocation { type = OpenXR.XR_TYPE_SPACE_LOCATION };
+                if (OpenXR.LocateSpaceFn(_leftSpace, _locSpace, _predictedTime, ref loc) == 0 && (loc.locationFlags & 1UL) != 0UL)
+                {
+                    _leftValid = true;
+                    var p = loc.pose.position; var q = loc.pose.orientation;
+                    _leftPos = _basePos + _baseRot * new Vector3(p.x, p.y, -p.z);
+                    _leftRot = _baseRot * new Quaternion(-q.x, -q.y, q.z, q.w);
+                }
+            }
+            catch { }
+        }
         private void InputButtons()
         {
             if (!_inputReady || !_liveActive) return;
             LocateRightHand();
+            LocateLeftHand();
             // Menu toggle: left Menu button (/user/hand/left/input/menu/click). C3q proved this event fires.
             bool menuPressed = ReadBoolEdge(_actMenu, ref _prevMenu);
             if (menuPressed) Log("C3r menu key(event) pressed");
-            if (menuPressed) { _vrMenu?.Toggle(); if (_vrMenu != null && _vrMenu.Shown) { HeadWorld(out var hp, out var hf); _vrMenu.PlaceInFront(hp, hf); Log("C3y menu opened at head " + F3(hp)); } Log("C3r menu toggle -> " + (_vrMenu != null ? _vrMenu.Shown : false)); }
+            if (menuPressed) { _vrMenu?.Toggle(); Log("C3y menu toggle -> " + (_vrMenu != null ? _vrMenu.Shown : false) + " leftValid=" + _leftValid + " leftPos=" + F3(_leftPos)); }
             if (_vrMenu != null) _vrMenu.SetPointer(_rightPos, _rightRot, _trigValue);
+            if (_vrMenu != null && _vrMenu.Shown && _leftValid) { HeadWorld(out var hp, out var _); _vrMenu.FollowLeftHand(_leftPos, _leftRot, hp); }
             if (_handProxy != null)
             {
                 bool show = _vrMenu != null && _vrMenu.Shown;
