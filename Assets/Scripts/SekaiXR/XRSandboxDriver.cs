@@ -40,9 +40,9 @@ namespace XRSandbox
         private GameObject _marker; // C1f: guaranteed dead-center parallax marker to separate "no geometry" from "frustum miss"
 
         // ---- C2 (live) ----
-        private int _c2AutoVlId;          // >0 => auto-enter this virtual live (pref SEKAI_AUTOVL_ID, default 0 = off)
-        private bool _enterRequested;     // one-shot guard for the async enter
-        private bool _liveActive;         // eye cams switched to SekaiRendererLive + live culling mask
+        private int _enterAttempts;         // auto-enter attempt counter (cap 3)
+        private float _nextEnterTime;       // backoff timestamp between attempts
+        private bool _liveActive;           // eye cams switched to SekaiRendererLive + live culling mask
         private float _autoEnterDelay = 6f;
 
         // ---- per-frame located raw views (native coords, for the layer) ----
@@ -527,18 +527,21 @@ namespace XRSandbox
             }
         }
 
-        // C2: fire-and-forget auto-enter via the app's own (offline) boot path, gated by pref SEKAI_AUTOVL_ID.
+        // C2: auto-enter via the app's own boot path (gated by pref/define). BACKOFF: at most 3 attempts, >=8s apart,
+        // never every-frame (per-frame Setup retry was the suspected cause of the synthetic-stage GL_INVALID spike).
         private void TryAutoEnter()
         {
-            if (_enterRequested) return;
-            _enterRequested = true;
+            if (_liveActive || _enterAttempts >= 3 || Time.unscaledTime < _nextEnterTime) return;
             int defId = 0;
 #if SEKAI_C2
-            defId = 531;   // C2 build default: auto-enter vl 531 (user verified-played => cache-complete)
+            defId = 498;   // C2 build default: auto-enter vl 498 (6th Anniversary スペシャルソロライブ 雫, musicId 429; user verified-played)
 #endif
             int id = PlayerPrefs.GetInt("SEKAI_AUTOVL_ID", defId);
-            if (id <= 0) { Log("C2 auto-enter off (SEKAI_AUTOVL_ID<=0)"); return; }
-            EnterLiveAsync(id);   // async UniTaskVoid -> fire-and-forget (no .Forget needed on UniTaskVoid)
+            if (id <= 0) return;
+            _enterAttempts++;
+            _nextEnterTime = Time.unscaledTime + 8f;
+            Log("auto-enter attempt " + _enterAttempts + " vl=" + id);
+            EnterLiveAsync(id);   // async UniTaskVoid -> fire-and-forget
         }
 
         private async UniTaskVoid EnterLiveAsync(int id)
@@ -547,13 +550,13 @@ namespace XRSandbox
             {
                 var bootData = new global::Sekai.VirtualLiveBootData { IncludeAudienceAvatars = false };
                 bool ok = await bootData.Setup(id, 0, false);
-                if (!ok) { Err("VirtualLiveBootData.Setup(" + id + ") false (entrance/performance_data missing offline)"); _enterRequested = false; return; }
+                if (!ok) { Err("VirtualLiveBootData.Setup(" + id + ") false (entrance/performance_data not present; needs online fetch)"); return; }
                 global::Sekai.VirtualLiveBootData.ActiveBootData = bootData;
                 global::Sekai.Core.EntryPoint.PlayMode = global::Sekai.Core.PlayMode.SuperVirtualLive;
                 CP.SingletonMonoBehaviour<global::Sekai.SceneManager>.Instance.RequestScene(global::Sekai.SceneManager.Scene.Core);
                 Log("C2 auto-enter vl=" + id + " -> RequestScene(Core)");
             }
-            catch (Exception e) { Err("auto-enter threw: " + e); _enterRequested = false; }
+            catch (Exception e) { Err("auto-enter threw: " + e); }
         }
 
         // When a live is up: retarget eye cams to SekaiRendererLive (single-view per-eye) + the live camera's

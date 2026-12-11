@@ -78,6 +78,9 @@ public static class VRBuildTool
 	// must NOT GL-spam (it did under Unity XR multiview; raw OpenXR is single-view). Runtime also surfaces any
 	// still-missing bundle by name.
 	private const string OutApkC2 = OutDir + @"\SekaiVL-Quest-C2.apk";
+	// C2b = C2 but auto-enter vl 498 (the actually-played one; 531 doesn't exist in master) + auto-enter BACKOFF
+	// (3 attempts / 8s apart) to stop the per-frame Setup retry that spiked GL_INVALID in the synthetic stage.
+	private const string OutApkC2b = OutDir + @"\SekaiVL-Quest-C2b.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -323,6 +326,29 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2 build done; defines restored (manual git-checkout ProjectSettings to be safe).");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2b APK (auto-enter live 498 + backoff)")]
+	public static void BuildAndroidC2b()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d);
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2b);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2b build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2b build done; defines restored.");
 		}
 	}
 
