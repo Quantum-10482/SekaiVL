@@ -169,6 +169,11 @@ public static class VRBuildTool
 	// (_liveCalls) -> verify_src_NN.png (source before blit) + verify_dst_NN.png (eye RT after blit); enumerate ALL
 	// _ColorBuffer* RTs (front/back pages) once. Pins whether the source is empty at blit time vs blit not writing.
 	private const string OutApkC2x = OutDir + @"\SekaiVL-Quest-C2x.apk";
+	// C2y = C2x + (a) skip SekaiBuffer.ReleaseMRT while the raw-OpenXR manual driver is in live (ManualNoRelease),
+	// (b) per-frame srcTex.IsCreated() + native-id + SekaiRenderer.SetupCount + live-instance-id log, verify_src
+	// widened to first 6 live calls. Pins whether the _ColorBuffer is freed/recreated between frames (the "frame-3
+	// empty" symptom) vs Sekai genuinely not drawing.
+	private const string OutApkC2y = OutDir + @"\SekaiVL-Quest-C2y.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -607,6 +612,34 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2x build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2y APK (skip ReleaseMRT + IsCreated/native-id forensic)")]
+	public static void BuildAndroidC2y()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_SHADERFB");
+			PlayerPrefs.DeleteKey("SEKAI_LIVEFORWARD");
+			PlayerPrefs.DeleteKey("SEKAI_LIVEBLANK");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2y);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2y build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2y build done; defines restored.");
 		}
 	}
 

@@ -652,6 +652,8 @@ namespace XRSandbox
         private int _fallbackSwapped, _fallbackHidden;
         private float _lastBlitSrcLog;
         private int _liveCalls;                 // C2x: count eye renders AFTER live (verify on first 3)
+        private int _prevLiveInstId;            // C2y: prev SekaiRenderer Setup instance id
+        private uint _prevSrcNative;            // C2y: prev resolved _ColorBuffer native ptr
         private uint _prevColorBufNative;       // C2x: delay-one-frame blit source (last frame's _ColorBuffer)
         private bool _enumeratedColorBufs;
         private void ApplySekaiShaderFallback()
@@ -736,6 +738,8 @@ namespace XRSandbox
             // XR world origin my eye cams sat at). Hide synthetic cubes so they don't contaminate the eye image.
             _liveCam = liveCam;
             _liveCalls = 0; _enumeratedColorBufs = false;   // C2x: fresh verify window at live entry
+            global::Sekai.Rendering.SekaiRenderer.ManualNoRelease = true; // C2y: keep _ColorBuffer alive across renderer Dispose
+            _prevLiveInstId = 0; _prevSrcNative = 0;
             // C2p: freeze base = liveCam pose at entry (one-shot). After this, eye cams compose XR head on THIS
             // fixed base, so the stage is world-locked and the user can walk/turn/lean freely.
             if (!_baseCaptured) { _basePos = liveCam.transform.position; _baseRot = liveCam.transform.rotation; _baseCaptured = true; }
@@ -1006,19 +1010,24 @@ namespace XRSandbox
                 var sh = global::Sekai.Rendering.SekaiRenderer.LastColorAttachmentStatic;
                 srcTex = sh != null ? sh.rt : null; fromStatic = srcTex != null;
             }
-            Log("C2x liveCall=" + _liveCalls + " srcTexNull=" + (srcTex == null) + " fromStatic=" + fromStatic +
-                " srcName=" + (srcTex != null ? srcTex.name : "-") + " prevBufValid=" + (_prevColorBufNative != 0));
+            uint sN0 = srcTex != null ? (uint)(srcTex.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL) : 0u;
+            bool srcCreated = srcTex != null && srcTex.IsCreated();
+            Log("C2y liveCall=" + _liveCalls + " srcTexNull=" + (srcTex == null) + " fromStatic=" + fromStatic +
+                " srcName=" + (srcTex != null ? srcTex.name : "-") + " srcCreated=" + srcCreated +
+                " sN=" + sN0 + " prevSN=" + _prevSrcNative + " setupCnt=" + global::Sekai.Rendering.SekaiRenderer.SetupCount +
+                " rendInst=" + global::Sekai.Rendering.SekaiRenderer.LiveInstanceID + " prevInst=" + _prevLiveInstId);
+            _prevSrcNative = sN0; _prevLiveInstId = global::Sekai.Rendering.SekaiRenderer.LiveInstanceID;
             uint sN = srcTex != null ? (uint)(srcTex.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL) : 0u;
             uint dN = (uint)(rt.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
-            // verify (first 3 live calls): read SOURCE before blit, then DST after blit.
-            if (_liveCalls <= 3 && _pngDir != null && srcTex != null) SaveRtPng(srcTex, "verify_src_" + _liveCalls.ToString("D2") + ".png");
+            // verify (first 6 live calls): read SOURCE before blit, then DST after blit.
+            if (_liveCalls <= 6 && _pngDir != null && srcTex != null) SaveRtPng(srcTex, "verify_src_" + _liveCalls.ToString("D2") + ".png");
             if (sN != 0)
             {
                 string e;
                 bool okb = GLES.BlitRgba(sN, dN, rt.width, rt.height, out e);
                 if (!okb) LogThrottled("C2x blit failed: " + e);
             }
-            if (_liveCalls <= 3 && _pngDir != null) SaveRtPng(rt, "verify_dst_" + _liveCalls.ToString("D2") + ".png");
+            if (_liveCalls <= 6 && _pngDir != null) SaveRtPng(rt, "verify_dst_" + _liveCalls.ToString("D2") + ".png");
             _prevColorBufNative = sN;   // for delay-one-frame experiment
         }
 

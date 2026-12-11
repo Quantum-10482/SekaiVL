@@ -204,6 +204,8 @@ namespace Sekai.Rendering
 		// C2r: last composed color RT (set during Setup) for the VR driver to blit into eye RTs.
 		public static global::UnityEngine.Rendering.RTHandle LastColorAttachmentStatic;
 		public static int SetupCount; // C2s evidence
+		public static int LiveInstanceID; // C2y: instance id of the SekaiRenderer that last ran Setup (detects renderer recreation)
+		public static bool ManualNoRelease; // C2y: when raw-OpenXR manual stereo is active, skip per-Dispose ReleaseMRT so _ColorBuffer survives
 
 		internal global::UnityEngine.Material BlitMaterial => m_BlitMaterial;
 
@@ -388,7 +390,7 @@ namespace Sekai.Rendering
 			m_DrawOffscreenUIPass?.Dispose();
 			m_DrawOverlayUIPass?.Dispose();
 			m_XRTargetHandleAlias?.Release();
-			SekaiBuffer?.ReleaseMRT();
+			if (!ManualNoRelease) SekaiBuffer?.ReleaseMRT();
 			ReleaseRenderTargets();
 			base.Dispose(disposing: false);
 			global::UnityEngine.Rendering.CoreUtils.Destroy(m_BlitMaterial);
@@ -653,8 +655,9 @@ namespace Sekai.Rendering
 			// C2s evidence: count Setup calls so the VR driver can tell whether manual liveCam.Render() actually
 			// drives SekaiRenderer (if this stalls, manual Render of a disabled cam isn't running the pipeline).
 			SetupCount++;
+			LiveInstanceID = GetInstanceID(); // C2y: if this changes across live frames, the renderer instance is being recreated (Dispose->ReleaseMRT)
 			if (SetupCount % 120 == 1)
-				global::UnityEngine.Debug.Log("[XRsb] SekaiRenderer.Setup count=" + SetupCount + " cam=" + renderingData.cameraData.camera.name);
+				global::UnityEngine.Debug.Log("[XRsb] SekaiRenderer.Setup count=" + SetupCount + " inst=" + LiveInstanceID + " cam=" + renderingData.cameraData.camera.name);
 			int num26 = default;
 			bool flag12 = default;
 			int num18 = default;
