@@ -289,6 +289,7 @@ namespace XRSandbox
             if (_hasPose) ApplyEyeCameras();
             MaybeDump();
             LiveDump();   // C2l: capture eye images during live too
+            LiveForensics(); // C2cc: time-based _ColorBuffer dump + material/texture census (6s/12s/20s after live)
 
             // C1e unconditional status probe (runs even if _hasPose false, so we can tell whether ApplyEyeCameras
             // was ever reached). Throttled.
@@ -768,6 +769,7 @@ namespace XRSandbox
                 break;
             }
             _liveActive = true;
+            _liveT0 = Time.unscaledTime; _forensicStage = 0; // C2cc: time-based forensics anchor
             Log("LIVE detected -> eye cams idx=" + idx + " culling=0x" + liveCam.cullingMask.ToString("X") +
                 " base=liveCam pos=(" + sp.x.ToString("F2") + "," + sp.y.ToString("F2") + "," + sp.z.ToString("F2") + ")" +
                 " firstChar=" + firstChar + " dist=" + dist.ToString("F2") + " synthHidden=" + (_synthetic != null ? _synthetic.Count : 0));
@@ -1526,6 +1528,48 @@ namespace XRSandbox
             _nextLiveDump = Time.unscaledTime + 10f;
             _liveDumpCount++;
             DumpPair("sb_live_", _liveDumpCount);
+        }
+
+        // C2cc: the eye-RT PNG dumps can be black (main-thread GLES blit no-ops with egl=0), and early live frames
+        // are intro-black. Sample the TRUE source _ColorBuffer + a material/texture census at fixed times after
+        // live entry (6/12/20s) to catch the "background + triangle effects but no textured characters" state.
+        private float _liveT0 = -1f;
+        private int _forensicStage;
+        private void LiveForensics()
+        {
+            if (!_liveActive || _pngDir == null || _liveT0 < 0f) return;
+            float[] marks = { 6f, 12f, 20f };
+            if (_forensicStage >= marks.Length) return;
+            float el = Time.unscaledTime - _liveT0;
+            if (el < marks[_forensicStage]) return;
+            int sec = (int)marks[_forensicStage];
+            _forensicStage++;
+            RenderTexture cb = ResolveSekaiColorRT(_eyeW, _eyeH);
+            if (cb != null) { SaveRtPng(cb, "cb_" + sec + "s.png"); Log("C2cc +" + sec + "s _ColorBuffer dumped " + cb.width + "x" + cb.height); }
+            else Log("C2cc +" + sec + "s _ColorBuffer NULL");
+            int n = 0;
+            var sb = new StringBuilder("[XRsb] C2cc +" + sec + "s materials: ");
+            foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>())
+            {
+                if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                var mats = r.sharedMaterials;
+                if (mats == null) continue;
+                foreach (var m in mats)
+                {
+                    if (m == null || m.shader == null) continue;
+                    string shn = m.shader.name;
+                    if (!shn.Contains("Sekai")) continue;
+                    if (n >= 24) break;
+                    bool hasMain = m.HasProperty("_MainTex");
+                    var tex = hasMain ? m.GetTexture("_MainTex") : null;
+                    sb.Append("[").Append(r.GetType().Name).Append(" ").Append(r.name).Append(" mat=").Append(m.name)
+                      .Append(" sh=").Append(shn).Append(" mainTex=").Append(hasMain ? (tex != null ? tex.name : "NULL") : "noProp")
+                      .Append(tex != null ? " " + tex.width + "x" + tex.height : "").Append("] ");
+                    n++;
+                }
+                if (n >= 24) break;
+            }
+            Log(sb.Append("total=").Append(n).ToString());
         }
 
         private void DumpPair(string prefix, int id)

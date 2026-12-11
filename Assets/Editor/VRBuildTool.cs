@@ -187,6 +187,11 @@ public static class VRBuildTool
 	// (camera color A/B, ReSekaiDisplay, player.RenderTexture, ...) holds the full Sekai picture, since C2aa showed
 	// _ColorBuffer/_BrightnessBuffer/_CameraColorAttachmentA ALL black at char-active frames.
 	private const string OutApkC2bb = OutDir + @"\SekaiVL-Quest-C2bb.apk";
+	// C2cc = C2bb + time-based forensics: at +6s/+12s/+20s after live entry dump the TRUE source _ColorBuffer
+	// (cb_<sec>s.png; eye-RT dumps can be black due to main-thread blit) + a material/texture census of active
+	// Sekai renderers (shader name, _MainTex bound?, texture size). Tests "bg+triangle effects but no textured
+	// characters" (user saw bg+effects on device) = texture sampling / material binding in Sekai shaders.
+	private const string OutApkC2cc = OutDir + @"\SekaiVL-Quest-C2cc.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -739,6 +744,35 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2bb build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2cc APK (time-based ColorBuffer + material/texture census)")]
+	public static void BuildAndroidC2cc()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_SHADERFB");
+			PlayerPrefs.DeleteKey("SEKAI_LIVEFORWARD");
+			PlayerPrefs.DeleteKey("SEKAI_LIVEBLANK");
+			PlayerPrefs.DeleteKey("SEKAI_SOFTDISABLE");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2cc);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2cc build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2cc build done; defines restored.");
 		}
 	}
 
