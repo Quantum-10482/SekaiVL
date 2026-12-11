@@ -2,6 +2,7 @@
 // render thread (hidden trigger camera OnPostRender) owns every GL-touching OpenXR call (session create,
 // Begin/EndFrame, swapchain acquire + glBlitFramebuffer submit). Pure C# P/Invoke, zero native Unity plugin.
 using System;
+using System.Collections;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -86,6 +87,33 @@ namespace XRSandbox
             Log("render-event ptr=0x" + _renderEventPtr.ToInt64().ToString("X"));
             try { MainInit(); }
             catch (Exception e) { Err("MainInit threw: " + e); }
+            StartCoroutine(EndOfFrameLoop()); // C3b: render+submit at WaitForEndOfFrame (ReSekaiVR timing), not LateUpdate
+        }
+
+        // C3b (ReSekaiVR RenderLoop replica): render the eyes at END OF FRAME (after Unity's camera pass), then
+        // issue the render-thread submit LAST so it reads the RTs filled this frame. Eval: LateUpdate timing was a
+        // real difference vs the working desktop recipe.
+        private IEnumerator EndOfFrameLoop()
+        {
+            var eof = new WaitForEndOfFrame();
+            while (true)
+            {
+                yield return eof;
+                if (_probe1Frames > 0)
+                {
+                    int idx = 3 - _probe1Frames; _probe1Frames--;
+                    if (_liveCamOrigTarget != null) { SaveRtPng(_liveCamOrigTarget, "probe1_appcam_" + idx + ".png"); Log("C3b probe1 saved " + idx + " (app cam own render)"); }
+                    else Log("C3b probe1 frame " + idx + " but app target null");
+                    if (_probe1Frames == 0 && _liveCam != null)
+                    {
+                        _liveCam.enabled = false;
+                        if (_liveCamOrigTarget != null) _liveCam.targetTexture = _liveCamOrigTarget;
+                        Log("C3b probe1 END -> back to manual per-eye");
+                    }
+                }
+                else if (_hasPose) ApplyEyeCameras();
+                if (_instanceReady && _renderEventPtr != IntPtr.Zero) GL.IssuePluginEvent(_renderEventPtr, FRAME_EVT);
+            }
         }
 
         // =================================================================== main-thread init
@@ -286,7 +314,18 @@ namespace XRSandbox
             // cameras are enabled=false (Unity does NOT auto-render them in this fork), so manual Render() is the
             // only thing that fills _rtL/_rtR -> fixes the MAD=0 "eye RTs were static background" symptom.
             DisableForeignCameras();
-            if (_hasPose) ApplyEyeCameras();
+            // C3b: eye render + render-thread submit moved to EndOfFrameLoop (WaitForEndOfFrame), matching ReSekaiVR.
+            // C3b probe1: at ~15s, re-enable the app camera to auto-render to its OWN target for 3 frames.
+            if (_liveActive && !_probe1Done && _liveT0 >= 0f && Time.unscaledTime - _liveT0 > 15f)
+            {
+                _probe1Frames = 3; _probe1Done = true;
+                Log("C3b probe1 START: app cam auto-render 3 frames, target=" + (_liveCamOrigTarget != null ? _liveCamOrigTarget.name : "null"));
+            }
+            if (_probe1Frames > 0 && _liveCam != null)
+            {
+                _liveCam.enabled = true;
+                if (_liveCamOrigTarget != null) _liveCam.targetTexture = _liveCamOrigTarget;
+            }
             MaybeDump();
             LiveDump();   // C2l: capture eye images during live too
             LiveForensics(); // C2cc: time-based _ColorBuffer dump + material/texture census (6s/12s/20s after live)
@@ -311,8 +350,7 @@ namespace XRSandbox
                     " initTried=" + _initTried + " begun=" + _begun + " hasPose=" + _hasPose + " state=" + OpenXR.SessionStateName(_sessionState));
             }
 
-            // render-thread entry (InitSession until ready, then blit+EndFrame) — issued AFTER the manual render.
-            if (_instanceReady && _renderEventPtr != IntPtr.Zero) GL.IssuePluginEvent(_renderEventPtr, FRAME_EVT);
+            // C3b: the render-thread entry (FRAME_EVT) is now issued from EndOfFrameLoop AFTER the eye render.
 
             if (Time.unscaledTime - _lastDumpLog > 1.5f)
             {
@@ -563,10 +601,14 @@ namespace XRSandbox
                     }
                     else
                     {
+                        // C3b (eval #1 suspect): DO NOT deactivate the GameObject. SetActive(false) stops the
+                        // MonoBehaviours on these app objects that write the per-frame global light quantity
+                        // (SekaiGlobalSettings / SekaiCharacterAmbientLight) -> character toon multiplies by 0 ->
+                        // black silhouettes. Only turn off the camera component; DisableForeignCameras re-asserts
+                        // this every LateUpdate (which runs before Unity's camera render phase) so it won't auto-render.
                         c.enabled = false;
-                        c.gameObject.SetActive(false);
                         disabled++;
-                        if (disabled <= 12) LogThrottled("hard-off cam " + c.name);
+                        if (disabled <= 12) LogThrottled("off(enabled-only) cam " + c.name);
                     }
                 }
             }
@@ -767,6 +809,7 @@ namespace XRSandbox
             // C2k: live viewpoint = the live camera's transform (stage/characters are authored around it, NOT the
             // XR world origin my eye cams sat at). Hide synthetic cubes so they don't contaminate the eye image.
             _liveCam = liveCam;
+            _liveCamOrigTarget = liveCam.targetTexture; // C3b probe1: remember the app camera's own render target
             _liveCalls = 0; _enumeratedColorBufs = false;   // C2x: fresh verify window at live entry
             global::Sekai.Rendering.SekaiRenderer.ManualNoRelease = true; // C2y: keep _ColorBuffer alive across renderer Dispose
             _prevLiveInstId = 0; _prevSrcNative = 0;
@@ -1613,6 +1656,12 @@ namespace XRSandbox
         // are intro-black. Sample the TRUE source _ColorBuffer + a material/texture census at fixed times after
         // live entry (6/12/20s) to catch the "background + triangle effects but no textured characters" state.
         private float _liveT0 = -1f;
+        // C3b probe1 (reference frame): at ~15s after live, let the APP camera auto-render to its OWN target for
+        // 3 frames and read it back at end-of-frame (reliable here). If the app's own render is COLORED -> per-frame
+        // global state is fine and the fault is in our eye path/timing; if BLACK -> state is broken (GO deactivation).
+        private RenderTexture _liveCamOrigTarget;
+        private int _probe1Frames;
+        private bool _probe1Done;
         private int _forensicStage;
         private void LiveForensics()
         {
