@@ -369,6 +369,7 @@ namespace XRSandbox
             LiveForensics(); // C2cc: time-based _ColorBuffer dump + material/texture census (6s/12s/20s after live)
             CameraCensus();  // C3c: per-5s camera+renderer census (which camera/renderer the cm phase uses)
             MaterialCensus(); // C3t: live+30s full material census manifest + HEALTH DIFF vs previous build
+            PostDiag();       // C3u: live+40s URP post/ambient/shadow state (is post reaching our per-eye render?)
             EnsureLightRig(); // C3i: if StageManager's light rig (character ambient/directional/rim) is missing, create it
             FixFraming();     // C3i: once characters appear, move the frozen base to a close stage-side viewpoint
 #if SEKAI_INPUT
@@ -2221,6 +2222,32 @@ namespace XRSandbox
             _framingTarget = best.gameObject != null ? best.gameObject.name : best.name;
             _framingDist = bestDist;
             Log("C3i framing: base moved to " + F3(_basePos) + " looking at " + _framingTarget + " (dist " + bestDist.ToString("F1") + ")");
+        }
+
+        // C3u diag: is URP post-processing (bloom/tonemap/color grade via VirtualLivePostEffect volume) + ambient +
+        // shadows actually reaching our per-eye render? Face(Eye-Highlight, emissive) is unaffected; Toon-v3/stage look
+        // flat/dark -> suspect post/shadow/ambient missing. Log camera post flag + the post-effect hook fire count +
+        // ambient + shadow renderers.
+        private bool _postDiagDone;
+        private void PostDiag()
+        {
+            if (_postDiagDone || !_liveActive || _liveT0 < 0f) return;
+            if (Time.unscaledTime - _liveT0 < 40f) return;
+            _postDiagDone = true;
+            try
+            {
+                var cam = _liveCam; bool rpp = false; string aa = "-";
+                if (cam != null) { var d = cam.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>(); if (d != null) { rpp = d.renderPostProcessing; } }
+                var vols = Resources.FindObjectsOfTypeAll<UnityEngine.Rendering.Volume>();
+                int volActive = 0; foreach (var v in vols) if (v != null && v.enabled && v.gameObject.activeInHierarchy) volActive++;
+                int shadowR = 0; foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>()) if (r != null && r.enabled && r.gameObject.name.IndexOf("Shadow", StringComparison.OrdinalIgnoreCase) >= 0) shadowR++;
+                int fire = 0; string lastCam = "-";
+                try { fire = global::Sekai.VirtualLive.Graphics.VirtualLivePostEffect.FireCount; lastCam = global::Sekai.VirtualLive.Graphics.VirtualLivePostEffect.LastCam; } catch { }
+                Log("C3u POSTDIAG cam=" + (cam != null ? cam.name : "-") + " renderPostProcessing=" + rpp + " volumesActive=" + volActive + "/" + vols.Length +
+                    " postFireCount=" + fire + " lastPostCam=" + lastCam + " ambientMode=" + UnityEngine.RenderSettings.ambientMode +
+                    " ambientIntensity=" + UnityEngine.RenderSettings.ambientIntensity.ToString("F2") + " shadowRenderers=" + shadowR);
+            }
+            catch (Exception e) { Log("C3u POSTDIAG threw: " + e.Message); }
         }
 
         // C3t discipline: FULL material census at live+30s -> manifest + auto-diff vs previous build. Catches ANY
