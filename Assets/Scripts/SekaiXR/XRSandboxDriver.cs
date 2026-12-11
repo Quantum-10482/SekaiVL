@@ -102,16 +102,34 @@ namespace XRSandbox
                 if (_probe1Frames > 0)
                 {
                     int idx = 3 - _probe1Frames; _probe1Frames--;
-                    if (_liveCamOrigTarget != null) { SaveRtPng(_liveCamOrigTarget, "probe1_appcam_" + idx + ".png"); Log("C3b probe1 saved " + idx + " (app cam own render)"); }
-                    else Log("C3b probe1 frame " + idx + " but app target null");
+                    SaveRtPng(_rtL, "probe1_appcam_" + idx + ".png"); // app camera rendered into _rtL this frame
+                    Log("C3c probe1 saved " + idx + " (app cam OWN render into eye RT)");
                     if (_probe1Frames == 0 && _liveCam != null)
                     {
                         _liveCam.enabled = false;
-                        if (_liveCamOrigTarget != null) _liveCam.targetTexture = _liveCamOrigTarget;
-                        Log("C3b probe1 END -> back to manual per-eye");
+                        _liveCam.targetTexture = null;
+                        Log("C3c probe1 END -> back to manual per-eye");
                     }
                 }
-                else if (_hasPose) ApplyEyeCameras();
+                else if (_hasPose)
+                {
+                    ApplyEyeCameras();
+                    // C3c: at END OF FRAME (reliable ReadPixels) sample the actual eye images + the rp_* global light
+                    // values, so we can self-verify character textures without the headset.
+                    if (_liveActive && _liveT0 >= 0f && _eofSampleStage < EofMarks.Length)
+                    {
+                        float el = Time.unscaledTime - _liveT0;
+                        if (el >= EofMarks[_eofSampleStage])
+                        {
+                            int sec = (int)EofMarks[_eofSampleStage];
+                            _eofSampleStage++;
+                            SaveRtPng(_rtL, "eyeL_eof_" + sec + "s.png");
+                            SaveRtPng(_rtR, "eyeR_eof_" + sec + "s.png");
+                            LogRpGlobals("+" + sec + "s");
+                            Log("C3c EOF sample +" + sec + "s: eyeL/eyeR saved");
+                        }
+                    }
+                }
                 if (_instanceReady && _renderEventPtr != IntPtr.Zero) GL.IssuePluginEvent(_renderEventPtr, FRAME_EVT);
             }
         }
@@ -324,11 +342,12 @@ namespace XRSandbox
             if (_probe1Frames > 0 && _liveCam != null)
             {
                 _liveCam.enabled = true;
-                if (_liveCamOrigTarget != null) _liveCam.targetTexture = _liveCamOrigTarget;
+                _liveCam.targetTexture = _rtL; // app cam's own target is null (renders to screen); force it into our eye RT so we can read the app's OWN render back
             }
             MaybeDump();
             LiveDump();   // C2l: capture eye images during live too
             LiveForensics(); // C2cc: time-based _ColorBuffer dump + material/texture census (6s/12s/20s after live)
+            CameraCensus();  // C3c: per-5s camera+renderer census (which camera/renderer the cm phase uses)
 
             // C1e unconditional status probe (runs even if _hasPose false, so we can tell whether ApplyEyeCameras
             // was ever reached). Throttled.
@@ -1662,6 +1681,41 @@ namespace XRSandbox
         private RenderTexture _liveCamOrigTarget;
         private int _probe1Frames;
         private bool _probe1Done;
+        // C3c: end-of-frame (reliable) eye samples + rp_* global light values, to self-verify char textures.
+        private static readonly float[] EofMarks = { 12f, 20f };
+        private int _eofSampleStage;
+
+        private float _nextCamCensus;
+        // C3c: every 5s log every scene camera with its renderer type, so we can see which camera/renderer the
+        // MC ("cm") phase uses vs the music phase, and whether we are wrongly disabling it.
+        private void CameraCensus()
+        {
+            if (Time.unscaledTime < _nextCamCensus) return;
+            _nextCamCensus = Time.unscaledTime + 5f;
+            var sb = new StringBuilder("[XRsb] camCensus:");
+            foreach (var c in Resources.FindObjectsOfTypeAll<Camera>())
+            {
+                if (c == null || !c.gameObject.scene.IsValid()) continue;
+                string rn = "?";
+                try { var d = c.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>(); if (d != null && d.scriptableRenderer != null) rn = d.scriptableRenderer.GetType().Name; } catch { }
+                sb.Append(" [").Append(c.name).Append(" en=").Append(c.enabled ? 1 : 0).Append(" go=").Append(c.gameObject.activeInHierarchy ? 1 : 0)
+                  .Append(" r=").Append(rn).Append(" tgt=").Append(c.targetTexture != null ? c.targetTexture.name : "null").Append("]");
+            }
+            Log(sb.ToString());
+        }
+
+        private void LogRpGlobals(string tag)
+        {            try
+            {
+                var sb = new StringBuilder("[XRsb] rpGlobals " + tag + ":");
+                string[] fl = { "rp_GlobalIntensity", "rp_CharacterRimBrightness", "rp_CharacterRimIntensity", "rp_CharacterSaturation", "rp_CharacterContrast", "rp_CharacterValue", "rp_UseCharacterHsvc", "rp_UseStageHsvc", "rp_GlobalScreenFade" };
+                foreach (var f in fl) sb.Append(' ').Append(f).Append('=').Append(Shader.GetGlobalFloat(Shader.PropertyToID(f)).ToString("F3"));
+                sb.Append(" rp_DirectionalLightVector=").Append(Shader.GetGlobalVector(Shader.PropertyToID("rp_DirectionalLightVector")).ToString());
+                sb.Append(" rp_CharacterRimColor=").Append(Shader.GetGlobalColor(Shader.PropertyToID("rp_CharacterRimColor")).ToString());
+                Log(sb.ToString());
+            }
+            catch (Exception e) { Log("LogRpGlobals threw: " + e.Message); }
+        }
         private int _forensicStage;
         private void LiveForensics()
         {
