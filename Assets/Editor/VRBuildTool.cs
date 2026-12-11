@@ -93,6 +93,10 @@ public static class VRBuildTool
 	// app re-enables its Sekai cams) + normal live render via ForwardRenderer. Tests whether the C2d GL spam was
 	// the app re-enabling its live SekaiRenderer camera after we disabled it (ordering) -> should drop GL to ~0.
 	private const string OutApkC2e = OutDir + @"\SekaiVL-Quest-C2e.apk";
+	// C2f = C2e order fix + HARD disable (enabled=false AND gameObject.SetActive(false)) of every non-eye scene
+	// camera + one-time CORE camera dump. Still BLANK (SEKAI_C2D). Target: GL rate -> 0 after RequestScene(Core),
+	// proving we found+suppressed the offending app render chain.
+	private const string OutApkC2f = OutDir + @"\SekaiVL-Quest-C2f.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -432,6 +436,29 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2e build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2f APK (hard SetActive disable + cam dump)")]
+	public static void BuildAndroidC2f()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2;SEKAI_C2D"
+				: (originalDefines.Contains("SEKAI_C2D") ? originalDefines : originalDefines + ";SEKAI_C2;SEKAI_C2D");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d);
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2f);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2f build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2f build done; defines restored.");
 		}
 	}
 

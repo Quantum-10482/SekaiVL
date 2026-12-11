@@ -522,17 +522,41 @@ namespace XRSandbox
         // Main Camera, live/UI cameras) each frame so nothing else renders to Screen or fights our swapchain path.
         private void DisableForeignCameras()
         {
-            Camera[] cams = Camera.allCameras; // == enabled cameras
+            // C2f: HARD-disable every scene camera that isn't ours. enabled=false alone loses to the live system
+            // re-enabling its SekaiRenderer camera each frame (C2d still spammed 72/s with blank+enabled=false).
+            // FindObjectsOfTypeAll sees inactive cameras too; also SetActive(false) the GO (stickier). Dump once.
+            Camera[] cams = Resources.FindObjectsOfTypeAll<Camera>();
             int disabled = 0;
             for (int i = 0; i < cams.Length; i++)
             {
                 Camera c = cams[i];
                 if (c == null || c == _eyeCamL || c == _eyeCamR || c == _triggerCam) continue;
-                if (c.enabled) { c.enabled = false; disabled++; if (disabled <= 6) LogThrottled("disabled cam " + c.name); }
+                if (!c.gameObject.scene.IsValid()) continue; // skip prefab/asset cameras
+                if (c.enabled || c.gameObject.activeSelf)
+                {
+                    c.enabled = false;
+                    c.gameObject.SetActive(false);
+                    disabled++;
+                    if (disabled <= 12) LogThrottled("hard-off cam " + c.name + " (go=" + c.gameObject.name + ")");
+                }
             }
             _foreignDisabledLast = disabled;
+            if (!_camDumpDone && _liveActive)
+            {
+                _camDumpDone = true;
+                var sb = new StringBuilder("[XRsb] CORE cameras: ");
+                for (int i = 0; i < cams.Length; i++)
+                {
+                    var c = cams[i];
+                    if (c == null || !c.gameObject.scene.IsValid()) continue;
+                    sb.Append(c.name).Append("(en=").Append(c.enabled ? 1 : 0)
+                      .Append(",go=").Append(c.gameObject.activeSelf ? 1 : 0).Append(") ");
+                }
+                Log(sb.ToString());
+            }
         }
         private int _foreignDisabledLast;
+        private bool _camDumpDone;
 
         // C2: auto-enter via the app's own boot path (gated by pref/define). BACKOFF: at most 3 attempts, >=8s apart,
         // never every-frame (per-frame Setup retry was the suspected cause of the synthetic-stage GL_INVALID spike).
