@@ -1908,8 +1908,8 @@ namespace XRSandbox
                 {
                     try
                     {
-                        var asci = new OpenXR.XrActionSpaceCreateInfo { type = OpenXR.XR_TYPE_ACTION_SPACE_CREATE_INFO, action = _actAimR, subactionPath = pRight, poseInActionSpace = new OpenXR.XrPosef { orientation = new OpenXR.XrQuaternionf { w = 1f } } };
-                        int rs = OpenXR.CreateActionSpaceFn(_session, ref asci, out _aimSpace);
+                        var aimAsci = new OpenXR.XrActionSpaceCreateInfo { type = OpenXR.XR_TYPE_ACTION_SPACE_CREATE_INFO, action = _actAimR, subactionPath = pRight, poseInActionSpace = new OpenXR.XrPosef { orientation = new OpenXR.XrQuaternionf { w = 1f } } };
+                        int rs = OpenXR.CreateActionSpaceFn(_session, ref aimAsci, out _aimSpace);
                         Log("C3r xrCreateActionSpace(aimR)=" + OpenXR.ResultName(rs) + " space=" + _aimSpace);
                     }
                     catch (Exception e) { Log("C3r aim space threw: " + e.Message); }
