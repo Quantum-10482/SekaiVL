@@ -259,6 +259,7 @@ namespace XRSandbox
 
         [StructLayout(LayoutKind.Sequential)]
         public struct XrVector3f { public float x, y, z; }
+        public struct XrVector2f { public float x, y; }
         [StructLayout(LayoutKind.Sequential)]
         public struct XrQuaternionf { public float x, y, z, w; }
         [StructLayout(LayoutKind.Sequential)]
