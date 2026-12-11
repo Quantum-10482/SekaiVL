@@ -152,6 +152,10 @@ public static class VRBuildTool
 	// enabled=false, manual Render() per eye, then immediately blit SekaiRenderer.LastColorAttachmentStatic -> that
 	// eye RT (sequential L->blit->R->blit), + ReadPixels the eye RT once to verify the copy landed (verify_eyeRT.png).
 	private const string OutApkC2t = OutDir + @"\SekaiVL-Quest-C2t.apk";
+	// C2u (evidence only): C2t showed "first-frame定律" (frame1 content, frame2+ black) + verify_eyeRT never saved
+	// (= srcTex null from frame 2). C2u logs LastColor handleNull/srcId/srcSize per frame (first 10) + dual readback
+	// verify_src.png (source before blit) & verify_dst.png (eye RT after blit) to pin: source-empty vs blit-noop.
+	private const string OutApkC2u = OutDir + @"\SekaiVL-Quest-C2u.apk";
 	private const string OutPcExe = OutDir + @"\SekaiVL-PC\SekaiVL.exe";
 
 	[MenuItem("SekaiVR/Configure Android Player")]
@@ -564,6 +568,32 @@ public static class VRBuildTool
 		{
 			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
 			Debug.Log("[SekaiVR] C2h build done; defines restored.");
+		}
+	}
+
+	[MenuItem("SekaiVR/Build Quest C2u APK (evidence: srcId/srcSize per-frame + dual readback)")]
+	public static void BuildAndroidC2u()
+	{
+		string originalDefines = PlayerSettings.GetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android);
+		try
+		{
+			string d = string.IsNullOrEmpty(originalDefines) ? "SEKAI_C2"
+				: (originalDefines.Contains("SEKAI_C2") ? originalDefines : originalDefines + ";SEKAI_C2");
+			d = d.Replace("SEKAI_C2D;", "").Replace(";SEKAI_C2D", "").Replace("SEKAI_C2D", "")
+			     .Replace("SEKAI_C2G;", "").Replace(";SEKAI_C2G", "").Replace("SEKAI_C2G", "");
+			PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, d.Trim(';'));
+			PlayerPrefs.DeleteKey("SEKAI_OPENXR");
+			PlayerPrefs.DeleteKey("SEKAI_PROBE_STEREO");
+			PlayerPrefs.DeleteKey("SEKAI_MANUAL_OVR");
+			PlayerPrefs.DeleteKey("SEKAI_SHADERFB");
+			PlayerPrefs.Save();
+			BuildAndroidCore(OutApkC2u);
+		}
+		catch (System.Exception e) { Debug.LogError("[SekaiVR] C2u build threw: " + e); }
+		finally
+		{
+			if (originalDefines != null) PlayerSettings.SetScriptingDefineSymbolsForGroup(BuildTargetGroup.Android, originalDefines);
+			Debug.Log("[SekaiVR] C2u build done; defines restored.");
 		}
 	}
 

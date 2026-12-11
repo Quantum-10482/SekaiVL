@@ -986,28 +986,39 @@ namespace XRSandbox
             cam.Render();
             var src = global::Sekai.Rendering.SekaiRenderer.LastColorAttachmentStatic;
             var srcTex = src != null ? src.rt : null;
+            // C2u evidence: per-frame LastColor identity/size + explicit null reporting.
+            if (_eyeRenderCalls <= 10)
+                Log("C2u call=" + _eyeRenderCalls + " lastColorHandleNull=" + (src == null) + " srcTexNull=" + (srcTex == null) +
+                    " srcId=" + (srcTex != null ? srcTex.GetInstanceID() : -1) +
+                    " srcSize=" + (srcTex != null ? srcTex.width + "x" + srcTex.height : "-") + " dstSize=" + rt.width + "x" + rt.height);
             if (srcTex != null)
             {
+                // 2b: read back the SOURCE before blit (once) to see if it's actually empty from frame 2 on.
+                if (_eyeRenderCalls == 0 && _pngDir != null) SaveRtPng(srcTex, "verify_src.png");
                 uint sN = (uint)(srcTex.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
                 uint dN = (uint)(rt.GetNativeTexturePtr().ToInt64() & 0xFFFFFFFFL);
                 string e;
                 bool okb = GLES.BlitRgba(sN, dN, rt.width, rt.height, out e);
                 if (!okb) LogThrottled("C2t blit failed: " + e);
-                // verify: ReadPixels the eye RT right after blit, save once, to confirm the copy landed
-                if (_eyeRenderCalls < 2 && _pngDir != null)
-                {
-                    try
-                    {
-                        RenderTexture prev = RenderTexture.active; RenderTexture.active = rt;
-                        var t = new Texture2D(rt.width, rt.height, TextureFormat.RGBA32, false);
-                        t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0, false); t.Apply();
-                        File.WriteAllBytes(Path.Combine(_pngDir, "verify_eyeRT.png"), t.EncodeToPNG());
-                        RenderTexture.active = prev; Destroy(t);
-                        Log("C2t verify_eyeRT saved");
-                    }
-                    catch (Exception ex) { LogThrottled("verify threw: " + ex.Message); }
-                }
+                // 2b: read back the eye RT after blit (once) to confirm the copy landed.
+                if (_eyeRenderCalls == 0 && _pngDir != null) SaveRtPng(rt, "verify_dst.png");
             }
+        }
+
+        // ReadPixels a RenderTexture to a PNG in _pngDir (main thread).
+        private void SaveRtPng(RenderTexture rt, string fname)
+        {
+            try
+            {
+                RenderTexture prev = RenderTexture.active; RenderTexture.active = rt;
+                var t = new Texture2D(rt.width, rt.height, TextureFormat.RGBA32, false);
+                t.ReadPixels(new Rect(0, 0, rt.width, rt.height), 0, 0, false); t.Apply();
+                byte[] png = t.EncodeToPNG();
+                File.WriteAllBytes(Path.Combine(_pngDir, fname), png);
+                RenderTexture.active = prev; Destroy(t);
+                Log("saved " + fname + " (" + (png != null ? png.Length : 0) + "B)");
+            }
+            catch (Exception ex) { LogThrottled("SaveRtPng " + fname + " threw: " + ex.Message); }
         }
 
         private void RenderLiveEye(RenderTexture rt, OpenXR.XrView v)
