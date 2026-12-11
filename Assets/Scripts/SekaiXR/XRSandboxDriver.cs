@@ -1796,11 +1796,12 @@ namespace XRSandbox
 
         // =================================================================== C3h thumbstick locomotion
 #if SEKAI_INPUT
-        private ulong _actionSet, _actMove, _actTurn, _actMenu, _actA, _actB, _actL3;
-        private bool _prevA, _prevB, _prevL3;
+        private ulong _actionSet, _actMove, _actTurn, _actMenu, _actA, _actB, _actX, _actY, _actL3;
+        private bool _prevA, _prevB, _prevX, _prevY, _prevL3;
         private bool _inputReady;
         private IntPtr _syncInfoPtr;
         private float _snapCooldown;
+        private bool _turnArmed; // C3m: desktop-style snap-turn arm (fire only after |x|<0.3 then |x|>0.7)
         private bool _menuLogged;
         // Left stick = smooth translate along frozenBase forward/right; right stick X = 30-degree snap turn.
         // Both act on the BASE (_basePos/_baseRot); the eye camera is always frozenBase∘XR head pose, so the stage
@@ -1819,18 +1820,24 @@ namespace XRSandbox
                 OpenXR.CreateActionFn(_actionSet, ref aTurn, out _actTurn);
                 var aMenu = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "menu", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "Menu" };
                 OpenXR.CreateActionFn(_actionSet, ref aMenu, out _actMenu);
-                var aA = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "nextspot", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "NextSpot" };
+                var aA = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "pause", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "Pause" };
                 OpenXR.CreateActionFn(_actionSet, ref aA, out _actA);
-                var aB = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "prevspot", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "PrevSpot" };
+                var aB = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "nextspot", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "NextSpot" };
                 OpenXR.CreateActionFn(_actionSet, ref aB, out _actB);
+                var aX = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "seekback", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "SeekBack" };
+                OpenXR.CreateActionFn(_actionSet, ref aX, out _actX);
+                var aY = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "seekfwd", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "SeekFwd" };
+                OpenXR.CreateActionFn(_actionSet, ref aY, out _actY);
                 var aL3 = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "recenter", actionType = OpenXR.XR_ACTION_TYPE_BOOLEAN_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "Recenter" };
                 OpenXR.CreateActionFn(_actionSet, ref aL3, out _actL3);
-                ulong pMove, pTurn, pMenu, pA, pB, pL3, pProfile;
+                ulong pMove, pTurn, pMenu, pA, pB, pX, pY, pL3, pProfile;
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/thumbstick", out pMove);
                 OpenXR.StringToPathFn(_instance, "/user/hand/right/input/thumbstick", out pTurn);
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/menu/click", out pMenu);
                 OpenXR.StringToPathFn(_instance, "/user/hand/right/input/a/click", out pA);
                 OpenXR.StringToPathFn(_instance, "/user/hand/right/input/b/click", out pB);
+                OpenXR.StringToPathFn(_instance, "/user/hand/left/input/x/click", out pX);
+                OpenXR.StringToPathFn(_instance, "/user/hand/left/input/y/click", out pY);
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/thumbstick/click", out pL3);
                 OpenXR.StringToPathFn(_instance, "/interaction_profiles/oculus/touch_controller", out pProfile);
                 var binds = new[]
@@ -1840,6 +1847,8 @@ namespace XRSandbox
                     new OpenXR.XrActionSuggestedBinding { action = _actMenu, binding = pMenu },
                     new OpenXR.XrActionSuggestedBinding { action = _actA, binding = pA },
                     new OpenXR.XrActionSuggestedBinding { action = _actB, binding = pB },
+                    new OpenXR.XrActionSuggestedBinding { action = _actX, binding = pX },
+                    new OpenXR.XrActionSuggestedBinding { action = _actY, binding = pY },
                     new OpenXR.XrActionSuggestedBinding { action = _actL3, binding = pL3 },
                 };
                 int sz = Marshal.SizeOf(typeof(OpenXR.XrActionSuggestedBinding));
@@ -1928,17 +1937,18 @@ namespace XRSandbox
             Vector3 fwd = _baseRot * Vector3.forward; fwd.y = 0f; if (fwd.sqrMagnitude > 1e-6f) fwd.Normalize();
             Vector3 right = _baseRot * Vector3.right; right.y = 0f; if (right.sqrMagnitude > 1e-6f) right.Normalize();
             _basePos += (fwd * mv.y + right * mv.x) * 1.6f * Time.unscaledDeltaTime;
-            // C3l: right stick Y = vertical ascend/descend (world up), independent of X snap turn.
-            if (Mathf.Abs(tu.y) > 0.15f)
+            // C3l: right stick Y = vertical ascend/descend (only when Y dominates X, matching desktop rise).
+            if (Mathf.Abs(tu.y) > 0.15f && Mathf.Abs(tu.y) > Mathf.Abs(tu.x))
             {
-                _basePos.y += tu.y * 1.2f * Time.unscaledDeltaTime;
-                _basePos.y = Mathf.Clamp(_basePos.y, 0.3f, 6f);
+                _basePos.y += tu.y * 1.5f * Time.unscaledDeltaTime;
+                _basePos.y = Mathf.Clamp(_basePos.y, 0.3f, 8f);
             }
-            _snapCooldown -= Time.unscaledDeltaTime;
-            if (Mathf.Abs(tu.x) > 0.6f && _snapCooldown <= 0f)
+            // C3m: snap turn exactly like desktop (arm when |x|<0.3, fire when armed && |x|>0.7 && |x|>|y|).
+            if (Mathf.Abs(tu.x) < 0.3f) _turnArmed = true;
+            else if (_turnArmed && Mathf.Abs(tu.x) > 0.7f && Mathf.Abs(tu.x) > Mathf.Abs(tu.y))
             {
                 _baseRot = Quaternion.AngleAxis(tu.x > 0f ? -30f : 30f, Vector3.up) * _baseRot;
-                _snapCooldown = 0.35f;
+                _turnArmed = false;
                 Log("C3h snap turn " + (tu.x > 0f ? "right" : "left"));
             }
             if ((mv.sqrMagnitude > 0.04f || Mathf.Abs(tu.y) > 0.15f) && Time.unscaledTime - _lastStatus > 1f) { _lastStatus = Time.unscaledTime; Log("C3h move L=" + mv.ToString("F2") + " RY=" + tu.y.ToString("F2") + " basePos=" + F3(_basePos)); }
@@ -1997,10 +2007,28 @@ namespace XRSandbox
         {
             if (!_inputReady || !_liveActive) return;
             BuildQuestSpots();
-            if (!_spotsReady) return;
-            if (ReadBoolEdge(_actA, ref _prevA)) PlaceAt((_spotIdx + 1) % _spotPos.Length);
-            if (ReadBoolEdge(_actB, ref _prevB)) PlaceAt((_spotIdx - 1 + _spotPos.Length) % _spotPos.Length);
-            if (ReadBoolEdge(_actL3, ref _prevL3)) PlaceAt(_spotIdx);
+            // Desktop VR parity (ReSekaiVR.HandleControllers): right B (SteamVR AppMenu)=NextSpot, left L3
+            // (SteamVR touchpad)=Recenter, right A=Pause, left X (SteamVR left A)=Seek-, left Y (=AppMenu)=Seek+.
+            if (ReadBoolEdge(_actB, ref _prevB)) { if (_spotsReady) PlaceAt((_spotIdx + 1) % _spotPos.Length); }
+            if (ReadBoolEdge(_actL3, ref _prevL3)) { if (_spotsReady) PlaceAt(_spotIdx); }
+            if (ReadBoolEdge(_actA, ref _prevA)) { Log("C3m rightA=Pause pressed (LiveState.Pause wiring TBD)"); DoPause(); }
+            if (ReadBoolEdge(_actX, ref _prevX)) { Log("C3m leftX=Seek-10s pressed (wiring TBD)"); }
+            if (ReadBoolEdge(_actY, ref _prevY)) { Log("C3m leftY=Seek+10s pressed (wiring TBD)"); }
+        }
+        private void DoPause()
+        {
+            try
+            {
+                var t = System.Type.GetType("Sekai.Core.VirtualLive.LiveState, Assembly-CSharp");
+                if (t != null)
+                {
+                    var m = t.GetMethod("Pause", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                    if (m != null)
+                        foreach (var o in Resources.FindObjectsOfTypeAll(t)) { m.Invoke(o, null); Log("C3m Pause() invoked"); return; }
+                }
+                Log("C3m Pause: LiveState not reachable (mapping registered, wiring TBD)");
+            }
+            catch (Exception e) { Log("C3m Pause threw: " + e.Message); }
         }
 #endif
 
