@@ -126,6 +126,7 @@ namespace XRSandbox
                             SaveRtPng(_rtL, "eyeL_eof_" + sec + "s.png");
                             SaveRtPng(_rtR, "eyeR_eof_" + sec + "s.png");
                             LogRpGlobals("+" + sec + "s");
+                            TextureHealthCheck("+" + sec + "s");
                             Log("C3c EOF sample +" + sec + "s: eyeL/eyeR saved");
                         }
                     }
@@ -1702,6 +1703,45 @@ namespace XRSandbox
                   .Append(" r=").Append(rn).Append(" tgt=").Append(c.targetTexture != null ? c.targetTexture.name : "null").Append("]");
             }
             Log(sb.ToString());
+        }
+
+        // C3e (user correction: NO texture has EVER appeared, stage included — "C2n stage textured" was a
+        // solid-color misjudgment). Decide "texture never reached the GPU" vs "shader doesn't sample it":
+        // per material log shader.isSupported + keyword count + every texture slot (name/wxh/isReadyToDraw).
+        // isReadyToDraw=False => texture not uploaded (streaming/async/bundle); True but no image => shader/UV/keyword.
+        private void TextureHealthCheck(string tag)
+        {
+            try
+            {
+                int n = 0;
+                var sb = new StringBuilder("[XRsb] texHealth " + tag + ":");
+                foreach (var r in Resources.FindObjectsOfTypeAll<Renderer>())
+                {
+                    if (r == null || !r.enabled || !r.gameObject.activeInHierarchy) continue;
+                    var mats = r.sharedMaterials;
+                    if (mats == null) continue;
+                    foreach (var m in mats)
+                    {
+                        if (m == null || m.shader == null) continue;
+                        if (!m.shader.name.Contains("Sekai")) continue;
+                        if (n >= 8) break;
+                        sb.Append("\n  [").Append(r.GetType().Name).Append(' ').Append(r.name).Append(" mat=").Append(m.name)
+                          .Append(" sh=").Append(m.shader.name).Append(" supported=").Append(m.shader.isSupported)
+                          .Append(" kw=").Append(m.enabledKeywords != null ? m.enabledKeywords.Length : 0).Append(']');
+                        foreach (var pn in m.GetTexturePropertyNames())
+                        {
+                            var t = m.GetTexture(pn);
+                            if (t == null) { sb.Append("\n    ").Append(pn).Append("=NULL"); continue; }
+                            sb.Append("\n    ").Append(pn).Append('=').Append(t.name).Append(' ').Append(t.width).Append('x').Append(t.height)
+                              .Append(" ready=").Append(t.isReadyToDraw).Append(" fmt=").Append(t.format);
+                        }
+                        n++;
+                    }
+                    if (n >= 8) break;
+                }
+                Log(sb.ToString());
+            }
+            catch (Exception e) { Log("TextureHealthCheck threw: " + e.Message); }
         }
 
         private void LogRpGlobals(string tag)
