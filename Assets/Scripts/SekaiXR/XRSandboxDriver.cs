@@ -54,7 +54,10 @@ namespace XRSandbox
         private Vector3 _basePos;
         private Quaternion _baseRot = Quaternion.identity;
         private Vector3 _startPos; private Quaternion _startRot = Quaternion.identity; // C3m: entry liveCam pose = "开始" spot
-        private ReSekai.ReSekaiVRLayers _vrLayers; private global::ReSekai.ReSekaiFlatEffectsOff _flatOff; private bool _flatBeginLogged; private VRWorldMenu _vrMenu; private bool _prevMenu; // C3q layer-hiding menu
+        private ReSekai.ReSekaiVRLayers _vrLayers; private global::ReSekai.ReSekaiFlatEffectsOff _flatOff; private bool _flatBeginLogged; private VRWorldMenu _vrMenu; private bool _prevMenu; // C3q menu
+        // C8a boot home stage
+        private Camera _bootCam; private BootMenuV1 _bootMenu; private bool _bootDrag; private Vector3 _bootDragOff; private ulong _actSqzL, _actSqzR;
+        private float _exitAtUnscaled; private bool _bootRayLogged; // C10r // C3q layer-hiding menu
         private GameObject _handProxy; // C3x controller model proxy, shown only while the menu is open
         private bool _baseCaptured;
         private System.Collections.Generic.List<GameObject> _synthetic; // C2k: hide on live
@@ -319,6 +322,7 @@ namespace XRSandbox
             // is detected, retarget the eye cameras to SekaiRendererLive + the live camera's culling mask.
             if (Time.unscaledTime > _autoEnterDelay) TryAutoEnter();
             MaybeSwitchToLive();
+            BootStageTick();
             CensusLive();   // C2i: distinguish live-not-spawned vs spawned-but-not-in-cullingMask vs no-audio
 
             if (!_sessionReady) return;
@@ -711,7 +715,7 @@ namespace XRSandbox
                 int id = c.gameObject.GetInstanceID();
                 if (_seenCamIds.Add(id))
                     Log("NEW camera spawn: " + c.name + " (en=" + (c.enabled ? 1 : 0) + ",go=" + (c.gameObject.activeSelf ? 1 : 0) + ")");
-                if (c == _eyeCamL || c == _eyeCamR || c == _triggerCam) continue;
+                if (c == _eyeCamL || c == _eyeCamR || c == _triggerCam || c == _bootCam) continue;
                 if (c == _liveCam) { c.enabled = false; continue; } // C2q: keep liveCam GO active (we Render it manually), just stop auto-render
                 if (c.enabled || c.gameObject.activeSelf)
                 {
@@ -773,6 +777,11 @@ namespace XRSandbox
         private void TryAutoEnter()
         {
             if (_liveActive || _enterAttempts >= 5 || Time.unscaledTime < _nextEnterTime) return;
+#if !SEKAI_AUTOENTER
+            // C8b: the VR boot home is the default entry now; auto-direct entry is debug-only
+            // (compile define SEKAI_AUTOENTER, or Pref SEKAI_AUTOENTER=1 for a quick device test).
+            if (PlayerPrefs.GetInt("SEKAI_AUTOENTER", 0) != 1) return;
+#endif
             int defId = 0;
 #if SEKAI_C2
             defId = 498;   // C2 build default: auto-enter vl 498 (6th Anniversary スペシャルソロライブ 雫, musicId 429; user verified-played)
@@ -886,9 +895,122 @@ namespace XRSandbox
         // C2c: live uses the CLEAN ForwardRenderer by default (SekaiRendererLive spams GL_INVALID ~3133 even
         // single-view on Quest GLES -> author's "Unity/Sekai XR incompatible" holds even without multiview).
         // Set pref SEKAI_LIVESEKAI=1 to retry SekaiRendererLive (fidelity experiment, not the default).
+        // C8b: exit the live through the app's own return path (VLPlayerController.ReturnToDashboard ->
+        // PreExit/Release -> RequestScene(VLBoot)); then re-arm our boot home instead of the 2D dashboard.
+        private void ExitLiveToBoot()
+        {
+            try
+            {
+                var vlc = FindObjectOfType<global::Sekai.VLPlayer.VLPlayerController>();
+                if (vlc != null) { vlc.ReturnToDashboard(); Log("C8b ReturnToDashboard issued"); }
+                else Log("C8b exit: no VLPlayerController");
+                // C10r: drop the boot flags the app uses to (re)enter a live, otherwise MaybeSwitchToLive flips
+                // _liveActive back on while the live scene objects are still unloading.
+                try { global::Sekai.VirtualLiveBootData.ActiveBootData = null; } catch (Exception be) { Log("C10r clear bootdata threw: " + be.Message); }
+                _exitAtUnscaled = Time.unscaledTime;
+            }
+            catch (Exception e) { Log("C8b exit threw: " + e.Message); }
+
+            _liveActive = false;
+            _baseCaptured = false;
+            _basePos = Vector3.zero; _baseRot = Quaternion.identity;
+            _liveCam = null; _liveCamOrigTarget = null;
+            _spotsReady = false;
+            _enterAttempts = 0; _nextEnterTime = Time.unscaledTime + 3f;
+            if (_flatOff != null) { try { _flatOff.Dispose(); } catch { } _flatOff = null; _flatBeginLogged = false; }
+            _vrLayers = null;
+            if (_vrMenu != null) { try { Destroy(_vrMenu.gameObject); } catch { } _vrMenu = null; }
+            // C10: always rebuild a fresh boot home (the old one may be stale after the live scene unload)
+            if (_bootMenu != null) { try { Destroy(_bootMenu.gameObject); } catch { } _bootMenu = null; }
+            try
+            {
+                _bootMenu = BootMenuV1.Create(null);
+                _bootMenu.gameObject.SetActive(true);
+                HeadWorld(out Vector3 hp, out Vector3 hf);
+                _bootMenu.Recenter(hp, hf);
+                Log("C10 boot home shown again (after exit) pos=" + F3(_bootMenu.Root != null ? _bootMenu.Root.position : Vector3.zero));
+            }
+            catch (Exception e) { Log("C10 boot recreate threw " + e.GetType().Name + ": " + e.Message); }
+            _bootAnchored = true;
+        }
+
+        private float _bootNextLog; private bool _bootAnchored;
+        private void BootLog(string msg)
+        {
+            if (Time.unscaledTime < _bootNextLog) return;
+            _bootNextLog = Time.unscaledTime + 5f;
+            Log("[BOOTSTATE] " + msg);
+        }
+        private void BootStageTick()
+        {
+            if (_liveCam != null) { _bootAnchored = false; return; }
+            if (!_sessionReady || !_hasPose)
+            {
+                BootLog("wait sessionReady=" + _sessionReady + " hasPose=" + _hasPose + " state=" + OpenXR.SessionStateName(_sessionState));
+                return;
+            }
+            if (_bootMenu == null)
+            {
+                try
+                {
+                    bool master = false;
+                    try { master = Sekai.VLPlayer.VLBootDashboard.IsMasterLoaded; } catch (Exception me) { Log("[BOOTSTATE] master check threw " + me.GetType().Name + ": " + me.Message); }
+                    Log("[BOOTSTATE] creating boot menu (masterLoaded=" + master + " state=" + OpenXR.SessionStateName(_sessionState) + ")");
+                    _bootMenu = BootMenuV1.Create(null);
+                    _bootMenu.gameObject.SetActive(true);
+                    int pm = 1 << BootMenuV1.UiLayer;
+                    Log("[BOOTSTATE] created ok; panelLayer=" + BootMenuV1.UiLayer + " bootCamMask=" + (_bootCam != null ? _bootCam.cullingMask : -1) + " expect=" + pm);
+                    HeadWorld(out Vector3 hp0, out Vector3 hf0);
+                    _bootMenu.Recenter(hp0, hf0);
+                    _bootAnchored = true;
+                    Log("C8e boot home shown+anchored (state=" + OpenXR.SessionStateName(_sessionState) + ")");
+                }
+                catch (Exception e) { Log("[BOOTSTATE] create threw " + e.GetType().Name + ": " + e.Message + " | " + e.StackTrace); }
+                return;
+            }
+            // Menu exists: re-anchor once when we first get a focused session (it may have been created from a
+            // pre-focus/partial pose, placing it where the user cannot see it).
+            if (!_bootAnchored && _sessionState == OpenXR.XR_SESSION_STATE_FOCUSED)
+            {
+                HeadWorld(out Vector3 hp, out Vector3 hf);
+                _bootMenu.Recenter(hp, hf);
+                _bootAnchored = true;
+                Log("C8e boot home re-anchored on FOCUSED");
+            }
+            // C10p watchdog: the boot home must always be visible without a live.
+            try
+            {
+                bool active = _bootMenu.gameObject.activeSelf;
+                Vector3 pnl = _bootMenu.Root != null ? _bootMenu.Root.position : Vector3.zero;
+                HeadWorld(out Vector3 hw, out Vector3 _hf);
+                float dh = Vector2.Distance(new Vector2(pnl.x, pnl.z), new Vector2(hw.x, hw.z));
+                float dy = Mathf.Abs(pnl.y - hw.y);
+                if (!active || dh > 0.9f || dy > 0.6f)
+                {
+                    if (!active) _bootMenu.gameObject.SetActive(true);
+                    if (dh > 0.9f || dy > 0.6f || !_bootAnchored) _bootMenu.Recenter(hw, _hf);
+                    _bootAnchored = true;
+                    Log("C10p boot home re-shown (watchdog) active=" + active + " dh=" + dh.ToString("F2") + " dy=" + dy.ToString("F2"));
+                }
+            }
+            catch (Exception e) { LogThrottled("C10p boot watchdog threw: " + e.Message); }
+            if (_liveActive) return; // C10r: live owns the pipeline; no fake boot ticks
+            BootLog("tick menu=1 state=" + OpenXR.SessionStateName(_sessionState) + " anchored=" + _bootAnchored +
+                " pos=" + F3(_bootMenu.Root != null ? _bootMenu.Root.position : Vector3.zero) +
+                " head=" + F3(HeadPosVec()));
+        }
+        private Vector3 HeadPosVec() { HeadWorld(out Vector3 p, out Vector3 _); return p; }
+
         private void MaybeSwitchToLive()
         {
             if (_liveActive) return;
+            // C10r: after an exit, refuse auto re-entry for 8s and require an explicit boot request.
+            if (_exitAtUnscaled > 0f && Time.unscaledTime - _exitAtUnscaled < 8f)
+            {
+                if (Time.unscaledTime - _exitAtUnscaled < 1f) Log("C10r live re-enter blocked (cooldown)");
+                return;
+            }
+            if (global::Sekai.VirtualLiveBootData.ActiveBootData == null) return;
             var ctrl = FindObjectOfType<global::Sekai.Core.VirtualLive.VirtualLiveController>();
             if (ctrl == null || ctrl.VirtualLiveCameraManager == null) return;
             Camera liveCam = ctrl.VirtualLiveCameraManager.Camera;
@@ -937,6 +1059,7 @@ namespace XRSandbox
             // C2k: live viewpoint = the live camera's transform (stage/characters are authored around it, NOT the
             // XR world origin my eye cams sat at). Hide synthetic cubes so they don't contaminate the eye image.
             _liveCam = liveCam;
+            if (_bootMenu != null) { try { _bootMenu.gameObject.SetActive(false); } catch { } Log("C8a boot home hidden (live started)"); }
             _liveCamOrigTarget = liveCam.targetTexture; // C3b probe1: remember the app camera's own render target
             // C6a: parity with upstream desktop VR (ReSekaiVR.OnRenderingStarted): while the eyes render, a
             // top-priority global volume turns flat-only screen effects off and flares/particles are re-aligned.
@@ -957,6 +1080,7 @@ namespace XRSandbox
                     _vrMenu.OnPrevSpot = () => { if (_spotsReady) PlaceAt((_spotIdx - 1 + _spotPos.Length) % _spotPos.Length); };
                     _vrMenu.OnNextSpot = () => { if (_spotsReady) PlaceAt((_spotIdx + 1) % _spotPos.Length); };
                     _vrMenu.OnRecenter = () => { if (_spotsReady) PlaceAt(_spotIdx); };
+                    _vrMenu.OnExitLive = ExitLiveToBoot; // C8b: temporary exit row (menu redesign later)
                     // C3x: controller model proxy (shown only while the menu is open).
                     if (_handProxy == null)
                     {
@@ -1137,6 +1261,13 @@ namespace XRSandbox
             // composed image to its own back buffer (LastColorAttachmentStatic), NOT to camera.targetTexture. So per
             // eye: manual Render() the eye cam, then immediately blit that back buffer into the eye RT (sequential
             // L->blit->R->blit avoids the shared back buffer being overwritten). liveCam only supplies base pose.
+            if (!(_liveActive && _baseCaptured) && _bootMenu != null && _bootCam != null)
+            {
+                RenderAppCamEyes(); // C8a: boot home per-eye render (display + coverage mask + passthrough)
+                _eyeRenderCalls++;
+                ProbeEyeAlpha();
+                return;
+            }
             if (_liveActive && _baseCaptured)
             {
 #if SEKAI_APPCAM
@@ -1245,7 +1376,7 @@ namespace XRSandbox
         // targetTexture=eyeRT, projection=Frustum(eye fov), pose=frozenBase∘XR eye pose, Render(). Restore after.
         private void RenderAppCamEyes()
         {
-            Camera cam = _liveCam;
+            Camera cam = _liveCam != null ? _liveCam : _bootCam; // C8a: boot stage reuses the same recipe on our UI cam
             if (cam == null || _views == null || _views.Length < 2) return;
             cam.enabled = false;                 // stop auto-render; we Render manually (ReSekaiVR L173)
             cam.forceIntoRenderTexture = true;
@@ -1253,7 +1384,7 @@ namespace XRSandbox
             try
             {
                 // C5a: coverage-mask compositing is enabled while the background layers are NOT all visible.
-                bool ak = _vrLayers != null && !(_vrLayers.IsShown(ReSekai.ReSekaiVRLayer.Stage) && _vrLayers.IsShown(ReSekai.ReSekaiVRLayer.Audience) && _vrLayers.IsShown(ReSekai.ReSekaiVRLayer.Screens));
+                bool ak = _liveCam == null ? true : (_vrLayers != null && !(_vrLayers.IsShown(ReSekai.ReSekaiVRLayer.Stage) && _vrLayers.IsShown(ReSekai.ReSekaiVRLayer.Audience) && _vrLayers.IsShown(ReSekai.ReSekaiVRLayer.Screens)));
                 _maskActive = ak;
                 if (ak != _maskLogged) { _maskLogged = ak; Log("C5a mask active=" + ak); }
                 // P2: keep RGB, force cleared alpha to 0 so the compositor shows passthrough where nothing opaque is drawn.
@@ -1271,7 +1402,7 @@ namespace XRSandbox
                     cam.projectionMatrix = FovToProjection(v.fov, cam.nearClipPlane, cam.farClipPlane);
                     cam.transform.SetPositionAndRotation(_basePos + _baseRot * xrPos, _baseRot * xrRot);
                     cam.Render();
-                    if (_maskActive) RenderMaskEye(eye);
+                    if (_maskActive) RenderMaskEye(eye, cam);
                 }
                 // C6h: end-stage gamma->linear decode BEFORE the premultiply (premult must happen in linear space).
                 LinearizeEye(_rtL);
@@ -1356,7 +1487,7 @@ namespace XRSandbox
             catch (Exception e) { Log("C5a mask cam cfg threw: " + e.Message); }
             return c;
         }
-        private void RenderMaskEye(int eye)
+        private void RenderMaskEye(int eye, Camera srcCam)
         {
             try
             {
@@ -1373,12 +1504,11 @@ namespace XRSandbox
                 var v = _views[eye];
                 Vector3 xrPos = new Vector3(v.pose.position.x, v.pose.position.y, -v.pose.position.z);
                 Quaternion xrRot = new Quaternion(-v.pose.orientation.x, -v.pose.orientation.y, v.pose.orientation.z, v.pose.orientation.w);
-                var lc = _liveCam;
-                float np = lc != null ? lc.nearClipPlane : 0.05f, fp = lc != null ? lc.farClipPlane : 100f;
+                float np = srcCam != null ? srcCam.nearClipPlane : 0.05f, fp = srcCam != null ? srcCam.farClipPlane : 100f;
                 mc.targetTexture = mrt;
                 mc.projectionMatrix = FovToProjection(v.fov, np, fp);
                 mc.transform.SetPositionAndRotation(_basePos + _baseRot * xrPos, _baseRot * xrRot);
-                if (lc != null) mc.cullingMask = lc.cullingMask;
+                if (srcCam != null) mc.cullingMask = srcCam.cullingMask;
                 mc.Render();
             }
             catch (Exception e) { LogThrottled("C5a mask render threw: " + e.Message); }
@@ -1880,6 +2010,7 @@ namespace XRSandbox
             Log("eye stock URP renderer index=" + _stockRendererIndex + " (fallback default if <0)");
             _eyeCamL = MakeEyeCam("EyeCamL", _rtL, 0);
             _eyeCamR = MakeEyeCam("EyeCamR", _rtR, 1);
+            _bootCam = MakeBootCam(); // C8a: renders the boot home UI layer pre-live
 
             // trigger camera lives on THIS driver GameObject; its OnPostRender = the render-thread XR entry
             _triggerCam = gameObject.AddComponent<Camera>();
@@ -1912,6 +2043,30 @@ namespace XRSandbox
 
             _pngDir = Application.persistentDataPath + "/xr_sandbox";
             try { Directory.CreateDirectory(_pngDir); Log("PNG dir: " + _pngDir); } catch { _pngDir = null; }
+        }
+
+        private Camera MakeBootCam()
+        {
+            var go = new GameObject("SbBootCam");
+            UnityEngine.Object.DontDestroyOnLoad(go);
+            var c = go.AddComponent<Camera>();
+            c.enabled = false;
+            c.clearFlags = CameraClearFlags.SolidColor;
+            c.backgroundColor = new Color(0f, 0f, 0f, 0f);
+            c.cullingMask = 1 << BootMenuV1.UiLayer;
+            c.nearClipPlane = 0.05f; c.farClipPlane = 20f;
+            c.allowHDR = false; c.allowMSAA = false; c.forceIntoRenderTexture = true;
+            try
+            {
+                var acad = c.GetComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+                if (acad == null) acad = go.AddComponent<UnityEngine.Rendering.Universal.UniversalAdditionalCameraData>();
+                if (_stockRendererIndex >= 0) acad.SetRenderer(_stockRendererIndex);
+                acad.renderPostProcessing = false; acad.renderShadows = false;
+                acad.antialiasing = UnityEngine.Rendering.Universal.AntialiasingMode.None;
+            }
+            catch (Exception e) { Log("C8a boot cam cfg threw: " + e.Message); }
+            Log("C8a boot cam created (layer=" + BootMenuV1.UiLayer + ")");
+            return c;
         }
 
         private Camera MakeEyeCam(string name, RenderTexture rt, int depth)
@@ -2123,6 +2278,11 @@ namespace XRSandbox
                 OpenXR.CreateActionFn(_actionSet, ref aAimR, out _actAimR);
                 var aTrigR = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "triggerright", actionType = OpenXR.XR_ACTION_TYPE_FLOAT_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "TriggerRight" };
                 OpenXR.CreateActionFn(_actionSet, ref aTrigR, out _actTrigR);
+                // C8a: squeeze/value (valid paths; squeeze/click is illegal on Oculus touch) for boot-panel grabbing.
+                var aSqzL = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "squeezeleft", actionType = OpenXR.XR_ACTION_TYPE_FLOAT_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "SqueezeLeft" };
+                OpenXR.CreateActionFn(_actionSet, ref aSqzL, out _actSqzL);
+                var aSqzR = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "squeezeright", actionType = OpenXR.XR_ACTION_TYPE_FLOAT_INPUT, countSubactionPaths = 0, subactionPaths = IntPtr.Zero, localizedActionName = "SqueezeRight" };
+                OpenXR.CreateActionFn(_actionSet, ref aSqzR, out _actSqzR);
                 var aGripPoseL = new OpenXR.XrActionCreateInfo { type = OpenXR.XR_TYPE_ACTION_CREATE_INFO, actionName = "gripleftpose", actionType = OpenXR.XR_ACTION_TYPE_POSE_INPUT, countSubactionPaths = 1, subactionPaths = spL, localizedActionName = "GripLeftPose" };
                 OpenXR.CreateActionFn(_actionSet, ref aGripPoseL, out _actGripPoseL);
                 Marshal.FreeHGlobal(spR); Marshal.FreeHGlobal(spL);
@@ -2138,6 +2298,9 @@ namespace XRSandbox
                 OpenXR.StringToPathFn(_instance, "/user/hand/right/input/aim/pose", out pAimR);
                 OpenXR.StringToPathFn(_instance, "/user/hand/right/input/trigger/value", out pTrigR);
                 OpenXR.StringToPathFn(_instance, "/user/hand/right", out pRight);
+                ulong pSqzL, pSqzR;
+                OpenXR.StringToPathFn(_instance, "/user/hand/left/input/squeeze/value", out pSqzL);
+                OpenXR.StringToPathFn(_instance, "/user/hand/right/input/squeeze/value", out pSqzR);
                 ulong pGripPoseL, pLeft;
                 OpenXR.StringToPathFn(_instance, "/user/hand/left/input/grip/pose", out pGripPoseL);
                 OpenXR.StringToPathFn(_instance, "/user/hand/left", out pLeft);
@@ -2155,6 +2318,8 @@ namespace XRSandbox
                     new OpenXR.XrActionSuggestedBinding { action = _actAimR, binding = pAimR },
                     new OpenXR.XrActionSuggestedBinding { action = _actTrigR, binding = pTrigR },
                     new OpenXR.XrActionSuggestedBinding { action = _actGripPoseL, binding = pGripPoseL },
+                    new OpenXR.XrActionSuggestedBinding { action = _actSqzL, binding = pSqzL },
+                    new OpenXR.XrActionSuggestedBinding { action = _actSqzR, binding = pSqzR },
                 };
                 int sz = Marshal.SizeOf(typeof(OpenXR.XrActionSuggestedBinding));
                 IntPtr pb = Marshal.AllocHGlobal(sz * binds.Length);
@@ -2204,6 +2369,18 @@ namespace XRSandbox
             }
             catch (Exception e) { Log("C3h SetupInputActions threw: " + e.Message); }
         }
+        private float ReadFloat(ulong action)
+        {
+            try
+            {
+                var gi = new OpenXR.XrActionStateGetInfo { type = OpenXR.XR_TYPE_ACTION_STATE_GET_INFO, action = action, subactionPath = 0 };
+                var st = new OpenXR.XrActionStateFloat { type = OpenXR.XR_TYPE_ACTION_STATE_FLOAT };
+                if (OpenXR.GetActionStateFloatFn(_session, ref gi, ref st) == 0 && st.isActive != 0) return st.currentState;
+            }
+            catch { }
+            return 0f;
+        }
+
         private Vector2 ReadStick(ulong action)
         {
             var gi = new OpenXR.XrActionStateGetInfo { type = OpenXR.XR_TYPE_ACTION_STATE_GET_INFO, action = action, subactionPath = 0 };
@@ -2354,6 +2531,40 @@ namespace XRSandbox
             }
         }
 
+        // C8a boot home: ray pointer, dual-stick smooth scroll, squeeze grab-drag, left Menu = recenter.
+        private void BootDrive(bool menuPressed)
+        {
+            if (_bootMenu == null) return;
+            HeadWorld(out Vector3 hp, out Vector3 hf);
+            if (menuPressed) { _bootMenu.Recenter(hp, hf); return; }
+            _bootMenu.SetPointer(_rightPos, _rightRot, _trigValue);
+            if (!_bootRayLogged && _rightValid) { _bootRayLogged = true; Log("C10r boot ray first pointer rightPos=" + F3(_rightPos) + " aimValid=" + _rightValid); }
+            Vector2 sl = ReadStick(_actMove), sr = ReadStick(_actTurn);
+            float dy = Mathf.Abs(sl.y) >= Mathf.Abs(sr.y) ? sl.y : sr.y;
+            _bootMenu.Scroll(dy);
+            float sqL = ReadFloat(_actSqzL), sqR = ReadFloat(_actSqzR);
+            bool grabL = sqL > 0.7f, grabR = sqR > 0.7f, grab = grabL || grabR;
+            Transform root = _bootMenu.Root;
+            if (grab && !_bootDrag)
+            {
+                _bootDrag = true;
+                Vector3 hand = grabL ? _leftPos : _rightPos;
+                _bootDragOff = root.position - hand;
+                Log("C8a grab boot panel (" + (grabL ? "L" : "R") + ")");
+            }
+            else if (!grab && sqL < 0.3f && sqR < 0.3f && _bootDrag)
+            {
+                _bootDrag = false;
+                Log("C8a release boot panel at " + F3(root.position));
+            }
+            if (_bootDrag)
+            {
+                Vector3 hand = (grabL || sqL >= sqR) ? _leftPos : _rightPos;
+                root.position = hand + _bootDragOff;
+                PanelSpawner.FaceUserUpright(root, hp); // C9a: panels stay upright; grab translates only
+            }
+        }
+
         private void LocateRightHand()
         {
             if (_aimSpace == 0UL && _begun && Time.unscaledTime >= _nextSpaceRetry) { _nextSpaceRetry = Time.unscaledTime + 2f; TryCreateHandSpaces(); }
@@ -2414,12 +2625,18 @@ namespace XRSandbox
         }
         private void InputButtons()
         {
-            if (!_inputReady || !_liveActive) return;
+            if (!_inputReady) return;
+            if (!_liveActive && _bootMenu == null) return; // C8a: pointer+sticks also run for the boot home
             LocateRightHand();
             LocateLeftHand();
-            // Menu toggle: left Menu button (/user/hand/left/input/menu/click). C3q proved this event fires.
             bool menuPressed = ReadBoolEdge(_actMenu, ref _prevMenu);
             if (menuPressed) Log("C3r menu key(event) pressed");
+            if (!_liveActive)
+            {
+                BootDrive(menuPressed);
+                return;
+            }
+            // Menu toggle: left Menu button (/user/hand/left/input/menu/click). C3q proved this event fires.
             if (menuPressed) { _vrMenu?.Toggle(); Log("C3y menu toggle -> " + (_vrMenu != null ? _vrMenu.Shown : false) + " leftValid=" + _leftValid + " leftPos=" + F3(_leftPos)); }
             if (_vrMenu != null) _vrMenu.SetPointer(_rightPos, _rightRot, _trigValue);
             if (_vrMenu != null && _vrMenu.Shown && _leftValid) { HeadWorld(out var hp, out var hf); _vrMenu.FollowLeftHand(_leftPos, _leftRot, hp, hf); }
