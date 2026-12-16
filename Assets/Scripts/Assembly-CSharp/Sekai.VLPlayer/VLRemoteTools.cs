@@ -46,6 +46,15 @@ namespace ReSekai
 			return tools;
 		}
 
+		/// <summary>The gamepad's part of status: the focus ring (null when it is not showing) and the mapping.</summary>
+		private static void PadStatus(JObject o)
+		{
+			o["nav"] = ReSekai.ReSekaiGui.NavFocusInfo;
+			o["nav_controls"] = ReSekai.ReSekaiGui.NavDump;
+			o["gamepad_map"] = ReSekaiGamepad.MapText;
+			o["volume"] = Math.Round(ReSekaiAudio.Volume, 3);
+		}
+
 		private IEnumerator Status(Call c)
 		{
 			var o = new JObject { ["update"] = ReSekaiUpdate.ToJson() };
@@ -60,12 +69,14 @@ namespace ReSekai
 					o["message"] = d.StatusLine;
 					if (d.IsBusy) o["progress"] = Math.Round(d.Progress, 2);
 				}
+				PadStatus(o);
 				c.Json(o);
 				yield break;
 			}
 			o["screen"] = "live";
 			o["live"] = new JObject { ["id"] = p.ContentId, ["name"] = p.ContentTitle };
 			PlayerStatus(o, p);
+			PadStatus(o);
 			c.Json(o);
 		}
 

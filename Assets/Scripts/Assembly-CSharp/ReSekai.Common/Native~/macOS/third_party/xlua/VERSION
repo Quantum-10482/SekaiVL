@@ -1,0 +1,6 @@
+xLua (https://github.com/Tencent/xLua), branch master, source archive of 2026-12-13
+archive sha256 b3782beefa325c93a62f2e515869b3afbde178b05fe6f1807a34eb2e6a395d01
+From its build/ folder, unchanged: xlua.c, i64lib.c, memory_leak_checker.c, lua-5.3.5/src (without lua.c and luac.c),
+luasocket (the files of its CMakeLists' LUA_SOCKET list for Unix, and the headers).
+luaconf.h is luaconf.h.in with LUA_IDSIZE 120, as its CMakeLists configures it.
+Library version (xlua_get_lib_version): 105. Lua 5.3.5.

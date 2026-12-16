@@ -2509,8 +2509,18 @@ namespace UnityEngine.Rendering.Universal
 			return flag;
 		}
 
+		/// <summary>
+		/// ReSekai: the player has asked the display for HDR output itself and writes the frame for it; the pipeline
+		/// (which renders SDR here) must not switch the display back or change how the engine converts the frame.
+		/// </summary>
+		public static bool ReSekaiKeepDisplayHdr;
+
 		private void SetHDRState(global::System.Collections.Generic.List<global::UnityEngine.Camera> cameras)
 		{
+			if (ReSekaiKeepDisplayHdr)
+			{
+				return;
+			}
 			bool flag = global::UnityEngine.HDROutputSettings.main.available && global::UnityEngine.HDROutputSettings.main.active;
 			bool flag2 = (((uint)global::UnityEngine.SystemInfo.hdrDisplaySupportFlags >> 1) & 1) << 1 != 0 && !asset.supportsHDR;
 			if (flag && flag2)

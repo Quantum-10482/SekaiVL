@@ -33,7 +33,7 @@ namespace ReSekai
 		{
 			get
 			{
-				if (index < 0) index = Mathf.Clamp(PlayerPrefs.GetInt(Pref, 0), 0, Names.Length - 1);
+				if (index < 0) index = Mathf.Clamp(ReSekaiShared.Int(ReSekaiShared.AssetSource, PlayerPrefs.GetInt(Pref, 0)), 0, Names.Length - 1);
 				return index;
 			}
 			set
@@ -42,11 +42,12 @@ namespace ReSekai
 				fellBack = false;
 				PlayerPrefs.SetInt(Pref, index);
 				PlayerPrefs.Save();
+				ReSekaiShared.Follow(ReSekaiShared.AssetSource, index);
 			}
 		}
 
 		/// <summary>Bundles and their index come from the mirror, with no signature (chosen, and not fallen back from).</summary>
-		public static bool Mirror => ReSekaiWeb.Active || (Index == MirrorIndex && !fellBack);
+		public static bool Mirror => ReSekaiWeb.Active || (ReSekaiSourcePlatform.IsAndroid && Index == MirrorIndex && !fellBack);
 
 		/// <summary>The mirror is chosen but this run went the official way after it failed.</summary>
 		public static bool FellBack => fellBack && !ReSekaiWeb.Active;

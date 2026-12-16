@@ -15,7 +15,7 @@ namespace Sekai.VLPlayer
 	/// Standalone Virtual Live player spawned inside Core.unity: loading, playback, seeking and the camera path.
 	/// The on-screen controls live in <see cref="ReSekaiPlayerHud"/>, video output in <see cref="ReSekaiOfflineRecorder"/>.
 	/// </summary>
-	public class VLPlayerController : VirtualLiveController, IReSekaiPlayer
+	public class VLPlayerController : VirtualLiveController, IReSekaiPlayer, IReSekaiRetryable
 	{
 		private const double AudioRestartThresholdSec = 0.25;
 		private const double AudioIgnoreThresholdSec = 0.012;
@@ -33,22 +33,34 @@ namespace Sekai.VLPlayer
 		private bool songAudioStale;
 		private float nextAudioRestartTime;
 		private float lastScrubTime;
-		private bool stepPending;
 		private bool released;
 		private Vector2Int requestedResolution;
 		private long pathAppliedMs = long.MinValue;
 		private int pathAppliedRevision = -1;
 
+		// Where to continue (from the start page, -1: from the top), and the last position watched (saved per live).
+		private long resumeAt = -1L;
+		private bool resumable;
+		private long watchedMs = -1L;
+		private long storedMs = -1L;
+		private float nextResumeSave;
+
 		public ReSekaiPlayerPhase Phase { get; private set; } = ReSekaiPlayerPhase.Loading;
 		public string LoadingText { get; private set; } = string.Empty;
 		public float LoadingProgress { get; private set; }
+		/// <summary>What failed and a way forward, in plain words (<see cref="ReSekaiErrors.Describe(Exception)"/>).</summary>
 		public string FailureText { get; private set; } = string.Empty;
+		/// <summary>The exception behind <see cref="FailureText"/> (type and message, for 详细信息); empty when there is none.</summary>
+		public string FailureDetail { get; private set; } = string.Empty;
+		/// <summary>A failed load can be tried again: the live is known.</summary>
+		public bool CanRetry => Phase == ReSekaiPlayerPhase.Failed && VirtualLiveId > 0;
 
 		public ReSekaiClock Clock { get; private set; }
 		public ReSekaiReplayTimeline ReplayTimeline { get; private set; }
 		public LivePerformanceManager PerformanceManager { get; private set; }
 		public ReSekaiFreeCamera FreeCamera => freeCamera;
 		public ReSekaiOfflineRecorder Recorder => recorder;
+		public ReSekaiScreenshot Screenshot { get; private set; }
 		public ReSekaiFrontView VlFrontView => vlFrontView;
 		public StageManager StageManager => stage;
 		public int VirtualLiveId => BootData?.MasterVirtualLive?.id ?? 0;
@@ -116,6 +128,7 @@ namespace Sekai.VLPlayer
 			ReplayTimeline = new ReSekaiReplayTimeline();
 			hud = gameObject.AddComponent<ReSekaiPlayerHud>();
 			hud.Setup(this);
+			resumeAt = VLResume.TakeStart(VirtualLiveId);
 			if (BootData == null)
 			{
 				Fail("没有选择演出，请返回列表重新进入。", null);
@@ -195,6 +208,8 @@ namespace Sekai.VLPlayer
 
 			recorder = gameObject.AddComponent<ReSekaiOfflineRecorder>();
 			recorder.Setup(this);
+			Screenshot = gameObject.AddComponent<ReSekaiScreenshot>();
+			Screenshot.Setup(this);
 
 			if (ReSekaiVR.Supported) gameObject.AddComponent<ReSekaiVR>().Setup(this);
 
@@ -292,17 +307,20 @@ namespace Sekai.VLPlayer
 			ReplayTimeline.SetChapters(BuildChapters());
 			long startMs = ReplayTimeline.GetFirstMainContentStartMs();
 			Clock.SetRange(startMs, ReplayTimeline.GetLastMainContentEndMs());
-			Clock.Reset(startMs);
+			// 继续观看 on the start page: the position the live was left at, if it still lies inside the show.
+			long from = VLResume.IsInside(resumeAt, Clock.StartMs, Clock.EndMs) ? resumeAt : Clock.StartMs;
+			Clock.Reset(from);
 			Clock.AcquireEngineTime();
 			ReSekaiAudio.Apply();
 
+			string note = null;
 			if (VirtualLiveId > 0)
 			{
 				try
 				{
 					if (ReplayTimeline.LoadFromDisk(VirtualLiveId))
 					{
-						hud.Toast($"已读取 {ReplayTimeline.Keyframes.Count} 个镜头关键帧");
+						note = $"已读取 {ReplayTimeline.Keyframes.Count} 个镜头关键帧";
 					}
 				}
 				catch (Exception ex)
@@ -311,8 +329,69 @@ namespace Sekai.VLPlayer
 				}
 			}
 			ApplyQuality(ReSekaiRenderQuality.Preview);
-			PerformanceManager.ForceSeekToGlobalTimeMs(startMs);
+			if (from != Clock.StartMs)
+			{
+				try
+				{
+					PerformanceManager.ForceSeekToGlobalTimeMs(from);
+					string resumed = $"已从 {VLResume.FormatOffset(from - Clock.StartMs)} 继续播放";
+					note = note == null ? resumed : resumed + "，" + note;
+				}
+				catch (Exception ex)
+				{
+					// The saved position is no good: start from the top as a normal start does, and forget it.
+					Debug.LogException(ex);
+					VLResume.Forget(VirtualLiveId, true);
+					from = Clock.StartMs;
+					Clock.SetTimeMs(from);
+					note = "无法从上次的位置继续，已从头开始";
+				}
+			}
+			if (from == Clock.StartMs) PerformanceManager.ForceSeekToGlobalTimeMs(from);
+			watchedMs = storedMs = from;
+			resumable = true;
+			nextResumeSave = Time.unscaledTime + VLResume.SaveEverySec;
+			if (note != null) hud.Toast(note, from != Clock.StartMs ? 5f : 3f);
 			FrameMessageSpeaker();
+		}
+
+		/// <summary>
+		/// Remembers where this live was left (or forgets it near either end), so the start page can offer 继续观看.
+		/// <paramref name="flush"/> writes the preferences to disk too (leaving, pausing, the app going away).
+		/// </summary>
+		private void StoreResume(bool flush)
+		{
+			if (!resumable || VirtualLiveId <= 0 || watchedMs < 0L) return;
+			if (VLResume.IsInside(watchedMs, Clock.StartMs, Clock.EndMs))
+			{
+				VLResume.Save(VirtualLiveId, watchedMs, watchedMs - Clock.StartMs, ChapterLabelAt(watchedMs));
+			}
+			else
+			{
+				VLResume.Forget(VirtualLiveId, false);
+			}
+			storedMs = watchedMs;
+			if (flush) PlayerPrefs.Save();
+		}
+
+		private string ChapterLabelAt(long timeMs)
+		{
+			string label = string.Empty;
+			foreach (ReSekaiReplayTimeline.ChapterInfo chapter in ReplayTimeline.Chapters)
+			{
+				if (timeMs >= chapter.startMs) label = chapter.label;
+			}
+			return label;
+		}
+
+		/// <summary>Follows the watched position; written to disk now and then, in case the app does not leave cleanly.</summary>
+		private void TrackResume()
+		{
+			if (!resumable || Clock.IsFixedStep || IsRecorderBusy) return;
+			watchedMs = Clock.CurrentTimeMs;
+			if (Time.unscaledTime < nextResumeSave) return;
+			nextResumeSave = Time.unscaledTime + VLResume.SaveEverySec;
+			if (Math.Abs(watchedMs - storedMs) >= 1000L) StoreResume(true);
 		}
 
 		/// <summary>A voice message has one performer standing close to the viewer, outside the default stage view.</summary>
@@ -325,11 +404,24 @@ namespace Sekai.VLPlayer
 			freeCamera.ApplyPreset(head + speaker.transform.forward * 2.6f + Vector3.up * 0.1f, head + Vector3.down * 0.25f, 40f);
 		}
 
+		/// <summary>The step that failed and what went wrong in plain words; the exception itself goes to the log and <see cref="FailureDetail"/>.</summary>
 		private void Fail(string message, Exception ex)
 		{
 			if (ex != null) Debug.LogException(ex);
-			FailureText = ex != null ? $"{message}\n{ex.GetType().Name}: {ex.Message}" : message;
+			FailureText = ex != null ? $"{message}：{ReSekaiErrors.Describe(ex)}" : message;
+			FailureDetail = ex != null ? $"{ex.GetType().Name}: {ex.Message}" : string.Empty;
 			Phase = ReSekaiPlayerPhase.Failed;
+		}
+
+		/// <summary>
+		/// 重试 on the failure panel: back to the start page, which downloads, prepares and enters the same live again
+		/// (with the same audience choice and, if it was continued, from the same position).
+		/// </summary>
+		public void Retry()
+		{
+			if (!CanRetry) return;
+			VLResume.RequestRetry(VirtualLiveId, BootData.IncludeAudienceAvatars, resumeAt);
+			ReturnToDashboard();
 		}
 
 		private void ReportProblem(string message, Exception ex)
@@ -342,6 +434,12 @@ namespace Sekai.VLPlayer
 		{
 			if (Phase != ReSekaiPlayerPhase.Ready) return;
 			hud.HandleKeyboard();
+			hud.HandleGamepad();
+			// The keys can leave the live (Escape; the pad's B, then A on 退出演出，返回列表？): Release has unloaded the
+			// performance, the stage and the camera manager and handed engine time back, so the rest of this frame must touch
+			// none of them. Going on would tick the unloaded PerformanceManager, and ApplyEngineTime would set timeScale 0
+			// again for a paused live, which in SekaiMV kept the scene change from running on (grey screen, 2026-12-13).
+			if (Phase != ReSekaiPlayerPhase.Ready) return;
 			ApplyDisplayResolution();
 
 			if (Clock.IsFixedStep)
@@ -355,9 +453,8 @@ namespace Sekai.VLPlayer
 			}
 
 			LockOnModule?.Update();
-			if (!Clock.IsPaused || Clock.IsFixedStep || stepPending)
+			if (!Clock.IsPaused || Clock.IsMoving)
 			{
-				stepPending = false;
 				try
 				{
 					PerformanceManager.OnUpdate();
@@ -375,6 +472,9 @@ namespace Sekai.VLPlayer
 			}
 			ApplyReplayCamera();
 			Clock.ApplyEngineTime();
+			// A live has only the free camera, so "follow the camera" always places the speakers at the stage.
+			ReSekaiSpatialAudio.Follow(MainCamera, true, freeCamera != null && freeCamera.Mirrored);
+			TrackResume();
 		}
 
 		/// <summary>The original reads the song position from the sound driver; pull the clock gently towards it.</summary>
@@ -457,6 +557,11 @@ namespace Sekai.VLPlayer
 			if (Clock.IsPaused == paused) return;
 			Clock.IsPaused = paused;
 			ReSekaiAudio.SetPaused(paused);
+			if (paused && resumable && !IsRecorderBusy && !Clock.IsFixedStep)
+			{
+				watchedMs = Clock.CurrentTimeMs;
+				StoreResume(true);
+			}
 			if (!paused && songAudioStale)
 			{
 				songAudioStale = false;
@@ -499,6 +604,7 @@ namespace Sekai.VLPlayer
 
 		public bool SeekInternal(long targetMs, bool restartAudio)
 		{
+			Clock.ClearPendingSteps();
 			Clock.SetTimeMs(targetMs);
 			try
 			{
@@ -525,9 +631,7 @@ namespace Sekai.VLPlayer
 			{
 				// One real simulation step: cloth, tweens and performer motion move along.
 				songAudioStale = true;
-				stepPending = true;
 				Clock.RequestStep();
-				Clock.ApplyEngineTime();
 			}
 			else
 			{
@@ -556,6 +660,8 @@ namespace Sekai.VLPlayer
 		{
 			if (IsRecorderBusy) return;
 			SetPaused(true);
+			// Watched to the end: the start page offers no 继续观看 for it.
+			if (VirtualLiveId > 0 && resumable) VLResume.Forget(VirtualLiveId, true);
 			hud.Toast("演出结束，按播放从头开始。");
 		}
 
@@ -631,23 +737,46 @@ namespace Sekai.VLPlayer
 		public void ApplyQuality(ReSekaiQualityProfile quality)
 		{
 			activeQuality = quality.Clone();
-			int msaa = ReSekaiRenderQuality.ApplyGlobal(activeQuality);
+			// The watching frame rate (the recorder's fixed step paces itself and leaves this alone).
+			if (Clock != null && Clock.OwnsEngineTime) Clock.ApplyLivePace();
+			// Before the bloom below: EffectiveBloom asks whether the display is in HDR.
+			ReSekaiHdrDisplay.Apply(this, activeQuality);
+			int msaa = ApplyPicture(activeQuality);
+			VirtualLiveCameraManager?.SetRenderFormat(msaa);
+			requestedResolution = Vector2Int.zero;
+			ApplyDisplayResolution();
+		}
+
+		/// <summary>The options that change how the stage is drawn, apart from the size and samples of the target; returns the samples.</summary>
+		private int ApplyPicture(ReSekaiQualityProfile quality)
+		{
+			int msaa = ReSekaiRenderQuality.ApplyGlobal(quality);
 			var cameras = VirtualLiveCameraManager;
 			if (cameras != null)
 			{
 				if (cameras.Camera != null) cameras.Camera.allowMSAA = msaa > 1;
-				cameras.SetRenderFormat(msaa);
-				cameras.PostEffect?.SetQuality(activeQuality.smaa, activeQuality.bloom);
+				cameras.PostEffect?.SetQuality(quality.smaa, ReSekaiRenderQuality.EffectiveBloom(quality));
 			}
-			int monitor = Mathf.Clamp(activeQuality.monitor, 0, MonitorSizes.Length - 1);
+			int monitor = Mathf.Clamp(quality.monitor, 0, MonitorSizes.Length - 1);
 			// Resizing the screens rebuilds their render textures, so only when it changes (sliders apply every frame).
 			if (stage != null && monitor != appliedMonitor)
 			{
 				appliedMonitor = monitor;
 				stage.SetMonitorResolution(MonitorSizes[monitor].x, MonitorSizes[monitor].y);
 			}
-			requestedResolution = Vector2Int.zero;
-			ApplyDisplayResolution();
+			return msaa;
+		}
+
+		public void BeginStill(ReSekaiQualityProfile quality, RenderTexture target)
+		{
+			ApplyPicture(quality);
+			VirtualLiveCameraManager.SetTarget(target);
+		}
+
+		public void EndStill()
+		{
+			VirtualLiveCameraManager.SetTarget(VirtualLiveCameraManager.VLRenderTexture);
+			ApplyPicture(activeQuality);
 		}
 
 		/// <summary>Stage screens for ReSekaiPlayerApp.MonitorLabels: low, medium (the game), high, highest.</summary>
@@ -682,6 +811,14 @@ namespace Sekai.VLPlayer
 			if (!pause || Phase != ReSekaiPlayerPhase.Ready) return;
 			recorder.OnAppSuspended();
 			if (!IsRecorderBusy) SetPaused(true);
+			// A phone may end the app while it is in the background.
+			Guard(() => StoreResume(true));
+		}
+
+		private void OnApplicationQuit()
+		{
+			// Quitting from the player never reaches Release.
+			if (Phase == ReSekaiPlayerPhase.Ready) Guard(() => StoreResume(true));
 		}
 
 		public void ReturnToDashboard()
@@ -702,9 +839,13 @@ namespace Sekai.VLPlayer
 			if (released) return;
 			released = true;
 			StopAllCoroutines();
+			// Before anything is unloaded: where the live was left, for 继续观看 on the start page.
+			Guard(() => StoreResume(true));
 			// Each part is independent: one failing must not leave the app muted, frozen or in fixed-step time.
 			Guard(() => recorder?.Abort("已退出"));
 			Guard(() => Clock.ReleaseEngineTime());
+			Guard(ReSekaiHdrDisplay.Stop);
+			Guard(ReSekaiSpatialAudio.Rest);
 			Guard(ReSekaiAudio.Reset);
 			Guard(() => PerformanceManager?.Unload());
 			Guard(() => stage?.Unload());
@@ -732,9 +873,129 @@ namespace Sekai.VLPlayer
 		{
 			if (ReSekaiPlayer.Current == (IReSekaiPlayer)this) ReSekaiPlayer.Current = null;
 			Guard(() => Clock?.ReleaseEngineTime());
+			// Destroyed without PreExit, the display would otherwise stay in HDR with nothing to present.
+			Guard(ReSekaiHdrDisplay.Stop);
+			Guard(ReSekaiSpatialAudio.Rest);
 			Guard(ReSekaiAudio.Reset);
 		}
 
 		public override void OnUpdateSettings() { }
+	}
+
+	/// <summary>
+	/// Where each live was left (one PlayerPrefs entry per live: the time on its timeline, the time into the show and the
+	/// chapter), and what the start page hands to the player it starts (statics survive the scene change): the position
+	/// to continue from, and a failed load to try again.
+	/// </summary>
+	internal static class VLResume
+	{
+		private const string PrefPrefix = "RESUME_LIVE_";
+		/// <summary>Closer than this to either end of the show counts as not started or as finished.</summary>
+		internal const long EdgeMs = 10000L;
+		/// <summary>How often the position is written to disk while watching (leaving and pausing write it at once).</summary>
+		internal const float SaveEverySec = 30f;
+
+		internal struct Spot
+		{
+			/// <summary>On the live's timeline (what the player seeks to).</summary>
+			public long TimeMs;
+			/// <summary>From the start of the show (what the player's clock shows).</summary>
+			public long OffsetMs;
+			/// <summary>The chapter: a song title, MC 2, 语音留言; may be empty.</summary>
+			public string Chapter;
+		}
+
+		/// <summary>A position worth continuing from: inside the show and not within <see cref="EdgeMs"/> of either end.</summary>
+		internal static bool IsInside(long timeMs, long startMs, long endMs)
+		{
+			return timeMs >= 0L && timeMs - startMs >= EdgeMs && endMs - timeMs >= EdgeMs;
+		}
+
+		internal static bool TryGet(int liveId, out Spot spot)
+		{
+			spot = default;
+			if (liveId <= 0) return false;
+			string text = PlayerPrefs.GetString(PrefPrefix + liveId, string.Empty);
+			if (string.IsNullOrEmpty(text)) return false;
+			// "time|offset|chapter" (the chapter may contain the separator itself).
+			int a = text.IndexOf('|');
+			int b = a >= 0 ? text.IndexOf('|', a + 1) : -1;
+			if (b < 0) return false;
+			if (!long.TryParse(text.Substring(0, a), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out spot.TimeMs)
+				|| !long.TryParse(text.Substring(a + 1, b - a - 1), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out spot.OffsetMs)
+				|| spot.TimeMs < 0L || spot.OffsetMs < EdgeMs)
+			{
+				return false;
+			}
+			spot.Chapter = text.Substring(b + 1);
+			return true;
+		}
+
+		internal static void Save(int liveId, long timeMs, long offsetMs, string chapter)
+		{
+			if (liveId <= 0) return;
+			string Inv(long v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+			PlayerPrefs.SetString(PrefPrefix + liveId, Inv(timeMs) + "|" + Inv(offsetMs) + "|" + (chapter ?? string.Empty));
+		}
+
+		internal static void Forget(int liveId, bool flush)
+		{
+			string key = PrefPrefix + liveId;
+			if (!PlayerPrefs.HasKey(key)) return;
+			PlayerPrefs.DeleteKey(key);
+			if (flush) PlayerPrefs.Save();
+		}
+
+		/// <summary>12:34, or 1:02:03 past an hour.</summary>
+		internal static string FormatOffset(long ms)
+		{
+			long s = Math.Max(0L, ms) / 1000L;
+			return s >= 3600L ? $"{s / 3600L}:{s / 60L % 60L:00}:{s % 60L:00}" : $"{s / 60L:00}:{s % 60L:00}";
+		}
+
+		// ------------------------------------------------------------------ the start page → the player
+
+		private static int startLive;
+		private static long startAt = -1L;
+
+		/// <summary>The next player of <paramref name="liveId"/> starts at <paramref name="timeMs"/> (-1: from the top).</summary>
+		internal static void SetStart(int liveId, long timeMs)
+		{
+			startLive = liveId;
+			startAt = timeMs;
+		}
+
+		/// <summary>Where the player of <paramref name="liveId"/> starts (-1: from the top); once.</summary>
+		internal static long TakeStart(int liveId)
+		{
+			long at = liveId > 0 && startLive == liveId ? startAt : -1L;
+			startLive = 0;
+			startAt = -1L;
+			return at;
+		}
+
+		// ------------------------------------------------------------------ 重试 after a failed load
+
+		private static int retryLive;
+		private static bool retryAudience;
+		private static long retryAt = -1L;
+
+		internal static void RequestRetry(int liveId, bool audience, long timeMs)
+		{
+			retryLive = liveId;
+			retryAudience = audience;
+			retryAt = timeMs;
+		}
+
+		/// <summary>The live to enter again on the start page; once.</summary>
+		internal static bool TakeRetry(out int liveId, out bool audience, out long timeMs)
+		{
+			liveId = retryLive;
+			audience = retryAudience;
+			timeMs = retryAt;
+			retryLive = 0;
+			retryAt = -1L;
+			return liveId > 0;
+		}
 	}
 }

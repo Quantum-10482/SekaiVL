@@ -7,6 +7,8 @@ namespace CP
 	{
 		public const int DefaultFrameRate = 60;
 
+		// ReSekai: the refresh rate below comes from ReSekaiMac.RefreshRate, the display's real one (Unity reported 165 Hz for
+		// a display running at 160 Hz, which made this pick 82 frames a second instead of 80).
 		public static void SetFrameRate(int targetFrameRate = -1)
 		{
 			int num;
@@ -23,7 +25,7 @@ namespace CP
 			{
 				num = (global::Sekai.LiveSettingData.LoadFromStorage().Use120FPS ? 120 : 60);
 			}
-			int refreshRate = global::UnityEngine.Screen.currentResolution.refreshRate;
+			int refreshRate = (int)global::System.Math.Round(global::ReSekai.ReSekaiMac.RefreshRate());
 			int num2 = refreshRate;
 			int num3 = refreshRate;
 			int num4 = num;
@@ -43,7 +45,7 @@ namespace CP
 
 		private static int GetFeasibleFramerate()
 		{
-			int num = global::UnityEngine.Screen.currentResolution.refreshRate;
+			int num = (int)global::System.Math.Round(global::ReSekai.ReSekaiMac.RefreshRate());
 			long num2 = (uint)num;
 			while (num > 120)
 			{

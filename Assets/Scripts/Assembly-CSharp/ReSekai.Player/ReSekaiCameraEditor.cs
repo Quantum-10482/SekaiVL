@@ -60,6 +60,7 @@ namespace ReSekai
 			editMode = on;
 			timelineDrag = TimelineDrag.None;
 			speedMenuOpen = false;
+			volumeMenuOpen = false;
 			if (!on) return;
 			ReSekaiClock clock = player.Clock;
 			viewSpanMs = 30000.0;
@@ -269,20 +270,20 @@ namespace ReSekai
 		/// <summary>Editing shortcuts; the caller has already ruled out typing, dialogs and recording.</summary>
 		private void HandleEditKeys(bool ctrl, bool shift)
 		{
-			if (ctrl && Input.GetKeyDown(KeyCode.Z)) History(!shift);
-			if (ctrl && Input.GetKeyDown(KeyCode.Y)) RedoEdit();
+			if (ctrl && ReSekaiInput.KeyDown(KeyCode.Z)) History(!shift);
+			if (ctrl && ReSekaiInput.KeyDown(KeyCode.Y)) RedoEdit();
 			if (!editMode) return;
-			if (Input.GetKeyDown(KeyCode.Delete) || Input.GetKeyDown(KeyCode.Backspace)) DeleteSelectedKey();
-			if (ctrl && Input.GetKeyDown(KeyCode.C)) CopyPose();
-			if (ctrl && Input.GetKeyDown(KeyCode.V)) PastePose();
-			if (Input.GetKeyDown(KeyCode.LeftBracket)) JumpKeyframe(-1);
-			if (Input.GetKeyDown(KeyCode.RightBracket)) JumpKeyframe(1);
+			if (ReSekaiInput.KeyDown(KeyCode.Delete) || ReSekaiInput.KeyDown(KeyCode.Backspace)) DeleteSelectedKey();
+			if (ctrl && ReSekaiInput.KeyDown(KeyCode.C)) CopyPose();
+			if (ctrl && ReSekaiInput.KeyDown(KeyCode.V)) PastePose();
+			if (ReSekaiInput.KeyDown(KeyCode.LeftBracket)) JumpKeyframe(-1);
+			if (ReSekaiInput.KeyDown(KeyCode.RightBracket)) JumpKeyframe(1);
 			if (!ctrl && selectedKey != null)
 			{
-				if (Input.GetKeyDown(KeyCode.Alpha1)) SetKeyEase(KeyEase.Smooth);
-				if (Input.GetKeyDown(KeyCode.Alpha2)) SetKeyEase(KeyEase.Linear);
-				if (Input.GetKeyDown(KeyCode.Alpha3)) SetKeyEase(KeyEase.Ease);
-				if (Input.GetKeyDown(KeyCode.Alpha4)) SetKeyEase(KeyEase.Cut);
+				if (ReSekaiInput.KeyDown(KeyCode.Alpha1)) SetKeyEase(KeyEase.Smooth);
+				if (ReSekaiInput.KeyDown(KeyCode.Alpha2)) SetKeyEase(KeyEase.Linear);
+				if (ReSekaiInput.KeyDown(KeyCode.Alpha3)) SetKeyEase(KeyEase.Ease);
+				if (ReSekaiInput.KeyDown(KeyCode.Alpha4)) SetKeyEase(KeyEase.Cut);
 			}
 		}
 
@@ -300,8 +301,10 @@ namespace ReSekai
 		private void DrawCameraEditor(Rect panel)
 		{
 			Claim(panel);
-			G.Round(panel, 20f, G.PanelFill);
-			G.RoundOutline(panel, 20f, 1f, G.Hairline);
+			// The editor lies on the picture like the play bar: slate, everything in it in the slate palette.
+			using var onSlate = G.Slate();
+			G.Round(panel, 24f, G.OverlayFill);
+			G.RoundOutline(panel, 24f, 1.5f, G.OverlayEdge);
 			if (Event.current.type == EventType.Layout) offPathShown = player.IsCameraOffPath;
 			if (selectedKey != null && !Timeline.Keyframes.Contains(selectedKey)) selectedKey = null;
 
@@ -325,8 +328,8 @@ namespace ReSekai
 			string playText = tiny ? null : paused ? "播放" : "暂停";
 			float playW = tiny ? h + 10f : G.ButtonWidth("播放", ReSekaiIcon.Play, 14, h, null, ReSekaiIcon.None, null, true, 16f);
 			if (G.Button(row.Left(playW), playText, paused ? ReSekaiIcon.Play : ReSekaiIcon.Pause, Look.Accent, tip: "播放 / 暂停（空格）", fontSize: 14, radius: h / 2f)) player.TogglePause();
-			if (G.Button(row.Left(bh, bh), null, ReSekaiIcon.StepBack, Look.Panel, tip: "上一帧（←）")) player.StepFrame(-1);
-			if (G.Button(row.Left(bh, bh), null, ReSekaiIcon.StepForward, Look.Panel, tip: "下一帧（→）")) player.StepFrame(1);
+			DrawStepButton(row.Left(bh, bh), -1, Look.Panel);
+			DrawStepButton(row.Left(bh, bh), 1, Look.Panel);
 			row.Separator();
 			if (G.Button(row.Left(bh, bh), null, ReSekaiIcon.KeyPrev, Look.Panel, tip: "上一个关键帧（[）")) JumpKeyframe(-1);
 			if (G.Button(row.Left(bh, bh), null, ReSekaiIcon.KeyNext, Look.Panel, tip: "下一个关键帧（]）")) JumpKeyframe(1);
@@ -459,7 +462,7 @@ namespace ReSekai
 				if (headShown)
 				{
 					G.Fill(new Rect(hx - 1f, ruler.y + 8f, 2f, track.yMax - ruler.y - 8f), G.AccentColor);
-					G.Round(tagRect, 6f, G.AccentColor);
+					G.Round(tagRect, 6f, G.AccentFill);
 					G.Text(tagRect, tag, 11, G.OnAccent, false, TextAnchor.MiddleCenter, false, ReSekaiFont.Mono);
 				}
 				if (timelineDrag == TimelineDrag.Key && keyMoved && selectedKey != null)
@@ -467,8 +470,8 @@ namespace ReSekai
 					string text = FormatEditTime(selectedKey.timeMs);
 					float w = G.Measure(text, 13) + 24f;
 					Rect tip = new Rect(Mathf.Clamp(X(selectedKey.timeMs) - w / 2f, r.x, r.xMax - w), track.y - 34f, w, 28f);
-					G.Round(tip, 8f, new Color(0.02f, 0.024f, 0.04f, 0.96f));
-					G.RoundOutline(tip, 8f, 1f, G.HairlineStrong);
+					G.Round(tip, 8f, G.SlateDeep);
+					G.RoundOutline(tip, 8f, 1.5f, G.OverlayEdge);
 					G.Text(tip, text, 13, G.TextColor, false, TextAnchor.MiddleCenter);
 				}
 			}
@@ -773,7 +776,7 @@ namespace ReSekai
 			ReSekaiReplayTimeline tl = Timeline;
 			var keyframes = tl.Keyframes;
 			G.LHeading($"关键帧 {keyframes.Count}", "自动保存");
-			if (!editMode && keyframes.Count == 0) G.LCaption("暂停后摆好机位按 K 记录。顶部「镜头编辑」打开时间轴，可以拖动关键帧、设切镜和进入方式。");
+			if (!editMode && keyframes.Count == 0) G.LCaption("暂停后摆好机位，按 K 记录。上方「镜头编辑」打开时间轴，可拖动关键帧、设置切镜和进入方式。");
 			int remove = -1;
 			for (int i = 0; i < keyframes.Count; i++)
 			{
@@ -782,7 +785,7 @@ namespace ReSekai
 				bool cut = i > 0 && k.ease == KeyEase.Cut;
 				bool selected = k == selectedKey;
 				if (G.ListRow(r, selected, 0x4B00 + i, r.width - 42f, 10f)) GoToKeyframe(k);
-				ReSekaiIcons.Draw(new Rect(r.x + 10f, r.y, 12f, r.height), ReSekaiIcon.Diamond, selected ? Color.white : cut ? G.CutColor : G.KeyColor, 10f);
+				ReSekaiIcons.Draw(new Rect(r.x + 10f, r.y, 12f, r.height), ReSekaiIcon.Diamond, selected ? (G.OnSlate ? Color.white : G.AccentInk) : cut ? G.CutColor : G.KeyColor, 10f);
 				G.Text(new Rect(r.x + 32f, r.y, 76f, r.height), ReSekaiClock.FormatTimeMs(k.timeMs - player.Clock.StartMs), 13, G.TextColor, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
 				G.Text(new Rect(r.x + 112f, r.y, 80f, r.height), $"视角 {k.fov:F0}°", 12, G.TextDim);
 				if (i > 0) G.Text(new Rect(r.xMax - 104f, r.y, 58f, r.height), EaseLabel(k.ease), 12, EaseInk(k.ease), false, TextAnchor.MiddleRight);

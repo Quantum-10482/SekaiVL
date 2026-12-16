@@ -62,7 +62,7 @@ namespace ReSekai
 			}
 			if (player.AudienceVisible == false && layers.IsShown(ReSekaiVRLayer.Audience))
 			{
-				G.LCaption("观众席现在没显示：在「画面与录制」的「画面」里打开");
+				G.LCaption("观众席当前未显示：请在「设置」中打开");
 			}
 			G.LCaption("只改变头显和预览里的画面；舞台屏幕里播放的内容和录制不受影响");
 		}

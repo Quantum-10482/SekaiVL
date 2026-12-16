@@ -97,11 +97,12 @@ namespace ReSekai
 		/// <summary>Check by itself when a start screen opens (on by default).</summary>
 		public static bool Auto
 		{
-			get => PlayerPrefs.GetInt(PrefAuto, 1) != 0;
+			get => ReSekaiShared.Bool(ReSekaiShared.UpdateAuto, PlayerPrefs.GetInt(PrefAuto, 1) != 0);
 			set
 			{
 				PlayerPrefs.SetInt(PrefAuto, value ? 1 : 0);
 				PlayerPrefs.Save();
+				ReSekaiShared.Follow(ReSekaiShared.UpdateAuto, value);
 			}
 		}
 

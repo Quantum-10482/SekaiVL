@@ -51,7 +51,7 @@ namespace ReSekai
 		{
 			// The switch as this pass was laid out, so what hangs under it stays the same until the next one.
 			bool shown = ReSekaiStageMap.Shown;
-			bool on = G.LSwitchRow("走位图", shown, "俯视看每个人站哪、面向哪（P）");
+			bool on = G.LSwitchRow("走位图", shown, "俯视每人的站位与朝向（P）");
 			if (on != shown) ReSekaiStageMap.Shown = on;
 			if (!shown) return;
 			GUILayout.Space(4f);
@@ -61,8 +61,7 @@ namespace ReSekai
 			int side = (int)ReSekaiStageMap.AudienceSide;
 			pick = G.LSegmented(ReSekaiStageMap.SideNames, side);
 			if (pick >= 0 && pick != side) ReSekaiStageMap.AudienceSide = (ReSekaiStageMap.Side)pick;
-			G.LCaption(side == 0 ? "自动：镜像时观众在上，否则在下，左右和画面一致" : side == 1 ? "从台上往台下看：圆点往上就是往前走" : "从台下往台上看：圆点往下就是往前走");
-			G.LCaption("走位图可以拖动");
+			G.LCaption((side == 0 ? "自动：镜像时观众在上，否则在下" : side == 1 ? "从台上看台下：圆点向上即向前" : "从台下看台上：圆点向下即向前") + "；走位图可拖动");
 		}
 
 		// ------------------------------------------------------------------ map
@@ -75,6 +74,8 @@ namespace ReSekai
 				mapRect = Rect.zero;
 				return;
 			}
+			// The map lies on the stage picture: slate, with its words in the slate palette.
+			using var onSlate = G.Slate();
 			if (Event.current.type != EventType.Repaint) return;
 			ReadMapMembers();
 			mapRect = LayOutMap(area);
@@ -132,8 +133,8 @@ namespace ReSekai
 		/// <summary>One-metre squares, the centre lines, and the edge the audience is at.</summary>
 		private void DrawMapFloor(Rect view, bool top)
 		{
-			G.Round(mapRect, 14f, G.Alpha(G.Ground, 0.92f));
-			G.RoundOutline(mapRect, 14f, 1f, G.Hairline);
+			G.Round(mapRect, 16f, G.Alpha(G.SlatePalette.Ground, 0.92f));
+			G.RoundOutline(mapRect, 16f, 1.5f, G.OverlayEdge);
 			for (int x = -Mathf.FloorToInt(mapHalfX); x <= mapHalfX; x++)
 			{
 				G.Fill(new Rect(view.center.x + x * mapScale - 0.5f, view.y, 1f, view.height), new Color(1f, 1f, 1f, x == 0 ? 0.32f : 0.09f));
@@ -157,7 +158,7 @@ namespace ReSekai
 			bool chosen = index == practice.Member;
 			Color color = ReSekaiStageMap.MemberColor(ch, index);
 			bool dimmed = practice.Member >= 0 && !chosen;
-			if (dimmed) color = Color.Lerp(color, G.Ground, 0.4f);
+			if (dimmed) color = Color.Lerp(color, G.SlatePalette.Ground, 0.4f);
 			// The name on the side away from the audience: that is where the beak points least.
 			string name = mapScale < 30f ? null : ReSekaiStageMap.MemberName(ch);
 			if (name != null)
@@ -166,16 +167,16 @@ namespace ReSekai
 				float w = G.Measure(name, size, chosen) + 8f, h = size + 4f;
 				float gap = dot + (chosen ? 6f : 4f);
 				Rect label = new Rect(Mathf.Clamp(at.x - w / 2f, mapRect.x + 4f, mapRect.xMax - 4f - w), top ? at.y + gap : at.y - gap - h, w, h);
-				G.Round(label, 4f, G.Alpha(G.Ground, 0.85f));
+				G.Round(label, 4f, G.Alpha(G.SlatePalette.Ground, 0.85f));
 				G.Text(label, name, size, dimmed ? G.TextDim : G.TextColor, chosen, TextAnchor.MiddleCenter);
 			}
 			Color rim = chosen ? Color.white : new Color(1f, 1f, 1f, dimmed ? 0.35f : 0.7f);
 			if (!float.IsNaN(m.Yaw)) DrawMapBeak(at, m.Yaw + (top ? 180f : 0f), dot, chosen ? Color.white : Color.Lerp(color, Color.white, dimmed ? 0.25f : 0.5f));
-			G.Dot(at.x, at.y, dot + (chosen ? 2.5f : 1.2f), G.Ground);
+			G.Dot(at.x, at.y, dot + (chosen ? 2.5f : 1.2f), G.SlatePalette.Ground);
 			G.Dot(at.x, at.y, dot + (chosen ? 2.5f : 1.2f), rim);
 			G.Dot(at.x, at.y, dot, color);
 			bool light = color.r * 0.299f + color.g * 0.587f + color.b * 0.114f > 0.58f;
-			G.Text(new Rect(at.x - dot, at.y - dot, dot * 2f, dot * 2f), (index + 1).ToString(), Mathf.RoundToInt(dot * 1.1f), light ? G.OnAccent : Color.white, true, TextAnchor.MiddleCenter);
+			G.Text(new Rect(at.x - dot, at.y - dot, dot * 2f, dot * 2f), (index + 1).ToString(), Mathf.RoundToInt(dot * 1.1f), light ? G.LightPalette.Text : Color.white, true, TextAnchor.MiddleCenter);
 		}
 
 		/// <summary>The corner that sticks out of a dot where the body faces; <paramref name="angle"/> clockwise from up.</summary>

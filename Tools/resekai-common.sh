@@ -39,7 +39,7 @@ case "$cmd" in
     done
     ;;
   check)
-    [ $# -gt 0 ] || set -- origin/vl-lite-dev origin/cp-lite-dev origin/mv-lite-dev origin/st-lite-dev origin/sl-lite-dev
+    [ $# -gt 0 ] || set -- origin/vl-lite-dev origin/cp-lite-dev origin/mv-lite-dev origin/st-lite-dev origin/sl-lite-dev origin/ms-lite-dev
     status=0
     for entry in "${SHARED[@]}" "$SELF:*"; do
       dir=${entry%%:*}

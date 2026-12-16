@@ -170,7 +170,9 @@ action 可选：
 ### quality `{target?="preview"|"record", preset?, …}`
 - 查看或修改观看画质（preview）或录制画质（record）。不给其他参数就只返回当前设置。
 - preset 可选 original、high、best、extreme。
-- 其余字段：super_sample、smaa、msaa、aniso、lod_bias、bloom、dither、monitor、codec（h264、h265、h265_gpu）、crf、ten_bit、chroma444、encoder_preset、png16。
+- 其余字段：super_sample、smaa、aniso、lod_bias、bloom、dither、monitor、codec（h264、h265、h265_gpu）、crf、ten_bit、chroma444、encoder_preset、png16、encoder_args。
+- codec 的 h265_gpu 用显卡（NVIDIA）或 Mac 自带的编码芯片；Mac 上不支持 chroma444，encoder_preset 不起作用。
+- encoder_args（仅 record）：附加编码参数，ffmpeg 写法，例如 `"-maxrate 40M -bufsize 80M"` 或 `"-x265-params aq-mode=3:psy-rd=2.0"`。接在其他设置之后，同一项以它为准；空字符串清除。只接受调整编码器的选项，不能改输入、输出和滤镜。
 - 显卡内存不够时会自动降档，status 的 quality.active 显示实际用的设置。
 
 ### vr `{mode?="off"|"preview"|"steamvr", scale?=0|1|2, wait?, action?, move?, look?, snapshot?=false, width?=1280}`（仅 Windows）

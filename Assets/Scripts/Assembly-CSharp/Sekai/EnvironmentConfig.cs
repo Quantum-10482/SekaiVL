@@ -37,6 +37,9 @@ namespace Sekai
 		{
 			get
 			{
+				// An address shared by all ReSekai apps (the launcher's settings page) goes before the app's own.
+				string shared = ReSekai.ReSekaiShared.MasterAddress;
+				if (shared != null) return shared;
 				string saved = PlayerPrefs.GetString(PREF_MASTER_DATA_BASE_URL, DEFAULT_MASTER_DATA_BASE_URL);
 				if (string.IsNullOrEmpty(saved)) return DEFAULT_MASTER_DATA_BASE_URL;
 				return saved.EndsWith("/") ? saved : (saved + "/");

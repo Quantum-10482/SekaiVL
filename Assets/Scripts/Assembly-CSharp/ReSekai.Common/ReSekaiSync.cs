@@ -25,6 +25,9 @@ namespace ReSekai
 		/// <summary>Tables never downloaded: they stay empty.</summary>
 		public HashSet<string> SkipTables = new HashSet<string>();
 
+		/// <summary>Tables that are one object instead of rows (SekaiMS: MySEKAI slot limits); skipped or absent ones are nil.</summary>
+		public HashSet<string> ObjectTables = new HashSet<string>();
+
 		/// <summary>
 		/// Outside the page: file in the master folder holding this app's tables converted once (null = the app reads
 		/// the JSON itself). Per app, since the apps read different tables.
@@ -266,7 +269,7 @@ namespace ReSekai
 				else
 				{
 					Debug.LogException(ex);
-					onStatus?.Invoke("同步失败：" + ex.Message);
+					onStatus?.Invoke("同步失败：" + ReSekaiErrors.Describe(ex));
 				}
 				return false;
 			}
@@ -557,8 +560,8 @@ namespace ReSekai
 				req.SetRequestHeader("Accept", "application/octet-stream");
 				req.SetRequestHeader("X-App-Version", appVersion);
 				req.SetRequestHeader("X-App-Hash", appHash);
-				req.SetRequestHeader("X-OS", "android");
-				req.SetRequestHeader("X-Platform", "Android");
+				req.SetRequestHeader("X-OS", ReSekaiSourcePlatform.Os);
+				req.SetRequestHeader("X-Platform", ReSekaiSourcePlatform.Name);
 				req.timeout = 20;
 				try
 				{
@@ -642,8 +645,8 @@ namespace ReSekai
 				req.SetRequestHeader("Content-Type", "application/octet-stream");
 				req.SetRequestHeader("X-App-Version", global::Sekai.EnvironmentConfig.ClientVersionAPI);
 				req.SetRequestHeader("X-App-Hash", global::Sekai.EnvironmentConfig.ClientAppHash);
-				req.SetRequestHeader("X-OS", "android");
-				req.SetRequestHeader("X-Platform", "Android");
+				req.SetRequestHeader("X-OS", ReSekaiSourcePlatform.Os);
+				req.SetRequestHeader("X-Platform", ReSekaiSourcePlatform.Name);
 				req.SetRequestHeader("User-Agent", "UnityPlayer/2022.3.62f2 (UnityWebRequest/1.0, libcurl/8.5.0-DEV)");
 				req.timeout = 20;
 				try
@@ -1068,7 +1071,7 @@ namespace ReSekai
 				MemoryStream packed = BeginPack(tables.Count);
 				foreach (string table in tables)
 				{
-					PackTable(packed, dir, table, app.SkipTables.Contains(table));
+					PackTable(packed, dir, table, app.SkipTables.Contains(table), app.ObjectTables.Contains(table));
 				}
 				bytes = packed.ToArray();
 			}
@@ -1129,7 +1132,7 @@ namespace ReSekai
 			for (int i = 0; i < tables.Count; i++)
 			{
 				// One table per frame: the page collects garbage only between frames.
-				PackTable(stream, dir, tables[i], app.SkipTables.Contains(tables[i]));
+				PackTable(stream, dir, tables[i], app.SkipTables.Contains(tables[i]), app.ObjectTables.Contains(tables[i]));
 				onStatus?.Invoke($"3/3 解析主数据 {i + 1}/{tables.Count}");
 				await UniTask.Yield(ct);
 			}
@@ -1153,18 +1156,21 @@ namespace ReSekai
 			return packed;
 		}
 
-		/// <summary>One map entry: the table name, then its rows. Skipped or absent tables are empty arrays (the cache builder expects every table).</summary>
+		/// <summary>
+		/// One map entry: the table name, then its rows. Skipped or absent tables are empty arrays (the cache builder expects
+		/// every table), or nil for a one-object table.
+		/// </summary>
 		/// <param name="skipped">
 		/// A table the app never reads: empty even when another app downloaded it into the shared folder, so the pack is the
 		/// same whichever apps ran before.
 		/// </param>
-		private static void PackTable(MemoryStream packed, string dir, string table, bool skipped)
+		private static void PackTable(MemoryStream packed, string dir, string table, bool skipped, bool oneObject)
 		{
 			string path = Path.Combine(dir, table + ".json");
-			string body = !skipped && File.Exists(path) ? File.ReadAllText(path).Trim() : "[]";
-			if (body.Length == 0 || body[0] != '[')
+			string body = !skipped && File.Exists(path) ? File.ReadAllText(path).Trim() : "";
+			if (body.Length == 0 || body[0] != (oneObject ? '{' : '['))
 			{
-				body = "[]";
+				body = oneObject ? "null" : "[]";
 			}
 			byte[] key = Encoding.UTF8.GetBytes(table);
 			if (key.Length < 32)
@@ -1203,8 +1209,25 @@ namespace ReSekai
 			return all.Where(b => abm.ExistsBundleFile(b) && abm.CheckNeedsDownload(b)).ToList();
 		}
 
-		public static async UniTask DownloadBundlesAsync(List<string> needed, Action<string, float> onProgress, CancellationToken ct)
+		/// <summary>
+		/// Bundles the official servers keep refusing (403 with a new cookie too) that a download with skipRefused left out,
+		/// this run. SekaiMS preloads every MySEKAI bundle of the manifest, and the manifest still lists a few files the
+		/// servers no longer give out (mysekai/fixture/mdl_ext0001_door_door1 in 7.2.0.10, which no table names).
+		/// </summary>
+		public static readonly HashSet<string> Refused = new HashSet<string>();
+
+		/// <param name="skipRefused">
+		/// A file refused three times in a row (after a new cookie) is left out and the rest still comes (<see cref="Refused"/>);
+		/// two rounds in a row without one file done is the network being refused, and fails as before.
+		/// </param>
+		public static UniTask DownloadBundlesAsync(List<string> needed, Action<string, float> onProgress, CancellationToken ct, bool skipRefused = false)
 		{
+			return DownloadBundlesAsync(needed, onProgress, ct, skipRefused, 0);
+		}
+
+		private static async UniTask DownloadBundlesAsync(List<string> needed, Action<string, float> onProgress, CancellationToken ct, bool skipRefused, int roundsWithoutProgress)
+		{
+			if (skipRefused) needed = needed.Where(b => !Refused.Contains(b)).ToList();
 			if (needed.Count == 0) return;
 			bool mirror = ReSekaiSource.Mirror && !ReSekaiWeb.Active && Last != null;
 			int maxFailuresInARow = mirror ? 3 : 6; // the mirror has the official servers behind it
@@ -1218,6 +1241,8 @@ namespace ReSekai
 			bool done = false;
 			int failures = 0, lastCompleted = 0;
 			string error = null;
+			string refused = null, refusing = null;
+			int refusals = 0;
 
 			async UniTaskVoid HandleError(global::Sekai.AssetBundleManager.DownloadInfo info)
 			{
@@ -1228,7 +1253,21 @@ namespace ReSekai
 				}
 				failures++;
 				int code = info.HttpResult != null ? info.HttpResult.StatusCode : 0;
-				error = code > 0 ? $"HTTP {code}" : info.ResultCode.ToString();
+				// What the user reads (the progress line, the final message); the raw result goes to the log.
+				error = ReSekaiErrors.Describe(code, info.ResultCode.ToString());
+				Debug.LogWarning($"[ReSekaiSync] download error {(code > 0 ? "HTTP " + code : info.ResultCode.ToString())} ({failures} in a row)");
+				if (skipRefused && code == 403 && !ReSekaiSource.Mirror)
+				{
+					string name = BundleOfUrl(needed, info.BundleUrl);
+					refusals = name != null && name == refusing ? refusals + 1 : 1;
+					refusing = name;
+					if (name != null && refusals >= 3)
+					{
+						refused = name;
+						info.ErrorAction = global::Sekai.AssetBundleManager.DownloadErrorAction.Cancel;
+						return;
+					}
+				}
 				if (ct.IsCancellationRequested || failures > maxFailuresInARow)
 				{
 					info.ErrorAction = global::Sekai.AssetBundleManager.DownloadErrorAction.Cancel;
@@ -1276,18 +1315,38 @@ namespace ReSekai
 
 			await UniTask.WaitUntil(() => done);
 			ct.ThrowIfCancellationRequested();
+			if (refused != null)
+			{
+				int stuck = lastCompleted > 0 ? 0 : roundsWithoutProgress + 1;
+				if (stuck < 2)
+				{
+					Refused.Add(refused);
+					Debug.LogWarning($"[ReSekaiSync] the servers refuse {refused} (403 with a new cookie); left out");
+					await DownloadBundlesAsync(needed.Where(b => abm.ExistsBundleFile(b) && abm.CheckNeedsDownload(b)).ToList(), onProgress, ct, true, stuck);
+					return;
+				}
+			}
 			int left = needed.Count(abm.CheckNeedsDownload);
 			if (left > 0 && mirror && ReSekaiSource.FallBack(error ?? "unknown"))
 			{
 				onProgress?.Invoke("镜像下载失败，改用官方…", 0f);
 				await PrepareOfficialAsync(Last, false, _ => { }, ct);
-				await DownloadBundlesAsync(needed.Where(b => abm.ExistsBundleFile(b) && abm.CheckNeedsDownload(b)).ToList(), onProgress, ct);
+				await DownloadBundlesAsync(needed.Where(b => abm.ExistsBundleFile(b) && abm.CheckNeedsDownload(b)).ToList(), onProgress, ct, skipRefused, 0);
 				return;
 			}
 			if (left > 0)
 			{
 				throw new Exception($"还有 {left} 个文件没下载完（{error ?? "未知错误"}），再点一次会接着下");
 			}
+		}
+
+		/// <summary>The bundle of the list a download address is for (the address ends in the bundle's name).</summary>
+		private static string BundleOfUrl(List<string> names, string url)
+		{
+			if (string.IsNullOrEmpty(url)) return null;
+			int query = url.IndexOf('?');
+			string path = Uri.UnescapeDataString(query >= 0 ? url.Substring(0, query) : url);
+			return names.FirstOrDefault(n => path.EndsWith("/" + n, StringComparison.Ordinal));
 		}
 
 		/// <summary>Files of the given bundles and their dependencies that are on disk.</summary>

@@ -13,17 +13,27 @@ namespace ReSekai
 		private static extern int vltex_transcode(byte[] src, long srcLen, int width, int height, int mipCount, int imageCount,
 			int blockX, int blockY, int profile, int outFormat, byte[] dst, long dstLen, int threads);
 
-		private static bool IsTextureClass(int classId) => classId == 28 || classId == 89;
+		/// <summary>Texture2D, Cubemap, Texture2DArray.</summary>
+		private static bool IsTextureClass(int classId) => classId == 28 || classId == 89 || classId == 187;
 
 		/// <summary>
 		/// Desktop GPUs cannot sample the ASTC textures of the Android bundles (Unity drops them and the models show up
-		/// untextured). Converts Texture2D / Cubemap data to BC7 and rebuilds the .resS it is streamed from.
+		/// untextured). Converts Texture2D / Cubemap / Texture2DArray data to BC7 and rebuilds the .resS it is streamed from.
+		/// A Texture2DArray (MySEKAI's clouds, snow) keeps its format as a GraphicsFormat in m_Format, its slice count in
+		/// m_Depth and its whole size in m_DataSize; its slices lie one after another like a cubemap's faces.
 		/// </summary>
 		private sealed class TextureConverter
 		{
 			private const int FormatRgba32 = 4;
 			private const int FormatRgbaHalf = 17;
 			private const int FormatBc7 = 25;
+
+			// UnityEngine.Experimental.Rendering.GraphicsFormat (Unity 2022.3).
+			private const int GraphicsRgba32Srgb = 4;
+			private const int GraphicsRgba32 = 8;
+			private const int GraphicsRgbaHalf = 48;
+			private const int GraphicsBc7Srgb = 108;
+			private const int GraphicsBc7 = 109;
 
 			private readonly Func<string, byte[]> readNode;
 			private readonly bool keepOriginalStream;
@@ -63,23 +73,36 @@ namespace ReSekai
 				var fields = new Fields();
 				int pos = 0;
 				Walk(tree, 0, obj, ref pos, fields);
-				if (!fields.ByName.TryGetValue("m_TextureFormat", out Field format)
+				// Texture2D / Cubemap: TextureFormat, per-image size, m_ImageCount. Texture2DArray: GraphicsFormat, whole size, m_Depth.
+				bool array = !fields.ByName.ContainsKey("m_TextureFormat") && fields.ByName.ContainsKey("m_Depth");
+				if (!fields.ByName.TryGetValue(array ? "m_Format" : "m_TextureFormat", out Field format)
 					|| !fields.ByName.TryGetValue("m_Width", out Field widthField)
 					|| !fields.ByName.TryGetValue("m_Height", out Field heightField)
-					|| !fields.ByName.TryGetValue("m_CompleteImageSize", out Field sizeField)
+					|| !fields.ByName.TryGetValue(array ? "m_DataSize" : "m_CompleteImageSize", out Field sizeField)
 					|| !fields.ByName.TryGetValue("m_MipCount", out Field mipField)
-					|| !fields.ByName.TryGetValue("m_ImageCount", out Field countField)
+					|| !fields.ByName.TryGetValue(array ? "m_Depth" : "m_ImageCount", out Field countField)
 					|| fields.ImageLengthOffset < 0)
 				{
-					throw new InvalidDataException("unknown Texture2D layout");
+					throw new InvalidDataException("unknown texture layout");
 				}
-				if (!TryGetAstc(BitConverter.ToInt32(obj, format.Offset), out int block, out bool hdr)) return null;
+				int formatValue = BitConverter.ToInt32(obj, format.Offset);
+				bool srgb;
+				int block;
+				bool hdr;
+				if (array)
+				{
+					if (!TryGetAstcGraphics(formatValue, out block, out hdr, out srgb)) return null;
+				}
+				else
+				{
+					if (!TryGetAstc(formatValue, out block, out hdr)) return null;
+					srgb = fields.ByName.TryGetValue("m_ColorSpace", out Field space) && BitConverter.ToInt32(obj, space.Offset) == 1;
+				}
 
 				int width = BitConverter.ToInt32(obj, widthField.Offset);
 				int height = BitConverter.ToInt32(obj, heightField.Offset);
 				int mips = BitConverter.ToInt32(obj, mipField.Offset);
 				int images = Math.Max(1, BitConverter.ToInt32(obj, countField.Offset));
-				bool srgb = fields.ByName.TryGetValue("m_ColorSpace", out Field space) && BitConverter.ToInt32(obj, space.Offset) == 1;
 
 				bool streamed = fields.StreamSizeField >= 0 && BitConverter.ToUInt32(obj, fields.StreamSizeField) > 0u;
 				string node = null;
@@ -104,8 +127,11 @@ namespace ReSekai
 				if (error != 0) throw new InvalidDataException($"texture conversion failed ({error}) {width}x{height} mips {mips} block {block}");
 
 				var result = (byte[])obj.Clone();
-				Put(result, format.Offset, BitConverter.GetBytes(target));
-				Put(result, sizeField.Offset, BitConverter.GetBytes((uint)perImage));
+				int newFormat = !array ? target
+					: target == FormatBc7 ? (srgb ? GraphicsBc7Srgb : GraphicsBc7)
+					: target == FormatRgbaHalf ? GraphicsRgbaHalf : (srgb ? GraphicsRgba32Srgb : GraphicsRgba32);
+				Put(result, format.Offset, BitConverter.GetBytes(newFormat));
+				Put(result, sizeField.Offset, BitConverter.GetBytes((uint)(array ? perImage * images : perImage)));
 				Converted++;
 				if (streamed)
 				{
@@ -204,6 +230,16 @@ namespace ReSekai
 			{
 				int index = format >= 48 && format <= 53 ? format - 48 : (format >= 54 && format <= 59 ? format - 54 : (format >= 66 && format <= 71 ? format - 66 : -1));
 				hdr = format >= 66;
+				block = index < 0 ? 0 : new[] { 4, 5, 6, 8, 10, 12 }[index];
+				return index >= 0;
+			}
+
+			/// <summary>GraphicsFormat: 129..140 ASTC 4..12 (odd sRGB, even UNorm), 145..150 HDR (UFloat).</summary>
+			private static bool TryGetAstcGraphics(int format, out int block, out bool hdr, out bool srgb)
+			{
+				int index = format >= 129 && format <= 140 ? (format - 129) / 2 : (format >= 145 && format <= 150 ? format - 145 : -1);
+				hdr = format >= 145;
+				srgb = format >= 129 && format <= 140 && (format & 1) == 1;
 				block = index < 0 ? 0 : new[] { 4, 5, 6, 8, 10, 12 }[index];
 				return index >= 0;
 			}

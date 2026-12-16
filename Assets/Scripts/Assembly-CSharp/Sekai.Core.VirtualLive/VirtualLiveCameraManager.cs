@@ -105,20 +105,26 @@ namespace Sekai.Core.VirtualLive
 				antiAliasing = msaaSamples
 			};
 			vlRenderTexture.Create();
-			if (postEffect != null)
-			{
-				postEffect.SetDestination(vlRenderTexture);
-			}
-			else if (camera != null)
-			{
-				camera.targetTexture = vlRenderTexture;
-			}
+			SetTarget(vlRenderTexture);
 			if (previous != null)
 			{
 				previous.Release();
 				Destroy(previous);
 			}
 			return vlRenderTexture;
+		}
+
+		/// <summary>SekaiVL: what the camera and its post effects draw into. VLRenderTexture, except while a still is taken.</summary>
+		public void SetTarget(RenderTexture target)
+		{
+			if (postEffect != null)
+			{
+				postEffect.SetDestination(target);
+			}
+			else if (camera != null)
+			{
+				camera.targetTexture = target;
+			}
 		}
 
 		private void SetupRenderTexture(global::Sekai.VLQuality quality)

@@ -37,6 +37,10 @@ namespace CP.CRI
 				atomConfig.outputSamplingRate = 48000;
 				criWareInitializer.initializesMana = false;
 			}
+#if UNITY_STANDALONE_OSX || UNITY_EDITOR_OSX
+			// ReSekai macOS: the sound library is ReSekai's own (ReSekai.Common/Native~/macOS), which has no movies.
+			criWareInitializer.initializesMana = false;
+#endif
 			gameObject.SetActive(value: true);
 			global::CriWare.CriAtom criAtom = gameObject.AddComponent<global::CriWare.CriAtom>();
 			global::CriWare.CriWareErrorHandler criWareErrorHandler = gameObject.AddComponent<global::CriWare.CriWareErrorHandler>();

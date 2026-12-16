@@ -28,6 +28,9 @@ namespace ReSekai
 		}
 
 		private const string Legal = "非官方的爱好者作品，与 SEGA 等权利方无关。";
+
+		/// <summary>The legal note for a width: one line, or two broken at its comma (never 「关。」 alone on the second).</summary>
+		private static string LegalFor(float width) => G.Measure(Legal, 12) <= width - 2f ? Legal : Legal.Replace("，", "，\n");
 		private const string Data = "数据与格式", Middleware = "中间件", Open = "开源项目";
 		private const string GameUi = "MV CP SL MS ST";
 
@@ -69,7 +72,7 @@ namespace ReSekai
 			new Entry { Section = Open, Name = "uPalette", What = "界面配色", GitHub = "Haruma-K/uPalette", License = "MIT", Copyright = "Copyright 2021 Haruki Yano", Apps = GameUi },
 			new Entry { Section = Open, Name = "astc-encoder", What = "贴图解码（电脑版）", GitHub = "ARM-software/astc-encoder", License = "Apache-2.0", Copyright = "Copyright Arm Limited" },
 			new Entry { Section = Open, Name = "bc7enc", What = "贴图压缩（电脑版）", GitHub = "richgel999/bc7enc", License = "MIT", Copyright = "Copyright (c) 2020 Richard Geldreich, Jr." },
-			new Entry { Section = Open, Name = "思源黑体", What = "界面字体（网页版）", GitHub = "adobe-fonts/source-han-sans", License = "OFL-1.1", Copyright = "Copyright 2014-2025 Adobe, with Reserved Font Name 'Source'", Apps = "CP" },
+			new Entry { Section = Open, Name = "思源黑体", What = "界面字体", GitHub = "adobe-fonts/source-han-sans", License = "OFL-1.1", Copyright = "Copyright 2014-2025 Adobe, with Reserved Font Name 'Source'" },
 			new Entry { Section = Open, Name = "JetBrains Mono", What = "界面字体", Home = "https://www.jetbrains.com/lp/mono/", GitHub = "JetBrains/JetBrainsMono", License = "OFL-1.1", Copyright = "Copyright 2020 The JetBrains Mono Project Authors" },
 			new Entry { Section = Open, Name = "Space Grotesk", What = "界面字体", Home = "https://floriankarsten.github.io/space-grotesk", GitHub = "floriankarsten/space-grotesk", License = "OFL-1.1", Copyright = "Copyright 2020 The Space Grotesk Project Authors" }
 		};
@@ -146,12 +149,14 @@ namespace ReSekai
 			const float pad = 22f;
 			ReSekaiApp.Info app = ReSekaiApp.Current;
 			float w = r.width - pad * 2f;
-			float legal = G.ParagraphHeight(Legal, 12, w);
+			string legalText = LegalFor(w);
+			float legal = G.ParagraphHeight(legalText, 12, w);
 			r.height = pad + 60f + 14f + 30f + 6f + 20f + 18f + 40f + 18f + 16f + legal + pad;
 			G.Panel(r);
 			float x = r.x + pad, y = r.y + pad;
 			Rect mark = new Rect(x, y, 60f, 60f);
-			G.Round(mark, 16f, G.AccentColor);
+			G.Drop(mark, 16f, 4f, new Color(0f, 0f, 0f, 0.12f));
+			G.AccentSurface(mark, 16f);
 			G.Text(mark, app.Code, 21, G.OnAccent, false, TextAnchor.MiddleCenter, false, ReSekaiFont.Display);
 			y += 60f + 14f;
 			G.Text(new Rect(x, y, w, 30f), app.Product, 24, G.TextColor, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Display);
@@ -163,7 +168,7 @@ namespace ReSekai
 			if (TextButton(row.Left(LinkWidth("许可全文", 40f)), "许可全文", ReSekaiIcon.File, G.Look.Panel)) Show(true);
 			y += 40f + 18f;
 			G.Fill(new Rect(x, y, w, 1f), G.Hairline);
-			G.Paragraph(new Rect(x, y + 16f, w, legal), Legal, 12, G.TextFaint);
+			G.Paragraph(new Rect(x, y + 16f, w, legal), legalText, 12, G.TextFaint);
 		}
 
 		private void DrawList(Rect r, bool compact, bool side)
@@ -197,7 +202,7 @@ namespace ReSekai
 				}
 				Rect row = new Rect(0f, y, width, top ? topHeight : rowHeight);
 				y += row.height;
-				if (!first) G.Fill(new Rect(pad, row.y, width - pad * 2f, 1f), new Color(1f, 1f, 1f, 0.05f));
+				if (!first) G.Fill(new Rect(pad, row.y, width - pad * 2f, 1f), G.Hairline);
 				first = false;
 				if (row.yMax >= scroll.y && row.y <= scroll.y + view.height) DrawEntry(row, e, top, compact, pad);
 			}
@@ -207,8 +212,9 @@ namespace ReSekai
 				var foot = new G.Row(pad, width - pad, y + 4f, 60f, 14f);
 				if (TextButton(foot.Left(LinkWidth("许可全文", 40f), 40f), "许可全文", ReSekaiIcon.File, G.Look.Line)) Show(true);
 				Rect rest = foot.Rest();
-				float h = G.ParagraphHeight(Legal, 12, rest.width);
-				G.Paragraph(new Rect(rest.x, rest.center.y - h / 2f, rest.width, h), Legal, 12, G.TextFaint);
+				string legalText = LegalFor(rest.width);
+				float h = G.ParagraphHeight(legalText, 12, rest.width);
+				G.Paragraph(new Rect(rest.x, rest.center.y - h / 2f, rest.width, h), legalText, 12, G.TextFaint);
 			}
 			G.EndScroll();
 		}

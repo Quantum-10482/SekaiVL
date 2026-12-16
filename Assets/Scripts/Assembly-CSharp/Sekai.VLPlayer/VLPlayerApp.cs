@@ -28,6 +28,12 @@ namespace ReSekai
 		public const bool PushesShaderTime = true;
 		public const int FreeCameraOrder = 0;
 
+		/// <summary>
+		/// Leaving goes back to the game's own screens (SekaiMV's 原版界面) instead of the start page. A live always returns
+		/// to SekaiVL's own start page (VLBoot.unity): 返回列表.
+		/// </summary>
+		public static bool ReturnsToGameScreens => false;
+
 		/// <summary>The live's original quality runs without SMAA.</summary>
 		public const bool OriginalSmaa = false;
 		/// <summary>Medium: 1024×512, the game's size.</summary>

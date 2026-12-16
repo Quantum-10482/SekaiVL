@@ -88,7 +88,7 @@ namespace ReSekai
 			{
 				Directory.CreateDirectory(settings.cacheRoot);
 			}
-			WriteAllBytes(SettingsFile, Encoding.UTF8.GetBytes(JsonUtility.ToJson(settings, true)), replace: true);
+			ReSekaiShared.Put("cacheRoot", settings.cacheRoot);   // the other keys in the file stay
 		}
 
 		// ---------------------------------------------------------------- writing

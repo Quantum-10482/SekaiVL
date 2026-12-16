@@ -35,14 +35,14 @@ namespace ReSekai
 		private void HandlePracticeKeys(bool ctrl)
 		{
 			if (ctrl) return;
-			if (Input.GetKeyDown(KeyCode.M)) ToggleMirror();
+			if (ReSekaiInput.KeyDown(KeyCode.M)) ToggleMirror();
 			// Editing, the brackets step through keyframes.
 			if (editMode) return;
-			if (Input.GetKeyDown(KeyCode.LeftBracket)) SetLoopPoint(true);
-			if (Input.GetKeyDown(KeyCode.RightBracket)) SetLoopPoint(false);
-			if (Input.GetKeyDown(KeyCode.L)) SetLoop(!practice.LoopEnabled);
-			if (Input.GetKeyDown(KeyCode.B)) AddBookmarkHere();
-			if (Input.GetKeyDown(KeyCode.P)) ToggleMap();
+			if (ReSekaiInput.KeyDown(KeyCode.LeftBracket)) SetLoopPoint(true);
+			if (ReSekaiInput.KeyDown(KeyCode.RightBracket)) SetLoopPoint(false);
+			if (ReSekaiInput.KeyDown(KeyCode.L)) SetLoop(!practice.LoopEnabled);
+			if (ReSekaiInput.KeyDown(KeyCode.B)) AddBookmarkHere();
+			if (ReSekaiInput.KeyDown(KeyCode.P)) ToggleMap();
 		}
 
 		private void ToggleMirror()
@@ -113,7 +113,7 @@ namespace ReSekai
 			G.Round(c, size / 2f, new Color(0f, 0f, 0f, 0.5f));
 			G.RoundOutline(c, size / 2f, 3f, LoopColor);
 			G.Text(c, n.ToString(), 64, Color.white, true, TextAnchor.MiddleCenter);
-			if (!practice.CountdownIsResume) G.ShadowText(new Rect(area.center.x - 160f, c.yMax + 10f, 320f, 24f), "回到循环起点，准备", 14, G.TextColor, false, TextAnchor.MiddleCenter, true);
+			if (!practice.CountdownIsResume) G.ShadowText(new Rect(area.center.x - 160f, c.yMax + 10f, 320f, 24f), "回到循环起点，准备", 14, Color.white, false, TextAnchor.MiddleCenter, true);
 		}
 
 		// ------------------------------------------------------------------ time bar
@@ -164,9 +164,9 @@ namespace ReSekai
 					string text = (start ? "循环起点 " : "循环终点 ") + ReSekaiClock.FormatTimeMs(ms - player.Clock.StartMs);
 					float w = G.Measure(text, 13) + 24f;
 					Rect tip = new Rect(Mathf.Clamp(toX(ms) - w / 2f, rect.x, Mathf.Max(rect.x, rect.xMax - w)), rect.y - 44f, w, 30f);
-					G.Round(tip, 9f, new Color(0.02f, 0.024f, 0.04f, 0.96f));
-					G.RoundOutline(tip, 9f, 1f, LoopColor);
-					G.Text(tip, text, 13, G.TextColor, false, TextAnchor.MiddleCenter);
+					G.Round(tip, 15f, G.SlateDeep);
+					G.RoundOutline(tip, 15f, 1.5f, LoopColor);
+					G.Text(tip, text, 13, Color.white, false, TextAnchor.MiddleCenter);
 				}
 				return false;
 			}
@@ -250,7 +250,7 @@ namespace ReSekai
 
 		private void DrawPracticeTab()
 		{
-			bool mirror = G.LSwitchRow("镜像画面", practice.Mirror, "左右翻转，像对着镜子跳（M）");
+			bool mirror = G.LSwitchRow("镜像画面", practice.Mirror, "左右翻转，像照镜子（M）");
 			if (mirror != practice.Mirror) practice.Mirror = mirror;
 			DrawMapSection();
 
@@ -267,19 +267,19 @@ namespace ReSekai
 			{
 				bool free = ReSekaiPlayerApp.HasOriginalCamera && !player.UseOriginalCamera;
 				bool shown = G.LSwitchRow(ReSekaiPlayer.Words(ReSekaiPlayerApp.Noun, "贴纸和画框"), stickersShown,
-					free ? "自由镜头下总是隐藏" : ReSekaiPlayer.Words(ReSekaiPlayerApp.Noun, "原镜头叠在画面上的贴纸、文字"), false, true);
+					free ? "自由镜头下始终隐藏" : ReSekaiPlayer.Words(ReSekaiPlayerApp.Noun, "原镜头叠加的贴纸和文字"), false, true);
 				if (shown != stickersShown) practice.StickersShown = shown;
 			}
-			bool effects = G.LSwitchRow("粒子和光斑", practice.EffectsShown, "关掉后动作看得更清楚", practice.HasStickers, true);
+			bool effects = G.LSwitchRow("粒子和光斑", practice.EffectsShown, "关闭后动作更清楚", practice.HasStickers, true);
 			if (effects != practice.EffectsShown) practice.EffectsShown = effects;
 			bool freeCamera = ReSekaiPlayerApp.HasOriginalCamera && !player.UseOriginalCamera;
-			bool blur = G.LSwitchRow("景深和模糊", practice.BlurShown, freeCamera ? "自由镜头下总是关掉" : "景深、柔焦、动感模糊和画面扭曲", true);
+			bool blur = G.LSwitchRow("景深和模糊", practice.BlurShown, freeCamera ? "自由镜头下始终关闭" : "景深、柔焦、动态模糊和画面扭曲", true);
 			if (blur != practice.BlurShown) practice.BlurShown = blur;
 		}
 
 		private void DrawLoopSection()
 		{
-			G.LHeading("区间循环", "[ 起点  ] 终点  L 开关");
+			G.LHeading("区间循环", "[ 起点　] 终点　L 开关");
 			Rect card = G.LRect(112f);
 			G.Round(card, 14f, G.Raised);
 			string state = practice.LoopActive ? "循环中" : practice.HasLoopRange ? "已关闭" : practice.LoopStartMs >= 0L ? "还差终点" : "未设置";
@@ -302,26 +302,26 @@ namespace ReSekai
 
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && practice.HasLoopRange;
-			bool on = G.LSwitchRow("循环播放", practice.LoopEnabled, practice.HasLoopRange ? "放到终点回到起点（L）" : "先设起点和终点", false, true);
+			bool on = G.LSwitchRow("循环播放", practice.LoopEnabled, practice.HasLoopRange ? "播到终点后回到起点（L）" : "请先设置起点和终点", false, true);
 			GUI.enabled = enabled;
 			if (on != practice.LoopEnabled) SetLoop(on);
 			Rect gapRow = G.LRect(44f);
 			G.Line(new Rect(gapRow.x, gapRow.y, 96f, gapRow.height), "重来前停顿", 12, G.TextDim);
 			int gap = G.Segmented(new Rect(gapRow.x + 100f, gapRow.y, gapRow.width - 100f, gapRow.height), GapLabels, Array.IndexOf(ReSekaiPractice.Gaps, practice.GapSec), 12, -1, null, true);
 			if (gap >= 0) practice.GapSec = ReSekaiPractice.Gaps[gap];
-			G.LCaption("停顿时画面停在起点并倒数，可以先摆好起始动作");
-			bool resume = G.LSwitchRow("继续播放前倒数", practice.ResumeCountdown, "暂停后按播放，先倒数 3 秒再开始");
+			G.LCaption("停顿时画面停在起点并倒数，便于摆好起始动作");
+			bool resume = G.LSwitchRow("继续播放前倒数", practice.ResumeCountdown, "暂停后按播放，先倒数 3 秒");
 			if (resume != practice.ResumeCountdown) practice.ResumeCountdown = resume;
 		}
 
 		private void DrawBookmarkSection()
 		{
 			var marks = practice.Bookmarks;
-			G.LHeading($"分段书签 {marks.Count}", "B 在当前时间加");
+			G.LHeading($"分段书签 {marks.Count}", Application.isMobilePlatform ? null : "按 B 在当前时间加");
 			if (G.LButton("在当前时间加书签", ReSekaiIcon.Plus)) AddBookmarkHere();
 			if (marks.Count == 0)
 			{
-				G.LCaption("按段落（前奏、A 段、副歌……）加书签，点一下跳过去，右边的循环键把这一段设为循环。");
+				G.LCaption("按段落（前奏、A 段、副歌等）加书签；点击跳转，右侧按钮循环该段。");
 				return;
 			}
 			long now = player.Clock.CurrentTimeMs;
@@ -343,7 +343,7 @@ namespace ReSekai
 					bookmarkNameInput = mark.label;
 					GUIUtility.keyboardControl = 0;
 				}
-				G.Text(new Rect(r.x + 12f, r.y, 70f, r.height), TimeText(mark.timeMs), 13, i == current ? G.AccentColor : G.TextDim, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
+				G.Text(new Rect(r.x + 12f, r.y, 70f, r.height), TimeText(mark.timeMs), 13, i == current ? G.AccentInk : G.TextDim, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
 				G.Line(new Rect(r.x + 84f, r.y, r.width - 84f - 92f, r.height), mark.label, 14, G.TextColor, i == selectedBookmark);
 				bool looping = practice.LoopActive && practice.LoopStartMs == mark.timeMs;
 				if (G.Button(new Rect(r.xMax - 84f, r.y, 40f, 40f), null, ReSekaiIcon.Refresh, looping ? Look.Tinted : Look.Ghost, looping, "循环这一段（到下一个书签）", radius: 10f)) loop = i;
@@ -404,13 +404,13 @@ namespace ReSekai
 			}
 			// Always one line, so the switches below stay where they are when a member is picked.
 			bool named = practice.Member >= 0 && practice.Member < memberNames.Length && memberNames[practice.Member] != null;
-			G.LCaption(named ? $"{practice.Member + 1} 号 · {memberNames[practice.Member]}" : practice.Member >= 0 ? $"{practice.Member + 1} 号" : "先选成员，再打开下面的开关",
+			G.LCaption(named ? $"{practice.Member + 1} 号 · {memberNames[practice.Member]}" : practice.Member >= 0 ? $"{practice.Member + 1} 号" : "请先选择成员，再打开下面的开关",
 				practice.Member >= 0 ? G.TextDim : (Color?)null);
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && practice.Member >= 0;
-			bool solo = G.LSwitchRow("只显示这个成员", practice.Solo, "其他人不画出来，录像里也是", false, true);
+			bool solo = G.LSwitchRow("只显示这个成员", practice.Solo, "其他成员不显示，录制时也一样", false, true);
 			bool tracking = cam.TrackCharacterIndex >= 0;
-			bool track = G.LSwitchRow("镜头跟拍", tracking, "镜头跟着走，方向固定对着舞台", true);
+			bool track = G.LSwitchRow("镜头跟拍", tracking, "镜头跟随成员，方向固定朝向舞台", true);
 			GUI.enabled = enabled;
 			if (solo != practice.Solo) practice.SetMember(practice.Member, solo);
 			if (track != tracking) SetTracking(track);
@@ -423,10 +423,10 @@ namespace ReSekai
 				cam.ResetTrackAngle();
 			}
 			cam.TrackDistance = G.LSliderRow("距离", $"{cam.TrackDistance:F1} 米", cam.TrackDistance, ReSekaiFreeCamera.MinTrackDistance, 12f);
-			G.LCaption("正面看脸；背面在身后，和成员朝同一个方向");
+			G.LCaption("正面：看脸；背面：在身后，与成员同向");
 			G.LCaption(Input.touchSupported
-				? "拖动右边画面或左边摇杆左右：绕着转；摇杆前后或双指：调远近"
-				: "拖动画面或 A/D：绕着转；W/S 或滚轮：调远近；Q/E：升降");
+				? "拖动右侧画面或左摇杆左右：环绕；摇杆前后或双指：远近"
+				: "拖动画面或 A/D：环绕；W/S 或滚轮：远近；Q/E：升降");
 		}
 
 		/// <summary>The free camera follows the chosen member; the content's own camera and the keyframe path give way.</summary>

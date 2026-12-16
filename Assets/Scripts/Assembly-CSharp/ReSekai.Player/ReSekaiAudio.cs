@@ -47,10 +47,32 @@ namespace ReSekai
 
 		public static void SetPaused(bool value)
 		{
+			HookAppResume();
 			if (paused == value) return;
 			paused = value;
 			if (holding) ReleaseHold();
 			else CriAtomExAsr.PauseOutputVoice(value);
+		}
+
+		private static CriAtomServer hookedServer;
+
+		/// <summary>
+		/// A phone coming back from the background: CriAtomServer's own resume (CriAtomPlugin.Pause(false)) lets the whole
+		/// output play again, the output this pause had stopped, so the song went on under the paused picture. The pause is
+		/// put back right after it, in the same call.
+		/// </summary>
+		private static void HookAppResume()
+		{
+			CriAtomServer server = CriAtomServer.instance;
+			if (server == null || server == hookedServer) return;
+			server.onApplicationPausePostProcess += OnAppPause;
+			hookedServer = server;
+		}
+
+		private static void OnAppPause(bool appPause)
+		{
+			// A hold keeps the output running on purpose (its other categories are paused on their own).
+			if (!appPause && paused && !holding) CriAtomExAsr.PauseOutputVoice(true);
 		}
 
 		public static bool IsHolding => holding;
@@ -133,6 +155,8 @@ namespace ReSekai
 
 		public static void Apply()
 		{
+			// The settings page may change the volume before the sound library has started; the player applies it on start.
+			if (!CriAtomPlugin.IsLibraryInitialized()) return;
 			CriAtomExAsr.SetBusVolume(MasterBusName, muted ? 0f : Volume);
 		}
 
