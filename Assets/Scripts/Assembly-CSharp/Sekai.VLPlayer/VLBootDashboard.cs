@@ -624,8 +624,8 @@ namespace Sekai.VLPlayer
 			// Actions at the bottom.
 			float barHeight = compact ? 68f : 112f;
 			Rect bar = new Rect(rect.x + pad, rect.yMax - barHeight, rect.width - pad * 2f, barHeight);
-			// The bar is a shade off the panel's white, under a hairline that runs the panel's width.
-			G.RoundCorners(new Rect(rect.x, bar.y, rect.width, rect.yMax - bar.y), new Vector4(0f, 0f, 20f, 20f), G.Hex(0xFAFAFE));
+			// The bar is a shade off the panel (G.FootColor), under a hairline that runs the panel's width.
+			G.RoundCorners(new Rect(rect.x, bar.y, rect.width, rect.yMax - bar.y), new Vector4(0f, 0f, 20f, 20f), G.FootColor);
 			G.Fill(new Rect(rect.x, bar.y, rect.width, 1.5f), G.Hairline);
 			Rect actions = compact ? new Rect(bar.x, bar.y + 10f, bar.width, 48f) : new Rect(bar.x, bar.y + 14f, bar.width, 84f);
 			if (!launcher.DrawBusy(actions)) DrawActions(actions, compact);

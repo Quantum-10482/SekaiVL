@@ -66,6 +66,9 @@ namespace ReSekai
 		private string askNo;
 		private bool askDanger;
 		private Action askAction;
+		private string askCheckLabel;
+		private bool askChecked;
+		private Action<bool> askCheckAction;
 		private int askFrame = -1;
 		private int navFrame = -1;
 		private float headerBottom;
@@ -235,6 +238,7 @@ namespace ReSekai
 		/// </summary>
 		public void Ask(string title, string body, string yes, bool danger, Action action, string no)
 		{
+			ClearAsk();
 			askTitle = title;
 			askBody = body;
 			askYes = yes;
@@ -245,7 +249,23 @@ namespace ReSekai
 			ReSekaiInput.LeaveField();
 		}
 
-		public bool Asking => askAction != null;
+		public void AskWithCheck(string title, string body, string checkLabel, string yes, bool danger, Action<bool> action, string no = null)
+		{
+			Ask(title, body, yes, danger, null, no);
+			askCheckLabel = checkLabel;
+			askCheckAction = action;
+		}
+
+		private void ClearAsk()
+		{
+			askTitle = askBody = askYes = askNo = askCheckLabel = null;
+			askChecked = askDanger = false;
+			askAction = null;
+			askCheckAction = null;
+			askFrame = -1;
+		}
+
+		public bool Asking => askAction != null || askCheckAction != null;
 
 		/// <summary>
 		/// Escape (and a pad's back): leave the text field that has the keyboard, close the question, leave settings, ask
@@ -259,7 +279,7 @@ namespace ReSekai
 				ReSekaiInput.LeaveField();
 				return;
 			}
-			if (askAction != null) askAction = null;
+			if (Asking) ClearAsk();
 			else if (Page == 2 && about.Back()) { }
 			else if (Page != 0) Page = 0;
 			else if (busy) AskStop();
@@ -287,7 +307,7 @@ namespace ReSekai
 		/// <summary>The menu bar's 前往: one of the pages (0 the app's own, 1 settings, 2 about), unless a question is open.</summary>
 		public void Go(int page)
 		{
-			if (askAction != null) return;
+			if (Asking) return;
 			Page = Mathf.Clamp(page, 0, 2);
 			GUIUtility.keyboardControl = 0;
 		}
@@ -295,7 +315,7 @@ namespace ReSekai
 		/// <summary>The menu bar's 重新同步.</summary>
 		public void Resync()
 		{
-			if (!busy && askAction == null) host.Sync?.Invoke(false);
+			if (!busy && !Asking) host.Sync?.Invoke(false);
 		}
 
 		/// <summary>
@@ -323,11 +343,11 @@ namespace ReSekai
 				// The keyboard moves the focus ring over the page (arrows; Return presses), once a frame. A question with no
 				// ring showing takes Return itself (its main button), so Return is not fed then.
 				navFrame = Time.frameCount;
-				ReSekaiInput.FeedNav(true, false, askAction == null || G.NavShown);
+				ReSekaiInput.FeedNav(true, false, !Asking || G.NavShown);
 			}
 
 			compact = area.height < 520f || area.width < 760f;
-			GUI.enabled = askAction == null && !appModal;
+			GUI.enabled = !Asking && !appModal;
 			float headerHeight = compact ? 56f : 76f;
 			headerBottom = area.y + headerHeight;
 			DrawHeader(new Rect(area.x, area.y, area.width, headerHeight));
@@ -340,14 +360,14 @@ namespace ReSekai
 		public void BeginModal()
 		{
 			G.Fill(G.Full, G.ModalScrim);
-			GUI.enabled = askAction == null;
+			GUI.enabled = !Asking;
 		}
 
 		/// <summary>End of OnGUI: the question, the message, the tooltip.</summary>
 		public void End()
 		{
 			GUI.enabled = true;
-			if (askAction != null) DrawAsk();
+			if (Asking) DrawAsk();
 			// Messages at the top centre, just below the header: never over the page's bottom bar.
 			Toasts.Draw(G.Area, headerBottom + (compact ? 6f : 12f), 640f);
 			G.DrawTooltip();
@@ -407,7 +427,7 @@ namespace ReSekai
 					GUIUtility.keyboardControl = 0;
 				}
 				bool on = Page == i;
-				if (on) G.Round(t, tabHeight / 2f, G.SlateDeep);
+				if (on) G.Round(t, tabHeight / 2f, G.TabOnColor);
 				else if (hover) G.Round(t, tabHeight / 2f, G.Colors.Hover);
 				G.Text(t, pages[i], 14, on ? Color.white : G.TextColor, on, TextAnchor.MiddleCenter, false, tabFont);
 			}
@@ -556,7 +576,7 @@ namespace ReSekai
 			if (now == updateStep) return;
 			if (now == ReSekaiUpdate.Step.Ready && updateStep == ReSekaiUpdate.Step.Downloading)
 			{
-				if (busy || askAction != null) return;
+				if (busy || Asking) return;
 				// Android asks by itself.
 				if (ReSekaiInstaller.Restarts) OfferInstall();
 				else ReSekaiUpdate.Install();
@@ -638,11 +658,17 @@ namespace ReSekai
 			Rect area = G.Area;
 			float w = Mathf.Min(460f, area.width - 32f);
 			float bodyHeight = string.IsNullOrEmpty(askBody) ? 0f : G.ParagraphHeight(askBody, 13, w - 52f) + 10f;
-			float h = 26f + 28f + bodyHeight + 22f + 44f + 24f;
+			float checkHeight = string.IsNullOrEmpty(askCheckLabel) ? 0f : 40f;
+			float h = 26f + 28f + bodyHeight + checkHeight + 22f + 44f + 24f;
 			Rect box = new Rect(area.center.x - w / 2f, area.center.y - h / 2f, w, h);
 			G.FloatingPanel(box);
 			G.Line(new Rect(box.x + 26f, box.y + 26f, w - 52f, 28f), askTitle, 17, G.TextColor, true);
 			if (bodyHeight > 0f) G.Paragraph(new Rect(box.x + 26f, box.y + 62f, w - 52f, bodyHeight), askBody, 13, G.TextDim);
+			if (checkHeight > 0f)
+			{
+				Rect row = new Rect(box.x + 26f, box.y + 62f + bodyHeight, w - 52f, checkHeight);
+				askChecked = G.CheckRow(row, askCheckLabel, askChecked, 0x7D21);
+			}
 			string noText = askNo ?? "取消";
 			float yesWidth = Mathf.Max(96f, G.ButtonWidth(askYes, ReSekaiIcon.None, 14, 44f, null, ReSekaiIcon.None, null, true, 22f));
 			float noWidth = Mathf.Max(96f, G.ButtonWidth(noText, ReSekaiIcon.None, 14, 44f, null, ReSekaiIcon.None, null, true, 22f));
@@ -652,7 +678,7 @@ namespace ReSekai
 			G.NavPrefer();   // a gamepad's ring starts on cancel, never on the action
 			if (cancel)
 			{
-				askAction = null;
+				ClearAsk();
 				return;
 			}
 			// Return answers yes while no ring shows (with the ring, Return presses the button it is on). Not in the frame
@@ -663,8 +689,11 @@ namespace ReSekai
 			if (G.Button(yes, askYes, ReSekaiIcon.None, askDanger ? G.Look.Destructive : G.Look.Accent, false, null, null, 14) || enter)
 			{
 				Action action = askAction;
-				askAction = null;
-				action?.Invoke();
+				Action<bool> checkAction = askCheckAction;
+				bool check = askChecked;
+				ClearAsk();
+				if (checkAction != null) checkAction(check);
+				else action?.Invoke();
 			}
 		}
 
@@ -854,6 +883,14 @@ namespace ReSekai
 			int picked = G.Segmented(s.Take(G.LargeControlHeight + 4f), G.SizeNames, G.SizeIndex, 14);
 			if (picked >= 0 && picked != G.SizeIndex) G.SizeIndex = picked;
 			s.Note("按钮和文字的大小，所有页面和播放界面立即生效。");
+			s.End();
+
+			s.Begin("theme", "界面颜色");
+			int theme = G.Segmented(s.Take(G.LargeControlHeight + 4f), G.ThemeNames, G.ThemeIndex, 14);
+			if (theme >= 0 && theme != G.ThemeIndex) G.ThemeIndex = theme;
+			string themeNote = G.ThemeIndex == G.ThemeSystem ? "随系统的深色模式切换，立即生效。" : "立即生效。";
+			if (!Application.isMobilePlatform && !ReSekaiWeb.Active) themeNote += "本机所有 ReSekai 程序共用这个设置。";
+			s.Note(themeNote);
 			s.End();
 		}
 

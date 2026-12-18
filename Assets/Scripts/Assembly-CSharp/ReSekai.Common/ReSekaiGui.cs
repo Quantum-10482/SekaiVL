@@ -39,16 +39,19 @@ namespace ReSekai
 		private const float MinVirtualHeight = 360f;
 
 		/// <summary>
-		/// One set of colours. Two exist: <see cref="LightPalette"/> for the apps' own pages, panels, drawers and dialogs
-		/// (lavender-white ground, white panels, navy-violet text, as the game's own menus), and <see cref="SlatePalette"/>
-		/// for what lies on the stage picture or on a slate header band (translucent slate, white text). The colour names
-		/// below (TextColor, Raised, Hairline…) read the palette in force, so the same drawing code serves both; code that
-		/// draws on slate wraps itself in <c>using (G.Slate())</c>, and a white panel inside such a stretch in
-		/// <c>using (G.Light())</c>.
+		/// One set of colours. The apps' own pages, panels, drawers and dialogs use the page palette: <see cref="LightPalette"/>
+		/// (lavender-white ground, white panels, navy-violet text, as the game's own menus) or, with 界面颜色 深色,
+		/// <see cref="NightPalette"/> (the same design in deep violet grey). What lies on the stage picture or on a slate
+		/// header band uses <see cref="SlatePalette"/> (translucent slate, white text). The colour names below (TextColor,
+		/// Raised, Hairline…) read the palette in force, so the same drawing code serves all of them; code that draws on
+		/// slate wraps itself in <c>using (G.Slate())</c>, and a page panel inside such a stretch in <c>using (G.Light())</c>.
 		/// </summary>
 		public sealed class Palette
 		{
+			/// <summary>On slate (white pills, translucent surfaces). Not the deep page palette: that is <see cref="Night"/>.</summary>
 			public bool Dark;
+			/// <summary>The deep page palette: drawn like the light one (accent fills, white knobs), in its own colours.</summary>
+			public bool Night;
 			public Color Ground, GroundLow, Panel, Raised, Button, Selected, SwitchOff, Hairline, HairlineStrong, PanelFill;
 			public Color Text, TextDim, TextFaint, Key, Warn, Cut, DangerText;
 			/// <summary>The edge of a white button or card, the trough of a segmented choice or a bar, a hovered and a pressed plain surface.</summary>
@@ -57,6 +60,14 @@ namespace ReSekai
 			public Color Drop;
 			/// <summary>A filled notice: warning and danger grounds.</summary>
 			public Color WarnFill, DangerFill;
+			/// <summary>The empty part of a bar; a white button hovered and pressed; a soft surface pressed and hovered; a raised card hovered and pressed.</summary>
+			public Color Track, ButtonHover, ButtonDown, SoftDown, SoftHover, RaisedHover, RaisedDown;
+			/// <summary>A header band and its lighter slice; the open tab and the number discs; a page's bottom bar; a jacket's frame on a band.</summary>
+			public Color Band, BandLight, TabOn, Foot, Frame;
+			/// <summary>What dims a page under a question; the shade of a soft shadow (its alpha is the caller's).</summary>
+			public Color Scrim, ShadowTint;
+			/// <summary>The ground's faint shapes: the corner at the top left, the deeper one at the bottom right, the band at the right.</summary>
+			public Color Corner, CornerDeep, Slice;
 		}
 
 		public static readonly Palette LightPalette = new Palette
@@ -66,7 +77,32 @@ namespace ReSekai
 			PanelFill = new Color(1f, 1f, 1f, 0.985f),
 			Text = Hex(0x444466), TextDim = Hex(0x6C6A8E), TextFaint = Hex(0x8684A6), Key = Hex(0xD99200), Warn = Hex(0xB36B00), Cut = Hex(0xF2506A), DangerText = Hex(0xD63A55),
 			Edge = Hex(0xCFCDE4), Trough = Hex(0xF1F0F8), Hover = new Color(0.31f, 0.3f, 0.43f, 0.07f), Press = new Color(0.31f, 0.3f, 0.43f, 0.13f),
-			Drop = new Color(0.47f, 0.455f, 0.667f, 0.2f), WarnFill = Hex(0xFFF6E0), DangerFill = Hex(0xFFECEF)
+			Drop = new Color(0.47f, 0.455f, 0.667f, 0.2f), WarnFill = Hex(0xFFF6E0), DangerFill = Hex(0xFFECEF),
+			Track = Hex(0xE2E0EF), ButtonHover = Hex(0xF6F5FB), ButtonDown = Hex(0xECEAF6), SoftDown = Hex(0xECEAF6), SoftHover = Hex(0xE8E6F3),
+			RaisedHover = Hex(0xEFEDF7), RaisedDown = Hex(0xE8E6F3),
+			Band = Hex(0x55537A), BandLight = Hex(0x66638C), TabOn = Hex(0x4F4D6E), Foot = Hex(0xFAFAFE), Frame = Hex(0xFFFFFF),
+			Scrim = new Color(0.165f, 0.16f, 0.25f, 0.5f), ShadowTint = new Color(0.24f, 0.22f, 0.42f, 1f),
+			Corner = new Color(1f, 1f, 1f, 0.5f), CornerDeep = new Color(0.84f, 0.83f, 0.94f, 0.5f), Slice = new Color(1f, 1f, 1f, 0.42f)
+		};
+
+		/// <summary>
+		/// 深紫灰, the page palette of 界面颜色 深色 (chosen 12-18 from the mockup): the light design in deep violet grey, of
+		/// one family with the slate of the play bar. Every text tier stands at least 4.5 : 1 on its panel.
+		/// </summary>
+		public static readonly Palette NightPalette = new Palette
+		{
+			Night = true,
+			Ground = Hex(0x181724), GroundLow = Hex(0x13121E), Panel = Hex(0x2A2943), Raised = Hex(0x343253), Button = Hex(0x3B395E), Selected = Hex(0x3E3C62),
+			SwitchOff = Hex(0x55537A), Hairline = new Color(1f, 1f, 1f, 0.09f), HairlineStrong = new Color(1f, 1f, 1f, 0.16f),
+			PanelFill = new Color(0.165f, 0.161f, 0.263f, 0.985f),
+			Text = Hex(0xECEBF5), TextDim = Hex(0xBDBBD4), TextFaint = Hex(0xA09EBB), Key = Hex(0xFFD24A), Warn = Hex(0xF5C451), Cut = Hex(0xFF5E6C), DangerText = Hex(0xFFA3AC),
+			Edge = Hex(0x5F5D8B), Trough = Hex(0x1A1929), Hover = new Color(1f, 1f, 1f, 0.07f), Press = new Color(0f, 0f, 0f, 0.18f),
+			Drop = new Color(0f, 0f, 0f, 0.26f), WarnFill = new Color(0.96f, 0.77f, 0.32f, 0.16f), DangerFill = new Color(1f, 0.37f, 0.42f, 0.16f),
+			Track = new Color(1f, 1f, 1f, 0.26f), ButtonHover = Hex(0x454369), ButtonDown = Hex(0x333157), SoftDown = Hex(0x141320), SoftHover = Hex(0x232237),
+			RaisedHover = Hex(0x3B395E), RaisedDown = Hex(0x2E2C4A),
+			Band = Hex(0x454369), BandLight = Hex(0x504E78), TabOn = Hex(0x5B598A), Foot = Hex(0x242339), Frame = new Color(1f, 1f, 1f, 0.34f),
+			Scrim = new Color(0.031f, 0.031f, 0.055f, 0.58f), ShadowTint = new Color(0f, 0f, 0f, 1f),
+			Corner = new Color(1f, 1f, 1f, 0.022f), CornerDeep = new Color(0.47f, 0.455f, 0.706f, 0.06f), Slice = new Color(1f, 1f, 1f, 0.018f)
 		};
 
 		public static readonly Palette SlatePalette = new Palette
@@ -104,6 +140,12 @@ namespace ReSekai
 		/// <summary>The palette in force.</summary>
 		public static Palette Colors => palette;
 
+		/// <summary>True while 界面颜色 puts the pages in 深色 (decided at each <see cref="Begin"/>; see ReSekaiGuiTheme.cs).</summary>
+		public static bool Night { get; private set; }
+
+		/// <summary>The palette of the pages, panels and drawers: light or 深紫灰.</summary>
+		public static Palette Page => Night ? NightPalette : LightPalette;
+
 		/// <summary>True while the slate palette is in force (white text on slate).</summary>
 		public static bool OnSlate => palette.Dark;
 
@@ -124,8 +166,8 @@ namespace ReSekai
 		/// <summary>White text on slate: the play bar, the title plate, a header band, a message, a tip.</summary>
 		public static PaletteScope Slate() => new PaletteScope(SlatePalette);
 
-		/// <summary>The light palette: a white panel drawn from inside a slate stretch.</summary>
-		public static PaletteScope Light() => new PaletteScope(LightPalette);
+		/// <summary>The page palette (light or 深紫灰): a page panel drawn from inside a slate stretch.</summary>
+		public static PaletteScope Light() => new PaletteScope(Page);
 
 		/// <summary>The dark palette of before 12-15 (see <see cref="DarkPalette"/>).</summary>
 		public static PaletteScope Dark() => new PaletteScope(DarkPalette);
@@ -133,11 +175,18 @@ namespace ReSekai
 		/// <summary>
 		/// A colour of the app's own (a difficulty, a unit, a mark) made strong enough to read: as text on white at
 		/// <paramref name="ratio"/> : 1 (4.5 for small text, 3 for large or bold), or as a ground for white text at 3 : 1.
-		/// Its hue is kept. On slate the colour is returned as it is.
+		/// Its hue is kept. On slate the colour is returned as it is; on the deep pages it is lightened until it reads on a
+		/// panel.
 		/// </summary>
 		public static Color Readable(Color c, float ratio = 4.5f)
 		{
 			if (palette.Dark) return c;
+			if (palette.Night)
+			{
+				Color light = Lighten(new Color(c.r, c.g, c.b, 1f), ratio, palette.Panel);
+				light.a = c.a;
+				return light;
+			}
 			Color deep = Deepen(new Color(c.r, c.g, c.b, 1f), ratio, 0.85f, 0.45f);
 			deep.a = c.a;
 			return deep;
@@ -157,7 +206,13 @@ namespace ReSekai
 		/// <summary>A control floating on the stage picture: translucent slate, whatever the palette.</summary>
 		public static readonly Color OverlayFill = new Color(0.282f, 0.275f, 0.408f, 0.9f);
 		/// <summary>What dims a page under a question or a dialog.</summary>
-		public static readonly Color ModalScrim = new Color(0.165f, 0.16f, 0.25f, 0.5f);
+		public static Color ModalScrim => Page.Scrim;
+		/// <summary>The open tab of a row of tabs, a member's number disc: deep slate (a lighter one on the deep pages).</summary>
+		public static Color TabOnColor => Page.TabOn;
+		/// <summary>A page's bottom bar.</summary>
+		public static Color FootColor => Page.Foot;
+		/// <summary>The thin frame of a jacket on a header band.</summary>
+		public static Color FrameColor => Page.Frame;
 		/// <summary>The thin light edge of something slate on the picture.</summary>
 		public static readonly Color OverlayEdge = new Color(1f, 1f, 1f, 0.28f);
 
@@ -180,9 +235,9 @@ namespace ReSekai
 		public static Color AccentLight { get; private set; } = Hex(0x6FD8D0);
 		/// <summary>The accent as a ground for white text: the accent itself, deepened where white would not read on it (green, teal).</summary>
 		public static Color AccentFill { get; private set; } = Hex(0x39C5BB);
-		private static Color accentInkLight = Hex(0x1F8F87), accentInkSlate = Hex(0xCFF3EF);
-		/// <summary>The accent as a text colour: deepened on white, a light tint of it on slate.</summary>
-		public static Color OutlineText => palette.Dark ? accentInkSlate : accentInkLight;
+		private static Color accentInkLight = Hex(0x1F8F87), accentInkSlate = Hex(0xCFF3EF), accentInkNight = Hex(0x7FDDD6);
+		/// <summary>The accent as a text colour: deepened on white, a light tint of it on slate and on the deep pages.</summary>
+		public static Color OutlineText => palette.Dark ? accentInkSlate : palette.Night ? accentInkNight : accentInkLight;
 		/// <summary>The same under its clearer name.</summary>
 		public static Color AccentInk => OutlineText;
 
@@ -234,6 +289,18 @@ namespace ReSekai
 			return c;
 		}
 
+		/// <summary>
+		/// The colour made lighter towards white, keeping its hue, until it stands <paramref name="ratio"/> : 1 against
+		/// <paramref name="ground"/> (a dark one).
+		/// </summary>
+		private static Color Lighten(Color c, float ratio, Color ground)
+		{
+			float back = Luminance(ground) + 0.05f;
+			Color start = c;
+			for (int i = 1; i <= 25 && (Luminance(c) + 0.05f) / back < ratio; i++) c = Color.Lerp(start, Color.white, i * 0.04f);
+			return c;
+		}
+
 		public static Color Hex(uint rgb) => new Color32((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb, 0xFF);
 
 		/// <summary>The colour at another opacity.</summary>
@@ -244,11 +311,14 @@ namespace ReSekai
 
 		public static void Begin()
 		{
-			// Every pass starts light: a slate stretch cut short (an exception, GUIUtility.ExitGUI) cannot leak into the next.
-			palette = LightPalette;
+			// Every pass starts on the page palette: a slate stretch cut short (an exception, GUIUtility.ExitGUI) cannot leak
+			// into the next.
+			Night = ThemeIsNight();
+			palette = Page;
 			NavBeginPass();
 			CheckIme();
 			EnsureSkin();
+			skin.label.normal.textColor = palette.Text;
 			savedMatrix = GUI.matrix;
 			savedSkin = GUI.skin;
 			GUI.skin = skin;
@@ -338,6 +408,7 @@ namespace ReSekai
 			AccentPressed = Color.Lerp(AccentFill, Color.black, 0.12f);
 			accentInkLight = Deepen(AccentColor, 4.5f, 0.85f, 0.5f);
 			accentInkSlate = Color.Lerp(AccentColor, Color.white, 0.76f);
+			accentInkNight = Color.Lerp(AccentColor, Color.white, 0.35f);
 
 			var label = new GUIStyle(skin.label) { fontSize = TypeSize(14), wordWrap = false, richText = false, alignment = TextAnchor.MiddleLeft };
 			label.normal.textColor = LightPalette.Text;

@@ -20,6 +20,8 @@ namespace ReSekai
 		public const string AssetSource = "assetSource";
 		public const string MasterUrl = "masterUrl";
 		public const string UpdateAuto = "updateAuto";
+		/// <summary>界面颜色 (0 浅色, 1 深色, 2 跟随系统): always shared, every app writes it (ReSekaiGui.ThemeIndex).</summary>
+		public const string UiTheme = "uiTheme";
 
 		/// <summary>
 		/// What this build knows of the shared settings; the launcher shows a build without it as one that keeps its own.

@@ -9,7 +9,7 @@ namespace ReSekai
 	/// <summary>
 	/// macOS manners for every ReSekai app, through AppKit (the Objective-C runtime; no native plug-in):
 	/// the first window is sized in points for the display it opens on, the interface never gets smaller than a Mac's
-	/// usual text, and the menu bar has the app's commands with their shortcuts (显示: interface size;
+	/// usual text, and the menu bar has the app's commands with their shortcuts (显示: interface size and colour;
 	/// 前往: the start screen's pages, syncing again).
 	/// </summary>
 	public static class ReSekaiMac
@@ -483,6 +483,10 @@ namespace ReSekai
 					new Item { Title = "放大界面", Key = "=", Run = () => ReSekaiGui.SizeIndex += 1, Enabled = () => ReSekaiGui.SizeIndex < ReSekaiGui.SizeNames.Length - 1 },
 					new Item { Title = "缩小界面", Key = "-", Run = () => ReSekaiGui.SizeIndex -= 1, Enabled = () => ReSekaiGui.SizeIndex > 0 },
 					new Item { Title = "默认大小", Key = "0", Run = () => ReSekaiGui.SizeIndex = 2 },
+					new Item(),
+					new Item { Title = "浅色界面", Run = () => ReSekaiGui.ThemeIndex = ReSekaiGui.ThemeLight, Enabled = () => ReSekaiGui.ThemeIndex != ReSekaiGui.ThemeLight },
+					new Item { Title = "深色界面", Run = () => ReSekaiGui.ThemeIndex = ReSekaiGui.ThemeDark, Enabled = () => ReSekaiGui.ThemeIndex != ReSekaiGui.ThemeDark },
+					new Item { Title = "界面颜色跟随系统", Run = () => ReSekaiGui.ThemeIndex = ReSekaiGui.ThemeSystem, Enabled = () => ReSekaiGui.ThemeIndex != ReSekaiGui.ThemeSystem },
 					// Full screen is Unity's own Window > Fullscreen (⌘F).
 				});
 				AddMenu("前往", new[]
@@ -516,6 +520,24 @@ namespace ReSekai
 			UnityEngine.Object.DontDestroyOnLoad(holder);
 			holder.AddComponent<Pump>();
 			BuildMenus();
+		}
+
+		// ------------------------------------------------------------------ appearance
+
+		/// <summary>
+		/// The system's appearance is dark (System Settings → Appearance; with 自动 it follows the time of day): the name of
+		/// the app's effective appearance, NSAppearanceNameDarkAqua or one of its high-contrast and vibrant kin.
+		/// </summary>
+		public static bool DarkAppearance()
+		{
+			if (!Active) return false;
+			IntPtr app = Send(objc_getClass("NSApplication"), Sel("sharedApplication"));
+			if (app == IntPtr.Zero || (SendPtr(app, Sel("respondsToSelector:"), Sel("effectiveAppearance")).ToInt64() & 0xFF) == 0) return false;
+			IntPtr appearance = Send(app, Sel("effectiveAppearance"));
+			IntPtr name = appearance != IntPtr.Zero ? Send(appearance, Sel("name")) : IntPtr.Zero;
+			IntPtr utf8 = name != IntPtr.Zero ? Send(name, Sel("UTF8String")) : IntPtr.Zero;
+			string text = utf8 != IntPtr.Zero ? Marshal.PtrToStringAnsi(utf8) : null;
+			return text != null && text.IndexOf("Dark", StringComparison.Ordinal) >= 0;
 		}
 
 		// ------------------------------------------------------------------ Objective-C runtime

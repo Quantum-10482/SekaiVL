@@ -2166,7 +2166,9 @@ namespace Sekai
 		private string GetStorageAssetBundleName(string bundleName)
 		{
 			AssetBundleElement element = clientAssetBundleInfo.bundles[bundleName];
-			return global::ReSekai.ReSekaiPaths.BundleFile(element.cacheDirectoryName, element.cacheFileName, element.hash, element.crc);
+			string path = global::ReSekai.ReSekaiPaths.BundleFile(element.cacheDirectoryName, element.cacheFileName, element.hash, element.crc);
+			global::ReSekai.ReSekaiBundlePatcher.UseBundle(bundleName, path);
+			return path;
 		}
 
 		private string GetStreamingAssetsAssetBundleName(string bundleName)

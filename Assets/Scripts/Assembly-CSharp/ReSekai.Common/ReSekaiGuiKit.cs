@@ -10,9 +10,9 @@ namespace ReSekai
 	public static partial class ReSekaiGui
 	{
 		/// <summary>
-		/// How a button is drawn. On the light palette (pages, panels, drawers) and on the slate one (the play bar, a header
-		/// band; see <see cref="Slate"/>) each look has its own surface; the main action is the accent on white and a white
-		/// pill on slate.
+		/// How a button is drawn. On the page palette (pages, panels, drawers: light or 深紫灰) and on the slate one (the play
+		/// bar, a header band; see <see cref="Slate"/>) each look has its own surface; the main action is the accent on a
+		/// page and a white pill on slate.
 		/// </summary>
 		public enum Look
 		{
@@ -361,8 +361,8 @@ namespace ReSekai
 		{
 			if (Event.current.type != EventType.Repaint || r.width <= 0f || r.height <= 0f) return;
 			var radii = new Vector4(topRadius, topRadius, bottomRadius, bottomRadius);
-			RoundCorners(r, radii, SlateColor);
-			if (ShaderRounding) GUI.DrawTexture(r, sliceTexture, ScaleMode.StretchToFill, true, 0f, Tint(SlateLight), Vector4.zero, radii);
+			RoundCorners(r, radii, Page.Band);
+			if (ShaderRounding) GUI.DrawTexture(r, sliceTexture, ScaleMode.StretchToFill, true, 0f, Tint(Page.BandLight), Vector4.zero, radii);
 		}
 
 		/// <summary>The small leaning accent bar before a section title; <paramref name="r"/> is its box (about 8 x 18).</summary>
@@ -400,30 +400,32 @@ namespace ReSekai
 		}
 
 		/// <summary>
-		/// The ground of a page: lavender white, a little deeper towards the bottom, with the faint leaning shapes of the
-		/// game's menus (a light corner at the top left, a deeper one at the bottom right, a light band at the right).
+		/// The ground of a page: lavender white (深色: deep violet grey), a little deeper towards the bottom, with the faint
+		/// leaning shapes of the game's menus (a light corner at the top left, a deeper one at the bottom right, a light band
+		/// at the right).
 		/// </summary>
 		public static void GroundFill(Rect full)
 		{
 			if (Event.current.type != EventType.Repaint) return;
-			Fill(full, LightPalette.Ground);
-			GUI.DrawTexture(full, fadeUp, ScaleMode.StretchToFill, true, 0f, Tint(LightPalette.GroundLow), 0f, 0f);
+			Palette page = Page;
+			Fill(full, page.Ground);
+			GUI.DrawTexture(full, fadeUp, ScaleMode.StretchToFill, true, 0f, Tint(page.GroundLow), 0f, 0f);
 			Color saved = GUI.color;
 			float w = Mathf.Min(full.width * 0.46f, full.height * 0.95f), h = w * 0.62f;
-			GUI.color = Tint(new Color(1f, 1f, 1f, 0.5f));
+			GUI.color = Tint(page.Corner);
 			GUI.DrawTextureWithTexCoords(new Rect(full.x, full.y, w, h), cornerTexture, new Rect(0f, 1f, 1f, -1f));
-			GUI.color = Tint(new Color(0.84f, 0.83f, 0.94f, 0.5f));
+			GUI.color = Tint(page.CornerDeep);
 			GUI.DrawTextureWithTexCoords(new Rect(full.xMax - w * 0.8f, full.yMax - h * 0.8f, w * 0.8f, h * 0.8f), cornerTexture, new Rect(1f, 0f, -1f, 1f));
 			GUI.color = saved;
-			GUI.DrawTexture(new Rect(full.x + full.width * 0.2f, full.y, full.width * 1.1f, full.height), sliceTexture, ScaleMode.StretchToFill, true, 0f, Tint(new Color(1f, 1f, 1f, 0.42f)), 0f, 0f);
+			GUI.DrawTexture(new Rect(full.x + full.width * 0.2f, full.y, full.width * 1.1f, full.height), sliceTexture, ScaleMode.StretchToFill, true, 0f, Tint(page.Slice), 0f, 0f);
 		}
 
 		public static void Shadow(Rect r, float alpha = 0.55f)
 		{
 			if (Event.current.type != EventType.Repaint) return;
 			Color saved = GUI.color;
-			// A violet shade rather than black: the ground is lavender white.
-			GUI.color = Tint(new Color(0.24f, 0.22f, 0.42f, alpha * 0.42f));
+			// A violet shade rather than black on the lavender-white ground; black on the deep one.
+			GUI.color = Tint(Alpha(Page.ShadowTint, alpha * 0.42f));
 			shadowStyle.Draw(new Rect(r.x - 28f, r.y - 14f, r.width + 56f, r.height + 60f), false, false, false, false);
 			GUI.color = saved;
 		}
@@ -472,7 +474,7 @@ namespace ReSekai
 		}
 
 		/// <summary>The empty part of a bar or slider: readable on a white panel and on slate.</summary>
-		public static Color TrackColor => palette.Dark ? new Color(1f, 1f, 1f, 0.28f) : Hex(0xE2E0EF);
+		public static Color TrackColor => palette.Dark ? new Color(1f, 1f, 1f, 0.28f) : palette.Track;
 
 		public static void ProgressBar(Rect r, float value)
 		{
@@ -834,6 +836,19 @@ namespace ReSekai
 
 		private static readonly Color DropOnPicture = new Color(0f, 0f, 0f, 0.2f);
 
+		/// <summary>
+		/// The main thing on slate, a white pill: with the deep pages a light lavender grey, so it does not glare (not in
+		/// the old dark palette of a picture of its own, SekaiSL's result card, which looks the same either way).
+		/// </summary>
+		private static Color SlatePill(bool hover, bool down) => SoftPill
+			? (down ? Hex(0xC8C6DA) : hover ? Hex(0xE2E0EE) : Hex(0xD6D4E6))
+			: (down ? Hex(0xE4E2F0) : hover ? Hex(0xF6F5FB) : Color.white);
+
+		/// <summary>The label on <see cref="SlatePill"/>.</summary>
+		private static Color SlatePillInk => SoftPill ? Hex(0x2E2D48) : LightPalette.Text;
+
+		private static bool SoftPill => Night && palette == SlatePalette;
+
 		private static Surface SurfaceFor(Look look, bool on, bool hover, bool down)
 		{
 			var s = new Surface { Ink = TextColor };
@@ -843,8 +858,8 @@ namespace ReSekai
 				if (slate)
 				{
 					// On slate the main thing is a white pill.
-					s.Fill = down ? Hex(0xE4E2F0) : hover ? Hex(0xF6F5FB) : Color.white;
-					s.Ink = LightPalette.Text;
+					s.Fill = SlatePill(hover, down);
+					s.Ink = SlatePillInk;
 					s.Drop = DropOnPicture;
 				}
 				else
@@ -906,14 +921,14 @@ namespace ReSekai
 					s.Drop = new Color(0f, 0f, 0f, 0.14f);
 					break;
 				case Look.Soft:
-					s.Fill = slate ? new Color(1f, 1f, 1f, down ? 0.1f : hover ? 0.24f : 0.16f) : down ? palette.Selected : hover ? Hex(0xE8E6F3) : palette.Trough;
+					s.Fill = slate ? new Color(1f, 1f, 1f, down ? 0.1f : hover ? 0.24f : 0.16f) : down ? palette.SoftDown : hover ? palette.SoftHover : palette.Trough;
 					break;
 				case Look.Tinted:
 					s.Fill = slate ? new Color(1f, 1f, 1f, down ? 0.16f : hover ? 0.3f : 0.24f) : Accent(down ? 0.12f : hover ? 0.24f : 0.16f);
 					s.Ink = slate ? TextColor : AccentInk;
 					break;
 				case Look.Selected:
-					s.Fill = down ? SlateDeep : hover ? SlateLight : SlateColor;
+					s.Fill = Night ? (down ? Hex(0x504E7E) : hover ? Hex(0x66649A) : Hex(0x5B598A)) : down ? SlateDeep : hover ? SlateLight : SlateColor;
 					s.Ink = Color.white;
 					break;
 				default:
@@ -923,7 +938,7 @@ namespace ReSekai
 					}
 					else
 					{
-						s.Fill = down ? palette.Selected : hover ? palette.Raised : palette.Button;
+						s.Fill = down ? palette.ButtonDown : hover ? palette.ButtonHover : palette.Button;
 						s.Edge = palette.Edge;
 						s.EdgeWidth = 2f;
 						s.Drop = palette.Drop;
@@ -1025,7 +1040,7 @@ namespace ReSekai
 			{
 				float bw = BadgeWidth(badge);
 				Rect b = new Rect(x + 6f, r.center.y - 9f, bw, 18f);
-				Round(b, 9f, onAccent ? new Color(0f, 0f, 0f, 0.15f) : palette.Dark ? new Color(1f, 1f, 1f, 0.16f) : palette.Selected);
+				Round(b, 9f, onAccent ? new Color(0f, 0f, 0f, 0.15f) : palette.Dark || palette.Night ? new Color(1f, 1f, 1f, 0.16f) : palette.Selected);
 				Text(b, badge, 12, ink, false, TextAnchor.MiddleCenter);
 				x += 6f + bw;
 			}
@@ -1052,6 +1067,23 @@ namespace ReSekai
 			Tip(tip, hover, LastControlFocused);
 			if (Event.current.type == EventType.Repaint) DrawSwitch(s, on);
 			return on;
+		}
+
+		/// <summary>One focusable target for the whole row, including the label.</summary>
+		public static bool CheckRow(Rect rect, string label, bool value, int hint)
+		{
+			if (Click(rect, hint, out bool hover, out bool down)) value = !value;
+			if (Event.current.type != EventType.Repaint) return value;
+			if (hover) Round(rect, 8f, down ? palette.Press : palette.Hover);
+			Rect box = new Rect(rect.x + 6f, rect.center.y - 10f, 20f, 20f);
+			if (value)
+			{
+				AccentSurface(box, 5f, hover, down);
+				ReSekaiIcons.Draw(box, ReSekaiIcon.Check, OnAccent, 16f);
+			}
+			else RoundOutline(box, 5f, 1.5f, TextDim);
+			Line(new Rect(box.xMax + 10f, rect.y, rect.width - 42f, rect.height), label, 13, TextColor);
+			return value;
 		}
 
 		public static float SwitchButtonWidth(string text, int fontSize = 14) => Mathf.Ceil(14f + Measure(text, fontSize) + 10f + 38f + 10f);
@@ -1130,14 +1162,14 @@ namespace ReSekai
 				bool danger = i == dangerIndex;
 				float inner = s.height * 0.5f;
 				if (on && danger) Round(s, inner, Hex(0xF2506A));
-				else if (on && palette.Dark) Round(s, inner, Color.white);
+				else if (on && palette.Dark) Round(s, inner, SlatePill(false, false));
 				else if (on) AccentSurface(s, inner, hover, down);
 				else if (hover) Round(s, inner, down ? palette.Press : palette.Hover);
 				string label = Fit(labels[i], s.width - 8f, fontSize, on, font);
 				string segmentTip = tips != null && i < tips.Length ? tips[i] : null;
 				if (label != labels[i]) segmentTip = segmentTip != null ? labels[i] + "\n" + segmentTip : labels[i];
 				Tip(segmentTip, hover, focused);
-				Color ink = on ? (palette.Dark && !danger ? LightPalette.Text : OnAccent) : danger ? DangerText : palette.Dark ? TextDim : TextColor;
+				Color ink = on ? (palette.Dark && !danger ? SlatePillInk : OnAccent) : danger ? DangerText : palette.Dark ? TextDim : TextColor;
 				Text(s, label, fontSize, ink, on, TextAnchor.MiddleCenter, true, font);
 			}
 			return result;
@@ -1154,13 +1186,13 @@ namespace ReSekai
 			bool clicked = Click(r, Hint(text, 0x7C11), out bool hover, out bool down);
 			if (Event.current.type != EventType.Repaint) return clicked;
 			float radius = r.height / 2f;
-			if (on && palette.Dark) Round(r, radius, Color.white);
+			if (on && palette.Dark) Round(r, radius, SlatePill(false, false));
 			else if (on) AccentSurface(r, radius, hover, down);
 			else if (hover) Round(r, radius, down ? palette.Press : palette.Hover);
 			float textW = Measure(text, fontSize, on);
 			float countW = string.IsNullOrEmpty(count) ? 0f : 5f + Measure(count, 12, false, ReSekaiFont.Mono);
 			float x = r.center.x - (textW + countW) / 2f;
-			Color ink = on ? (palette.Dark ? LightPalette.Text : OnAccent) : TextColor;
+			Color ink = on ? (palette.Dark ? SlatePillInk : OnAccent) : TextColor;
 			Text(new Rect(x, r.y, textW + 2f, r.height), text, fontSize, ink, on);
 			if (countW > 0f) Text(new Rect(x + textW + 5f, r.y, countW, r.height), count, 12, on ? Alpha(ink, 0.85f) : TextFaint, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
 			return clicked;
@@ -1211,7 +1243,7 @@ namespace ReSekai
 
 		private static GUIStyle FieldStyle(int size, ReSekaiFont font, TextAnchor anchor, int left)
 		{
-			int key = (size << 17) | (palette.Dark ? 1 << 16 : 0) | ((int)font << 12) | ((int)anchor << 8) | left;
+			int key = (size << 18) | (palette.Dark ? 1 << 16 : palette.Night ? 2 << 16 : 0) | ((int)font << 12) | ((int)anchor << 8) | left;
 			if (fieldStyles.TryGetValue(key, out GUIStyle style)) return style;
 			style = new GUIStyle(skin.textField)
 			{
@@ -1328,8 +1360,8 @@ namespace ReSekai
 				if (selected)
 				{
 					// The chosen row: a tint of the accent fading to the right, in an accent frame.
-					Gradient(r, radius, Accent(palette.Dark ? 0.34f : 0.2f), Accent(palette.Dark ? 0.2f : 0.07f));
-					RoundOutline(r, radius, 2f, palette.Dark ? Accent(0.9f) : AccentLight);
+					Gradient(r, radius, Accent(palette.Dark ? 0.34f : palette.Night ? 0.3f : 0.2f), Accent(palette.Dark ? 0.2f : palette.Night ? 0.13f : 0.07f));
+					RoundOutline(r, radius, 2f, palette.Dark ? Accent(0.9f) : palette.Night ? Accent(0.8f) : AccentLight);
 				}
 				else if (down || Hover(hit)) Round(r, radius, down ? palette.Press : palette.Hover);
 			}
@@ -1462,7 +1494,7 @@ namespace ReSekai
 				float room = r.width - 14f - 68f;
 				bool cut = Measure(label, 14) > room || (note != null && Measure(note, 12) > room);
 				if (cut) Tip(note != null ? label + "\n" + note : label, hover, focused);
-				Color face = down ? (palette.Dark ? palette.Press : Hex(0xE8E6F3)) : hover ? (palette.Dark ? palette.Selected : Hex(0xEFEDF7)) : Raised;
+				Color face = down ? (palette.Dark ? palette.Press : palette.RaisedDown) : hover ? (palette.Dark ? palette.Selected : palette.RaisedHover) : Raised;
 				Round(r, 14f, face);
 				if (joinAbove) Fill(new Rect(r.x, r.y, r.width, 14f), face);
 				if (joinBelow)
