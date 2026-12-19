@@ -37,6 +37,7 @@ namespace ReSekai
 		{
 			get
 			{
+				if (!ReSekaiPlayerApp.HasHdr) return false;
 				try { return HDROutputSettings.main.available; }
 				catch (Exception) { return false; }
 			}

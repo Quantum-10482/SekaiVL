@@ -28,6 +28,16 @@ namespace ReSekai
 		public const bool PushesShaderTime = true;
 		public const int FreeCameraOrder = 0;
 
+		// Components that mark the VR layers (ReSekaiVRLayers), next to the ones every app has.
+		public static readonly System.Type[] EffectTypes = { typeof(Sekai.Core.VirtualLive.EffectController) };
+		public static readonly System.Type[] PerformerTypes = { typeof(Sekai.Core.VirtualLive.PerformerModel) };
+		public static readonly System.Type[] AudienceTypes = { typeof(Sekai.Core.VirtualLive.FarAvatarGroup) };
+		/// <summary>The stage screens all have a LiveMonitor, none is found by its shader.</summary>
+		public static readonly string[] ScreenShaders = { };
+
+		/// <summary>The picture is rendered with more than 8 bits, so HDR display and HDR video make sense.</summary>
+		public static readonly bool HasHdr = true;
+
 		/// <summary>
 		/// Leaving goes back to the game's own screens (SekaiMV's 原版界面) instead of the start page. A live always returns
 		/// to SekaiVL's own start page (VLBoot.unity): 返回列表.

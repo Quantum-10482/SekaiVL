@@ -69,7 +69,8 @@ namespace ReSekai
 					+ "\"stickers\":{\"type\":\"boolean\",\"description\":\"" + ReSekaiPlayer.Words(ReSekaiPlayerApp.Noun, "原镜头叠在画面上的贴纸、文字和画框（自由镜头下总是隐藏）") + "\"},"
 					+ "\"effects\":{\"type\":\"boolean\",\"description\":\"粒子和光斑特效\"},"
 					+ "\"blur\":{\"type\":\"boolean\",\"description\":\"景深、柔焦、动感模糊和画面扭曲" + (ReSekaiPlayerApp.HasOriginalCamera ? "（自由镜头下总是关掉）" : "") + "\"},"
-					+ "\"map\":{\"type\":\"boolean\",\"description\":\"走位图：屏幕上的俯视小图，圆点是成员站位，尖角是身体朝向（录像里没有）；打开时返回每个人的位置\"},"
+					+ "\"map\":{\"type\":\"boolean\",\"description\":\"走位图：屏幕上的俯视小图，圆点是成员站位，尖角是身体朝向（录像里没有）；打开时返回每个人的位置（on_stage 为 false 是这时不在台上或没有显示）、是否在画面里和相机的位置；centre 不是 [0,0] 时，画面在另一处布景，位置都从那里算起\"},"
+					+ "\"map_camera\":{\"type\":\"boolean\",\"description\":\"走位图上画出相机和它拍到的范围（默认开）\"},"
 					+ "\"map_size\":{\"type\":\"string\",\"enum\":[\"small\",\"medium\",\"large\"]},"
 					+ "\"map_side\":{\"type\":\"string\",\"enum\":[\"auto\",\"top\",\"bottom\"],\"description\":\"走位图上观众在哪边；auto：镜像时在上，否则在下\"}}"),
 				Description = "练习模式（学舞蹈用）：镜像、区间循环（重来前停顿倒数）、分段书签、只看一人、走位图、隐藏贴纸、特效和画面模糊。不给参数只返回当前状态。跟拍用 camera 的 track。循环点和书签按歌自动保存。" },
@@ -286,7 +287,10 @@ namespace ReSekai
 		private static readonly string[] MapSizes = { "small", "medium", "large" };
 		private static readonly string[] MapSides = { "auto", "top", "bottom" };
 
-		/// <summary>The stage map; a member's x is to the audience's right, y away from them, facing 0 straight at them, 90 to their right.</summary>
+		/// <summary>
+		/// The stage map; a member's x is to the audience's right, y away from them, facing 0 straight at them, 90 to their
+		/// right. The camera's the same, with its height and how far it looks down. All from centre: 0, 0, or another set's place.
+		/// </summary>
 		private static JObject MapState(IReSekaiPlayer p, ReSekaiPractice practice)
 		{
 			var o = new JObject
@@ -295,6 +299,10 @@ namespace ReSekai
 				["audience"] = ReSekaiStageMap.AudienceAtTop(practice.Mirror) ? "top" : "bottom"
 			};
 			if (!ReSekaiStageMap.Shown) return o;
+			ReSekaiStageMap.FindCentre(p);
+			Vector2 centre = ReSekaiStageMap.Centre;
+			o["centre"] = new JArray(centre.x, centre.y);
+			bool seen = ReSekaiStageMap.TryReadCamera(p, out ReSekaiStageMap.View camera);
 			var members = new JArray();
 			for (int i = 0; i < p.CharacterCount; i++)
 			{
@@ -302,10 +310,19 @@ namespace ReSekai
 				m["on_stage"] = ReSekaiStageMap.TryRead(p, i, out Vector2 at, out Vector2 facing);
 				m["x"] = Math.Round(at.x, 2);
 				m["y"] = Math.Round(at.y, 2);
+				m["in_picture"] = (bool)m["on_stage"] && seen && ReSekaiStageMap.InPicture(camera, centre.x + at.x, centre.y + at.y);
 				m["facing"] = facing == Vector2.zero ? null : (JToken)Mathf.RoundToInt(Mathf.Atan2(facing.x, -facing.y) * Mathf.Rad2Deg);
 				members.Add(m);
 			}
 			o["members"] = members;
+			if (seen)
+			{
+				o["camera"] = new JObject
+				{
+					["shown"] = ReSekaiStageMap.CameraShown, ["x"] = Math.Round(camera.At.x - centre.x, 2), ["y"] = Math.Round(camera.At.y - centre.y, 2), ["height"] = Math.Round(camera.Height, 2),
+					["facing"] = Mathf.RoundToInt(Mathf.DeltaAngle(0f, 180f - camera.Yaw)), ["down"] = Mathf.RoundToInt(camera.Pitch), ["fov"] = Math.Round(camera.FieldOfView, 1)
+				};
+			}
 			return o;
 		}
 
@@ -340,7 +357,10 @@ namespace ReSekai
 			for (int i = 0; i < p.CharacterCount; i++)
 			{
 				Sekai.Core.CharacterModel ch = p.GetCharacterAtIndex(i);
-				if (ch != null) list.Add(new JObject { ["n"] = i + 1, ["id"] = ch.CharacterDataId, ["name"] = CharacterName(ch.CharacterDataId) });
+				if (ch == null) continue;
+				var member = new JObject { ["n"] = i + 1, ["id"] = ch.CharacterDataId, ["name"] = CharacterName(ch.CharacterDataId) };
+				if (!ReSekaiStageMap.IsShown(p.GetShownCharacterAtIndex(i))) member["shown"] = false;
+				list.Add(member);
 			}
 			return list;
 		}
@@ -560,6 +580,7 @@ namespace ReSekai
 			if (a["effects"] != null) practice.EffectsShown = (bool)a["effects"];
 			if (a["blur"] != null) practice.BlurShown = (bool)a["blur"];
 			if (a["map"] != null) ReSekaiStageMap.Shown = (bool)a["map"];
+			if (a["map_camera"] != null) ReSekaiStageMap.CameraShown = (bool)a["map_camera"];
 			if (a["map_size"] != null) ReSekaiStageMap.Size = mapSize;
 			if (a["map_side"] != null) ReSekaiStageMap.AudienceSide = (ReSekaiStageMap.Side)mapSide;
 			if ((bool?)a["resume"] == true) practice.StartResumeCountdown();
@@ -812,9 +833,11 @@ namespace ReSekai
 			var people = new JArray();
 			for (int i = 0; i < p.CharacterCount; i++)
 			{
-				Sekai.Core.CharacterModel ch = p.GetCharacterAtIndex(i);
+				Sekai.Core.CharacterModel ch = p.ModelToFollow(i);
 				if (ch == null || !ch.gameObject.activeInHierarchy) continue;
-				people.Add(DescribeCharacter(i, ch, main, width, height));
+				JObject person = DescribeCharacter(i, ch, main, width, height);
+				if (!ReSekaiStageMap.IsShown(ch)) person["shown"] = false;
+				people.Add(person);
 			}
 			c.Image(jpg);
 			c.Json(new JObject
@@ -953,9 +976,11 @@ namespace ReSekai
 			var people = new JArray();
 			for (int i = 0; i < p.CharacterCount; i++)
 			{
-				Sekai.Core.CharacterModel ch = p.GetCharacterAtIndex(i);
+				Sekai.Core.CharacterModel ch = p.ModelToFollow(i);
 				if (ch == null || !ch.gameObject.activeInHierarchy) continue;
-				people.Add(DescribeCharacter(i, ch, main, width, height));
+				JObject person = DescribeCharacter(i, ch, main, width, height);
+				if (!ReSekaiStageMap.IsShown(ch)) person["shown"] = false;
+				people.Add(person);
 			}
 			return new JObject
 			{
@@ -1343,6 +1368,7 @@ namespace ReSekai
 				q.frameRate = rate;
 				changed = true;
 			}
+			if (!ReSekaiPlayerApp.HasHdr && ((a["hdr"] != null && (int)a["hdr"] > 0) || (a["hdr_display"] != null && (bool)a["hdr_display"]))) throw new ArgumentException("这个应用的画面没有 HDR");
 			if (a["hdr"] != null && forRecording) { q.hdr = Mathf.Clamp((int)a["hdr"], 0, 3); changed = true; }
 			if (a["hdr_peak"] != null) { q.hdrPeak = Mathf.Clamp((int)a["hdr_peak"], 250, 1000); changed = true; }
 			if (a["hdr_display"] != null && !forRecording) { q.hdrDisplay = (bool)a["hdr_display"]; changed = true; }

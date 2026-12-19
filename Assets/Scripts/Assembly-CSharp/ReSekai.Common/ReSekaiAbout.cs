@@ -37,6 +37,9 @@ namespace ReSekai
 		/// <summary>The licence the apps and ReSekai themselves are under.</summary>
 		private const string Own = "GPL-3.0";
 
+		/// <summary>For an app that is not published (<see cref="ReSekaiApp.Info.Open"/>).</summary>
+		private const string Reserved = "保留所有权利";
+
 		private static readonly Entry[] All =
 		{
 			new Entry { Name = "SEGA", What = "《世界计划》的权利方，游戏内容版权归其所有", Home = "https://pjsekai.sega.jp/" },
@@ -132,6 +135,8 @@ namespace ReSekai
 				entries = All.Where(e => e.Apps == null || e.Apps.Split(' ').Contains(code)).ToArray();
 				tabs = Texts.Select(t => t.id).Where(id => entries.Any(e => e.License == id)).ToArray();
 				if (entries.Any(Other)) tabs = tabs.Append("其他").ToArray();
+				// An app that is not published has terms of its own before those of what it uses.
+				if (!ReSekaiApp.Current.Open) tabs = tabs.Prepend(ReSekaiApp.Product).ToArray();
 			}
 			bool side = !compact && body.width >= 860f && body.height >= 420f;
 			if (side)
@@ -161,10 +166,10 @@ namespace ReSekai
 			y += 60f + 14f;
 			G.Text(new Rect(x, y, w, 30f), app.Product, 24, G.TextColor, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Display);
 			y += 30f + 6f;
-			G.Line(new Rect(x, y, w, 20f), app.Tagline + " · " + Application.version + " · " + Own, 13, G.TextDim);
+			G.Line(new Rect(x, y, w, 20f), app.Tagline + " · " + Application.version + " · " + (app.Open ? Own : Reserved), 13, G.TextDim);
 			y += 20f + 18f;
 			var row = new G.Row(x, x + w, y, 40f, 8f);
-			LinkButton(row.Left(LinkWidth("GitHub", 40f)), "GitHub", ReSekaiIcon.GitHub, "https://github.com/StarMoe-org/" + app.Product, G.Look.Panel);
+			if (app.Open) LinkButton(row.Left(LinkWidth("GitHub", 40f)), "GitHub", ReSekaiIcon.GitHub, "https://github.com/StarMoe-org/" + app.Product, G.Look.Panel);
 			if (TextButton(row.Left(LinkWidth("许可全文", 40f)), "许可全文", ReSekaiIcon.File, G.Look.Panel)) Show(true);
 			y += 40f + 18f;
 			G.Fill(new Rect(x, y, w, 1f), G.Hairline);
@@ -285,9 +290,17 @@ namespace ReSekai
 
 			string shown = tabs[Mathf.Clamp(tab, 0, tabs.Length - 1)];
 			(string id, string title, string file, string from) = Texts.FirstOrDefault(t => t.id == shown);
-			if (id == Own)
+			string product = ReSekaiApp.Current.Product;
+			bool open = ReSekaiApp.Current.Open;
+			if (!open && shown == product)
 			{
-				string product = ReSekaiApp.Current.Product;
+				Add($"{product} {Reserved}", 17, true, 8f);
+				Add("Copyright (c) 2026 ReSekai. All rights reserved.", 13, false, 4f);
+				Add("本程序不公开发布，只供得到授权的人自己使用。未经允许，不得复制、转发、修改或公开本程序和授权。", 13, false, 4f);
+				Add("游戏内容归 SEGA 等权利方；用到的其他项目按各自的许可，在上面的其他几栏。", 13, false, 18f);
+			}
+			else if (id == Own && open)
+			{
 				Add($"{product} 按 {title} 发布", 17, true, 8f);
 				Add($"可以自由使用、修改和分发；分发时要按同样的许可提供源代码。源代码：github.com/StarMoe-org/{product}", 13, false, 4f);
 				Add("游戏内容归 SEGA 等权利方；用到的其他项目按各自的许可，在上面的其他几栏。", 13, false, 18f);
@@ -296,7 +309,7 @@ namespace ReSekai
 			{
 				Add(title ?? shown, 17, true, 8f);
 				Add(id == null ? "用到的这些项目按各自的许可：" : "用到的这些项目按这份许可：", 13, false, 8f);
-				foreach (Entry e in entries.Where(e => id == null ? Other(e) : e.License == id)) Add(e.Name + "　" + e.Copyright, 13, false, 4f);
+				foreach (Entry e in entries.Where(e => id == null ? Other(e) : e.License == id)) Add((e.Name + "　" + e.Copyright).Trim(), 13, false, 4f);
 				y += 14f;
 			}
 			if (id != null)

@@ -689,14 +689,16 @@ namespace ReSekai
 
 		private void CycleLookAt(ReSekaiFreeCamera cam, int direction)
 		{
-			int count = Math.Min(6, player.CharacterCount);
+			int count = player.CharacterCount;
 			if (count <= 0) return;
-			// -1 (free), 0 .. count-1, round and round.
-			int next = ((cam.LockOnCharacterIndex + 1 + direction) % (count + 1) + count + 1) % (count + 1) - 1;
+			// -1 (free), 0 .. count-1, round and round; of a crowd only who is on stage now.
+			int next = cam.LockOnCharacterIndex;
+			do next = ((next + 1 + direction) % (count + 1) + count + 1) % (count + 1) - 1;
+			while (Crowd && next >= 0 && !OnStageNow(next));
 			if (player.UseOriginalCamera) player.UseOriginalCamera = false;
 			cam.LockOnCharacterIndex = next;
 			if (next >= 0) cam.StopTracking();
-			Readout(next < 0 ? "看向：自由" : $"看向：{next + 1} 号");
+			Readout(next < 0 ? "看向：自由" : $"看向：{MemberTitle(next)}");
 		}
 
 		private void CycleKeyEase()
@@ -1847,9 +1849,9 @@ namespace ReSekai
 			G.NavGroupBegin(DrawerNavGroup, drawerScroll);
 			float contentWidth = box.width - 32f;
 			GUILayout.BeginVertical(GUILayout.Width(contentWidth));
-			if (drawer == Drawer.Camera) DrawCameraTab();
+			if (drawer == Drawer.Camera) DrawCameraTab(contentWidth);
 			else if (drawer == Drawer.Chapters) DrawChaptersTab();
-			else if (drawer == Drawer.Practice) DrawPracticeTab();
+			else if (drawer == Drawer.Practice) DrawPracticeTab(contentWidth);
 			else if (drawer == Drawer.VR) DrawVRTab();
 			else if (drawer == Drawer.Settings) ReSekaiPlayerSettings.DrawSettingsDrawer(contentWidth, player, rateWarning, measuredRate, ToastSinkAction);
 			else if (outputTab == 0) DrawRecordTab();
@@ -1862,13 +1864,73 @@ namespace ReSekai
 			GUILayout.EndArea();
 		}
 
-		private string[] FollowLabels(int count)
+		private string[] FollowLabels()
 		{
+			int count = player.CharacterCount;
 			if (followLabels != null && followLabels.Length == count + 1) return followLabels;
 			followLabels = new string[count + 1];
 			followLabels[0] = "自由";
 			for (int i = 0; i < count; i++) followLabels[i + 1] = (i + 1).ToString();
 			return followLabels;
+		}
+
+		/// <summary>So many fit into one row of numbers; with more on stage (エメラルド has 26) everyone is picked by name.</summary>
+		private const int NumbersAtMost = 6;
+
+		private bool Crowd => player.CharacterCount > NumbersAtMost;
+
+		/// <summary>On the set in the picture, as the map has it: some MVs keep people drawn on another set, far off.</summary>
+		private bool OnStageNow(int index)
+		{
+			if (!MapVisible && stageCentreFrame != Time.frameCount)
+			{
+				stageCentreFrame = Time.frameCount;
+				ReSekaiStageMap.FindCentre(player);
+			}
+			return ReSekaiStageMap.TryRead(player, index, out _, out _);
+		}
+
+		private int stageCentreFrame;
+
+		/// <summary>"3 号"; in a crowd also by name, as that is how they are picked.</summary>
+		private string MemberTitle(int index)
+		{
+			string name = Crowd ? ReSekaiPractice.MemberName(player.CharacterDataIdOf(index)) : null;
+			return name != null ? $"{index + 1} 号 {name}" : $"{index + 1} 号";
+		}
+
+		/// <summary>
+		/// Everybody on stage by name, with the number they have on the map, after a cell for nobody. Who is not on stage now
+		/// is paler, and it says so. Returns the cell picked (0 for nobody), or -1.
+		/// </summary>
+		private int DrawCrowd(float width, string nobody, int selected)
+		{
+			const float gap = 6f;
+			int count = player.CharacterCount + 1, across = Mathf.Max(1, Mathf.FloorToInt((width + gap) / (82f + gap)));
+			float cell = (width - gap * (across - 1)) / across;
+			int picked = -1;
+			Rect row = default;
+			for (int i = 0; i < count; i++)
+			{
+				int column = i % across;
+				if (column == 0)
+				{
+					GUILayout.Space(4f);
+					row = G.LRect(36f);
+				}
+				Rect r = new Rect(row.x + column * (cell + gap), row.y, cell, row.height);
+				if (G.Click(r, 0x4D00 + i, out bool hover, out bool down)) picked = i;
+				if (Event.current.type != EventType.Repaint) continue;
+				bool on = i == selected + 1;
+				Color ink = on ? G.OnAccent : i == 0 || OnStageNow(i - 1) ? G.TextColor : G.TextDim;
+				if (on) G.AccentSurface(r, 12f, hover, down);
+				else G.Round(r, 12f, down ? G.Colors.Press : hover ? G.Colors.Hover : G.Colors.Trough);
+				if (i > 0) G.Text(new Rect(r.x + 6f, r.y + 1f, 20f, 12f), i.ToString(), 9, on ? ink : G.TextDim);
+				string name = i == 0 ? nobody : ReSekaiStageMap.MemberName(player.CharacterDataIdOf(i - 1));
+				G.Line(new Rect(r.x + 3f, i > 0 ? r.y + 5f : r.y, r.width - 6f, i > 0 ? r.height - 5f : r.height), name ?? i.ToString(), 13, ink, on, TextAnchor.MiddleCenter, i == 0 ? ReSekaiFont.Ui : ReSekaiFont.Game);
+			}
+			G.LCaption("颜色淡的现在不在台上");
+			return picked;
 		}
 
 		private static readonly string[] CameraModeLabels = { ReSekaiPlayer.Words(ReSekaiPlayerApp.Noun, "原镜头"), "自由镜头" };
@@ -1877,7 +1939,7 @@ namespace ReSekai
 		/// The 镜头 drawer: the camera editor, the keyframes and the path at the top; then the camera mode, the presets,
 		/// field of view, tilt, speed, who to look at; the keyframe list (undo, redo, clear) and the saved schemes.
 		/// </summary>
-		private void DrawCameraTab()
+		private void DrawCameraTab(float contentWidth)
 		{
 			ReSekaiFreeCamera cam = player.FreeCamera;
 			ReSekaiReplayTimeline tl = Timeline;
@@ -1920,21 +1982,26 @@ namespace ReSekai
 			cam.MoveSpeed = G.LSliderRow("移动速度", $"{cam.MoveSpeed:F1}", cam.MoveSpeed, 1f, 20f);
 			if (Input.touchSupported) G.LCaption("左侧拖动：移动；左侧上升 / 下降：升降；右侧拖动：转视角；双指：视野");
 
-			Rect follow = G.LRect(44f);
+			if (NobodyToPick()) G.LCaption("看向角色：现在台上没有演出者");
+			else DrawFollowRow(contentWidth, cam);
+
+			G.LSeparator();
+			DrawKeyframeList();
+			DrawSchemeSection();
+		}
+
+		private void DrawFollowRow(float contentWidth, ReSekaiFreeCamera cam)
+		{
+			Rect follow = G.LRect(Crowd ? 24f : 44f);
 			float followLabel = Mathf.Ceil(G.Measure("看向角色", 12)) + 6f;
 			G.Line(new Rect(follow.x, follow.y, followLabel, follow.height), "看向角色", 12, G.TextDim);
-			string[] labels = FollowLabels(Math.Min(6, player.CharacterCount));
-			int pick = G.Segmented(new Rect(follow.x + followLabel + 8f, follow.y, follow.width - followLabel - 8f, follow.height), labels, cam.LockOnCharacterIndex + 1, 13, -1, null, true);
+			int pick = Crowd ? DrawCrowd(contentWidth, "自由", cam.LockOnCharacterIndex) : G.Segmented(new Rect(follow.x + followLabel + 8f, follow.y, follow.width - followLabel - 8f, follow.height), FollowLabels(), cam.LockOnCharacterIndex + 1, 13, -1, null, true);
 			if (pick >= 0)
 			{
 				cam.LockOnCharacterIndex = pick - 1;
 				if (pick > 0) cam.StopTracking();
 			}
-			if (cam.TrackCharacterIndex >= 0) G.LCaption($"正在跟拍 {cam.TrackCharacterIndex + 1} 号（在「练习」里关闭）");
-
-			G.LSeparator();
-			DrawKeyframeList();
-			DrawSchemeSection();
+			if (cam.TrackCharacterIndex >= 0) G.LCaption($"正在跟拍 {MemberTitle(cam.TrackCharacterIndex)}（在「练习」里关闭）");
 		}
 
 		private const string FovLabel = "视野（FOV）";

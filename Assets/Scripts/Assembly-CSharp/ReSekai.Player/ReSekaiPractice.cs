@@ -594,8 +594,10 @@ namespace ReSekai
 				for (int i = 0; i < player.CharacterCount; i++)
 				{
 					if (i == Member) continue;
-					Sekai.Core.CharacterModel ch = player.GetCharacterAtIndex(i);
-					if (ch != null) Collect(ch.gameObject);
+					foreach (Sekai.Core.CharacterModel ch in player.ModelsOf(i))
+					{
+						if (ch != null) Collect(ch.gameObject);
+					}
 				}
 			}
 			Camera main = player.MainCamera;
@@ -676,12 +678,12 @@ namespace ReSekai
 		}
 
 		/// <summary>Name from the game's character table (e.g. 初音ミク); null when it is not loaded.</summary>
-		public static string MemberName(Sekai.Core.CharacterModel ch)
+		public static string MemberName(int characterDataId)
 		{
-			if (ch == null) return null;
+			if (characterDataId <= 0) return null;
 			try
 			{
-				Sekai.MasterGameCharacter m = CP.SingletonMonoBehaviour<Sekai.MasterDataManager>.Instance?.GetMasterGameCharacter(ch.CharacterDataId);
+				Sekai.MasterGameCharacter m = CP.SingletonMonoBehaviour<Sekai.MasterDataManager>.Instance?.GetMasterGameCharacter(characterDataId);
 				string name = m != null ? (m.firstName ?? string.Empty) + (m.givenName ?? string.Empty) : string.Empty;
 				return name.Length > 0 ? name : null;
 			}

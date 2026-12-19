@@ -303,7 +303,7 @@ namespace ReSekai
 		private void UpdateTracking()
 		{
 			if (controller == null || TrackCharacterIndex >= controller.CharacterCount) return;
-			Sekai.Core.CharacterModel ch = controller.GetCharacterAtIndex(TrackCharacterIndex);
+			Sekai.Core.CharacterModel ch = controller.ModelToFollow(TrackCharacterIndex);
 			if (ch == null || !ch.gameObject.activeInHierarchy) return;
 			Vector3 hip = ch.Hip != null ? ch.Hip.transform.position : ch.transform.position + Vector3.up;
 			float dt = Time.deltaTime;
@@ -345,7 +345,7 @@ namespace ReSekai
 		{
 			if (LockOnCharacterIndex < 0 || controller == null) return;
 			if (LockOnCharacterIndex >= controller.CharacterCount) return;
-			Sekai.Core.CharacterModel ch = controller.GetCharacterAtIndex(LockOnCharacterIndex);
+			Sekai.Core.CharacterModel ch = controller.ModelToFollow(LockOnCharacterIndex);
 			if (ch == null || !ch.gameObject.activeInHierarchy) return;
 			Vector3 aim = ch.HeadJoint != null ? ch.HeadJoint.transform.position : ch.transform.position + Vector3.up * 1.4f;
 			LookAtPoint(aim);

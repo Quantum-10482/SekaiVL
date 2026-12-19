@@ -90,7 +90,7 @@ namespace ReSekai
 		private static string CnbRepo => $"https://cnb.cool/{CnbOwner}/{ReSekaiApp.Product}";
 
 		/// <summary>The newest release seen is newer than this app.</summary>
-		public static bool Newer => Compare(Latest, Application.version) > 0;
+		public static bool Newer => ReSekaiApp.Current.Open && Compare(Latest, Application.version) > 0;
 
 		public static bool Busy => Phase == Step.Downloading || Phase == Step.Installing;
 
@@ -112,7 +112,7 @@ namespace ReSekai
 		public static void CheckIfDue()
 		{
 			// The page is always the published version.
-			if (ReSekaiWeb.Active || Current != State.Idle) return;
+			if (ReSekaiWeb.Active || !ReSekaiApp.Current.Open || Current != State.Idle) return;
 			if (TestSource != null || TestNow)
 			{
 				Check().Forget();
@@ -124,6 +124,7 @@ namespace ReSekai
 
 		public static async UniTaskVoid Check()
 		{
+			if (!ReSekaiApp.Current.Open) return;
 			await CheckAsync();
 		}
 

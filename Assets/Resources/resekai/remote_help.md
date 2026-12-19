@@ -90,9 +90,9 @@ print(call("status"))
   - `time`、`duration`、`paused`、`speed`
   - `chapters [{index,label,start,end,current}]`
   - `characters`（人数）
-  - `cast [{n,id,name}]`
+  - `cast [{n,id,name,shown?}]`（`shown` 为 false 是这时不在台上）
   - `camera {position,forward,fov,follow,keyframes,use_keyframes,track,track_view?,track_distance?}`
-  - `practice {mirror,loop {enabled,active,gap,start,end},counting_down,bookmarks [{index,time,label}],member,solo,stickers,has_stickers,effects,hidden_renderers,blur,blur_removed,blur_now}`
+  - `practice {mirror,loop {enabled,active,gap,start,end},counting_down,bookmarks [{index,time,label}],member,solo,stickers,has_stickers,effects,hidden_renderers,blur,blur_removed,blur_now,map}`
   - `quality {active,output_size,render_size}`
   - `recorder {busy,stage,progress,status,last_result,last_output,last_ok}`
 
@@ -180,7 +180,7 @@ action 可选：
 - `action`：`next_spot`/`prev_spot` 换观看位置（开始的位置、正面、近景、台上、左侧、右侧、高远），`recenter` 回到当前位置的起点，`turn_left`/`turn_right` 转身 30°。`move` 沿视线水平走 [右, 上, 前]（米），`look` [转身度数, 低头度数]（低头只用于预览）。
 - 返回 `{mode, rendering, status, eye_size, fps, refresh_hz, headset_tracked, hands, submitted, submit_error, spot, head, head_yaw, head_pitch}`；`snapshot:true` 另附窗口里的左右眼画面。开始录制会自动关掉 VR。
 
-### practice `{mirror?, loop_start?, loop_end?, loop?, clear_loop?, gap?, bookmark?, index?, time?, label?, member?, solo?, stickers?, effects?, blur?}`
+### practice `{mirror?, loop_start?, loop_end?, loop?, clear_loop?, gap?, bookmark?, index?, time?, label?, member?, solo?, stickers?, effects?, blur?, map?, map_size?, map_side?, map_camera?}`
 学舞蹈用的练习功能，和界面「练习」抽屉是同一份。不给参数只返回状态（字段同 status 的 practice，另加 time、paused）。
 - `mirror`：屏幕画面左右镜像。截图（ui=false）和录像不镜像；ui=true 截的是屏幕，是镜像的。
 - 区间循环：`loop_start`、`loop_end`（秒），两个都给就打开循环；`loop` 开关（打开时不在区间里会跳到起点）；`clear_loop:true` 清除。放到终点时回到起点。`gap`（0–3 秒）：回到起点后先暂停倒数这么久再接着放，倒数时 `counting_down` 为 true。录制时不循环。
@@ -189,6 +189,10 @@ action 可选：
 - `stickers`：叠在镜头上的贴纸（`has_stickers` 为 false 时这场演出没有，开关不起作用）。
 - `effects`：粒子和光斑特效。
 - `blur`：景深、柔焦、动感/放射模糊和画面扭曲（内容自带的画面后期）。status 的 `blur_now` 列出内容此刻打开的种类（depth_of_field、soft_focus、motion_blur、distortion，不管开关），`blur_removed` 为 true 表示正被去掉。
+- `map`：走位图（屏幕上的俯视小图，录像里没有）。`map_size` 为 small、medium、large；`map_side` 为 auto、top、bottom，表示观众在图的哪边（auto：镜像时在上，否则在下）；`map_camera` 画出相机和它拍到的范围（默认开）。打开时状态里的 `map` 有：
+  - `centre`：地图中心。`[0,0]` 是主舞台；不是时画面在另一处布景，下面的位置都从那里算起。单位是米，x 向观众的右边，y 远离观众。
+  - `members [{n,on_stage,x,y,in_picture,facing}]`：`on_stage` 为 false 表示此刻不在这处布景或没有显示；`in_picture` 表示在画面里；`facing` 为 0 时身体正对观众，90 朝观众的右边。
+  - `camera {shown,x,y,height,facing,down,fov}`：`facing` 同上，`down` 是向下看的度数。
 - `hidden_renderers`：此刻被隐藏的渲染器个数，用来确认隐藏生效。
 - 镜像、停顿秒数、贴纸和特效开关是全局设置，下次打开还在；循环区间和书签按演出保存，再打开时区间还在但不自动循环。
 

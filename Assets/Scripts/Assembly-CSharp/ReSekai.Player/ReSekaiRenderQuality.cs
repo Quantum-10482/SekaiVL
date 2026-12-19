@@ -97,7 +97,8 @@ namespace ReSekai
 			if ((hdr > 0 || hdrDisplay) && Mathf.Abs(hdrBloom - 1f) > 0.01f) parts.Add($"HDR 泛光 {hdrBloom:0.##}×");
 			if (frameRate > 0) parts.Add($"{frameRate} 帧");
 			if (!string.IsNullOrEmpty(encoderArgs)) parts.Add("附加编码参数");
-			parts.Add("大屏 " + ReSekaiRenderQuality.MonitorLabels[Mathf.Clamp(monitor, 0, 3)]);
+			string[] monitors = ReSekaiRenderQuality.MonitorLabels;
+			if (monitors.Length > 1) parts.Add("大屏 " + monitors[Mathf.Clamp(monitor, 0, monitors.Length - 1)]);
 			return string.Join("，", parts);
 		}
 	}
@@ -244,6 +245,7 @@ namespace ReSekai
 		{
 			get
 			{
+				if (!ReSekaiPlayerApp.HasHdr) return new[] { HdrNames[0] };
 				switch (Application.platform)
 				{
 					case RuntimePlatform.OSXPlayer:

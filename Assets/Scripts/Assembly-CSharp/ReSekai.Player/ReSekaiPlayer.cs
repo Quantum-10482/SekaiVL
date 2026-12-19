@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace ReSekai
@@ -33,9 +34,11 @@ namespace ReSekai
 		Camera MainCamera { get; }
 		RenderTexture RenderTexture { get; }
 
-		/// <summary>Performers, numbered from 0 here (from 1 in the UI and the remote tools).</summary>
+		/// <summary>Performers, numbered from 0 here (from 1 in the UI and the remote tools): one number a person (see IReSekaiCast).</summary>
 		int CharacterCount { get; }
 		Sekai.Core.CharacterModel GetCharacterAtIndex(int index);
+		/// <summary>The same performer as the picture shows them now: in an MV's cut-in the cut-in's own model, else the double on the set in the picture.</summary>
+		Sekai.Core.CharacterModel GetShownCharacterAtIndex(int index);
 		/// <summary>The performer a lip-sync motion belongs to, or -1.</summary>
 		int CharacterIndexOf(Component motion);
 
@@ -90,6 +93,22 @@ namespace ReSekai
 	}
 
 	/// <summary>
+	/// A player where one person can have a second model on another set (SekaiMV). Without it everyone has one model.
+	/// </summary>
+	public interface IReSekaiCast
+	{
+		/// <summary>Every model of a performer on the stage, their own first.</summary>
+		IReadOnlyList<Sekai.Core.CharacterModel> ModelsOf(int index);
+	}
+
+	/// <summary>A player whose performers come in when they are due (SekaiCL) and that knows before who it will be.</summary>
+	public interface IReSekaiProgramme
+	{
+		/// <summary>The character that comes to a place; 0 when that is not known or different ones do during the show.</summary>
+		int CharacterDataIdAt(int index);
+	}
+
+	/// <summary>
 	/// A player whose failed load can be tried again (SekaiVL's live): the HUD's failure panel then offers 重试 as its main
 	/// button, with 返回列表 beside it and <see cref="FailureDetail"/> behind 详细信息. A player without it keeps the single
 	/// 返回列表.
@@ -113,6 +132,26 @@ namespace ReSekai
 		{
 			get => current is Object o && o != null ? current : null;
 			set => current = value;
+		}
+
+		/// <summary>See <see cref="IReSekaiCast.ModelsOf"/>.</summary>
+		public static IReadOnlyList<Sekai.Core.CharacterModel> ModelsOf(this IReSekaiPlayer player, int index)
+		{
+			return player is IReSekaiCast cast ? cast.ModelsOf(index) : new[] { player.GetCharacterAtIndex(index) };
+		}
+
+		/// <summary>The performer as the picture shows them, or their own model while it does not.</summary>
+		public static Sekai.Core.CharacterModel ModelToFollow(this IReSekaiPlayer player, int index)
+		{
+			Sekai.Core.CharacterModel shown = player.GetShownCharacterAtIndex(index);
+			return shown != null ? shown : player.GetCharacterAtIndex(index);
+		}
+
+		/// <summary>Who a number is: whoever has it now, else who it will be (see IReSekaiProgramme); 0 when nobody knows.</summary>
+		public static int CharacterDataIdOf(this IReSekaiPlayer player, int index)
+		{
+			Sekai.Core.CharacterModel model = player.ModelToFollow(index);
+			return model != null ? model.CharacterDataId : player is IReSekaiProgramme programme ? programme.CharacterDataIdAt(index) : 0;
 		}
 
 		/// <summary>Joins Chinese and Latin words with a space between them, as "退出 MV" but "退出演出".</summary>

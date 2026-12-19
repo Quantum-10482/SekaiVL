@@ -33,8 +33,12 @@ namespace ReSekai
 			/// <summary>What the app is, in a few words, under its name on the start screen.</summary>
 			public readonly string Tagline;
 
-			public Info(string code, string product, string fullName, int remotePort, uint accent, string tagline)
+			/// <summary>Published with its source, under the series' licence. Otherwise all rights are reserved and there is no public release to look for.</summary>
+			public readonly bool Open;
+
+			public Info(string code, string product, string fullName, int remotePort, uint accent, string tagline, bool open = true)
 			{
+				Open = open;
 				Code = code;
 				Product = product;
 				FullName = fullName;
@@ -53,6 +57,7 @@ namespace ReSekai
 			new Info("ST", "SekaiST", "Story", 8768, 0xF2B45A, "剧情"),
 			new Info("SL", "SekaiSL", "SoloLive", 8769, 0x6CC9F5, "演奏"),
 			new Info("MS", "SekaiMS", "MySekai", 8770, 0x8FD46E, "自由建造"),
+			new Info("CL", "SekaiCL", "ConnectLive", 8771, 0xE8746B, "Connect Live", open: false),
 		};
 
 		public static Info Find(string product)

@@ -26,7 +26,6 @@ namespace ReSekai
 		private int selectedBookmark = -1;
 		private string bookmarkNameInput = string.Empty;
 		private string[] memberLabels;
-		private string[] memberNames;
 		private readonly bool[] loopButtonsEnabled = { true, true, true };
 
 		// ------------------------------------------------------------------ keys
@@ -234,21 +233,17 @@ namespace ReSekai
 
 		// ------------------------------------------------------------------ drawer
 
-		private string[] MemberLabels(int count)
+		private string[] MemberLabels()
 		{
+			int count = player.CharacterCount;
 			if (memberLabels != null && memberLabels.Length == count + 1) return memberLabels;
 			memberLabels = new string[count + 1];
-			memberNames = new string[count];
 			memberLabels[0] = "不选";
-			for (int i = 0; i < count; i++)
-			{
-				memberLabels[i + 1] = (i + 1).ToString();
-				memberNames[i] = ReSekaiPractice.MemberName(player.GetCharacterAtIndex(i));
-			}
+			for (int i = 0; i < count; i++) memberLabels[i + 1] = (i + 1).ToString();
 			return memberLabels;
 		}
 
-		private void DrawPracticeTab()
+		private void DrawPracticeTab(float contentWidth)
 		{
 			bool mirror = G.LSwitchRow("镜像画面", practice.Mirror, "左右翻转，像照镜子（M）");
 			if (mirror != practice.Mirror) practice.Mirror = mirror;
@@ -259,7 +254,7 @@ namespace ReSekai
 			G.LSeparator();
 			DrawBookmarkSection();
 			G.LSeparator();
-			DrawMemberSection();
+			DrawMemberSection(contentWidth);
 			G.LSeparator();
 			G.LHeading("画面干扰");
 			bool stickersShown = practice.StickersShown;
@@ -386,13 +381,28 @@ namespace ReSekai
 			}
 		}
 
-		private void DrawMemberSection()
+		private bool nobody;
+
+		/// <summary>A show without performers: decided in the layout pass, so the passes of one frame draw the same rows.</summary>
+		private bool NobodyToPick()
 		{
 			ReSekaiFreeCamera cam = player.FreeCamera;
-			int count = Math.Min(6, player.CharacterCount);
+			if (Event.current.type == EventType.Layout) nobody = player.CharacterCount == 0 && practice.Member < 0 && cam.TrackCharacterIndex < 0 && cam.LockOnCharacterIndex < 0;
+			return nobody;
+		}
+
+		private void DrawMemberSection(float contentWidth)
+		{
+			ReSekaiFreeCamera cam = player.FreeCamera;
+			if (NobodyToPick())
+			{
+				G.LHeading("看谁");
+				G.LCaption("现在台上没有演出者", (Color?)null);
+				return;
+			}
 			G.LHeading("看谁", "只看一人、镜头跟拍");
-			string[] labels = MemberLabels(count);
-			int pick = G.LSegmented(labels, practice.Member + 1);
+			string[] labels = MemberLabels();
+			int pick = Crowd ? DrawCrowd(contentWidth, labels[0], practice.Member) : G.LSegmented(labels, practice.Member + 1);
 			if (pick >= 0 && pick - 1 != practice.Member)
 			{
 				practice.SetMember(pick - 1, practice.Solo);
@@ -403,8 +413,10 @@ namespace ReSekai
 				}
 			}
 			// Always one line, so the switches below stay where they are when a member is picked.
-			bool named = practice.Member >= 0 && practice.Member < memberNames.Length && memberNames[practice.Member] != null;
-			G.LCaption(named ? $"{practice.Member + 1} 号 · {memberNames[practice.Member]}" : practice.Member >= 0 ? $"{practice.Member + 1} 号" : "请先选择成员，再打开下面的开关",
+			// Asked again each time: in some shows another performer takes the place.
+			string who = practice.Member >= 0 ? ReSekaiPractice.MemberName(player.CharacterDataIdOf(practice.Member)) : null;
+			string away = practice.Member >= 0 && !OnStageNow(practice.Member) ? " · 现在不在台上" : string.Empty;
+			G.LCaption(who != null ? $"{practice.Member + 1} 号 · {who}{away}" : practice.Member >= 0 ? $"{practice.Member + 1} 号{away}" : "请先选择成员，再打开下面的开关",
 				practice.Member >= 0 ? G.TextDim : (Color?)null);
 			bool enabled = GUI.enabled;
 			GUI.enabled = enabled && practice.Member >= 0;

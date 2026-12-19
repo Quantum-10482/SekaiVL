@@ -78,6 +78,8 @@ namespace Sekai.VLPlayer
 		public RenderTexture RenderTexture => VirtualLiveCameraManager != null ? VirtualLiveCameraManager.VLRenderTexture : null;
 		public int CharacterCount => vlResource?.CharacterCount ?? 0;
 		public Sekai.Core.CharacterModel GetCharacterAtIndex(int index) => vlResource?.GetCharacterAtIndex(index);
+		/// <summary>A show has no other models of a performer (an MV has them in cut-ins).</summary>
+		public Sekai.Core.CharacterModel GetShownCharacterAtIndex(int index) => GetCharacterAtIndex(index);
 
 		/// <summary>The live wraps each performer's CharacterModel in a PerformerModel.</summary>
 		public int CharacterIndexOf(Component motion)

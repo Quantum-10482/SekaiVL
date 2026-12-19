@@ -18,6 +18,13 @@ namespace ReSekai
 		private GameObject overrideObject;
 		private VolumeProfile overrideProfile;
 
+		private static ReSekaiFlatEffectsOff rendering;
+
+		/// <summary>Such a render is under way (for a pipeline that does not use volumes: SekaiCL's).</summary>
+		public static bool Active => rendering != null;
+		/// <summary>Such a render is under way, and it is one without bloom.</summary>
+		public static bool WithoutBloom => rendering != null && rendering.BloomOff != null && rendering.BloomOff.intensity.overrideState;
+
 		/// <summary>Bloom forced off while its intensity's override state is on (off unless switched on).</summary>
 		public Sekai.Rendering.Components.LegacyBloom BloomOff { get; private set; }
 
@@ -62,6 +69,7 @@ namespace ReSekai
 		/// <summary>Before the frame's renders. Flares are looked up every frame: the live turns stage lights on and off.</summary>
 		public void Begin()
 		{
+			rendering = this;
 			foreach (var flare in UnityEngine.Object.FindObjectsOfType<Sekai.Rendering.LensFlareSettings>())
 			{
 				if (!flare.enabled) continue;
@@ -80,6 +88,7 @@ namespace ReSekai
 		/// <summary>After the frame's renders: the particles face the picture plane again for the player's own render.</summary>
 		public void End()
 		{
+			if (rendering == this) rendering = null;
 			foreach (ParticleSystemRenderer renderer in turned)
 			{
 				if (renderer != null) renderer.alignment = ParticleSystemRenderSpace.View;

@@ -109,7 +109,9 @@ namespace ReSekai
 			if (failed) return false;
 			GameObject prefab = Resources.Load<GameObject>(PrefabPath);
 			Shader shader = Resources.Load<Shader>(ShaderPath);
-			if (prefab == null || shader == null || !shader.isSupported)
+			// The numbers are made for the normal pipeline: nothing of them shows in the one SekaiCL's shows are drawn with.
+			bool drawn = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset;
+			if (prefab == null || shader == null || !shader.isSupported || !drawn)
 			{
 				failed = true;
 				Debug.LogWarning("[ReSekai] count-down effect not found, drawing plain numbers");

@@ -457,6 +457,7 @@ namespace ReSekai
 			q.dither = f.Switch("去色带抖动", q.dither, "渐变处加少量噪点，避免色带");
 			q.lodBias = Mathf.Round(f.Slider("模型细节（原版 0.3）", q.lodBias.ToString("0.0"), q.lodBias, 0.3f, 8f) * 10f) / 10f;
 			q.bloom = Mathf.Round(f.Slider("泛光强度", q.bloom.ToString("0.00") + "×", q.bloom, 0f, 3f) * 20f) / 20f;
+			if (ReSekaiRenderQuality.MonitorLabels.Length < 2) return;
 			f.Label("舞台大屏清晰度");
 			pick = f.Choice(ReSekaiRenderQuality.MonitorLabels, q.monitor);
 			if (pick >= 0) q.monitor = pick;

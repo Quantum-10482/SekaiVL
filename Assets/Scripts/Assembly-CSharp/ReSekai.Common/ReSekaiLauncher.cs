@@ -1045,6 +1045,13 @@ namespace ReSekai
 
 		private void DrawUpdateCard(Sheet s)
 		{
+			if (!ReSekaiApp.Current.Open)
+			{
+				s.Begin("update", "程序更新", null, false, ReSekaiIcon.None);
+				s.Note($"当前版本 {Application.version}。这个程序不公开发布，新版本由给你程序的人提供。", null, 14f, 13);
+				s.End();
+				return;
+			}
 			s.Begin("update", "程序更新", null, ReSekaiUpdate.Newer, ReSekaiUpdate.Newer ? ReSekaiIcon.Download : ReSekaiIcon.None);
 			Rect head = s.TitleRow;
 			Rect toggle = new Rect(head.xMax - 44f, head.center.y - 12f, 44f, 24f);

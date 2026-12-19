@@ -112,6 +112,15 @@ namespace ReSekai
 			castModes.Clear();
 		}
 
+		/// <summary>The app's own components that mark a layer (ReSekaiPlayerApp).</summary>
+		private void ClaimTypes(Type[] types, int layer)
+		{
+			foreach (Type type in types)
+			{
+				foreach (UnityEngine.Object o in UnityEngine.Object.FindObjectsOfType(type, true)) ClaimUnder(((Component)o).gameObject, layer);
+			}
+		}
+
 		private void Scan(int cullingMask)
 		{
 			toHide.Clear();
@@ -122,16 +131,29 @@ namespace ReSekai
 			{
 				if (monitor.TryGetComponent(out Renderer r)) Claim(r, 4);
 			}
+			// Screens without that component: the stage's renderers that draw with one of the app's film shaders.
+			if (root != null && ReSekaiPlayerApp.ScreenShaders.Length > 0)
+			{
+				scratch.Clear();
+				root.GetComponentsInChildren(true, scratch);
+				foreach (Renderer r in scratch)
+				{
+					Material m = r.sharedMaterial;
+					if (m == null || m.shader == null) continue;
+					string name = m.shader.name;
+					if (Array.Exists(ReSekaiPlayerApp.ScreenShaders, s => name.StartsWith(s, StringComparison.Ordinal))) Claim(r, 4);
+				}
+			}
 			// Effects: timeline instances start at the scene root, so these are looked up over the whole scene.
 			foreach (var p in UnityEngine.Object.FindObjectsOfType<ParticleSystemRenderer>(true)) Claim(p, 1);
-			foreach (var e in UnityEngine.Object.FindObjectsOfType<Sekai.Core.VirtualLive.EffectController>(true)) ClaimUnder(e.gameObject, 1);
+			ClaimTypes(ReSekaiPlayerApp.EffectTypes, 1);
 			foreach (var e in UnityEngine.Object.FindObjectsOfType<ReSekaiEffectMark>(true)) ClaimUnder(e.gameObject, 1);
 			foreach (var f in UnityEngine.Object.FindObjectsOfType<Sekai.Core.MeshFlareParaController>(true)) ClaimUnder(f.gameObject, 1);
 			// Performers, with what they hold; an effect on a performer stays an effect (claimed above).
-			foreach (var m in UnityEngine.Object.FindObjectsOfType<Sekai.Core.VirtualLive.PerformerModel>(true)) ClaimUnder(m.gameObject, 0);
+			ClaimTypes(ReSekaiPlayerApp.PerformerTypes, 0);
 			foreach (var m in UnityEngine.Object.FindObjectsOfType<Sekai.Core.CharacterModel>(true)) ClaimUnder(m.gameObject, 0);
 			foreach (var m in UnityEngine.Object.FindObjectsOfType<Sekai.Core.MusicItemModel>(true)) ClaimUnder(m.gameObject, 0);
-			foreach (var a in UnityEngine.Object.FindObjectsOfType<Sekai.Core.VirtualLive.FarAvatarGroup>(true)) ClaimUnder(a.gameObject, 2);
+			ClaimTypes(ReSekaiPlayerApp.AudienceTypes, 2);
 			// The stage: whatever else under the player the eyes would draw (not the HUD's own views).
 			if (root != null)
 			{
