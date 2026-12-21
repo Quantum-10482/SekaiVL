@@ -1054,11 +1054,13 @@ namespace ReSekai
 			DrawTopBar(stage);
 			DrawMovePad(area, interactive);
 			if (drawer != Drawer.None && !covering) DrawDrawer(area);
-			if (!pressUnder)
-			{
-				if (editMode) DrawCameraEditor(EditPanelRect(area, stage));
-				else DrawWatchControls(area, stage);
-			}
+			// The panel under it does not see that press, but is gone through all the same: its controls have to take their ids in
+			// every pass. Left out, the drawer's controls could get other ids for the press than for the release, and no button answered.
+			EventType seen = e.type;
+			if (pressUnder) e.type = EventType.Ignore;
+			if (editMode) DrawCameraEditor(EditPanelRect(area, stage));
+			else DrawWatchControls(area, stage);
+			if (pressUnder) e.type = seen;
 			if (covering) DrawDrawer(area);
 			if (speedMenuOpen && !editMode) DrawSpeedMenu();
 			if (volumeMenuOpen && !editMode) DrawVolumeMenu();
