@@ -39,7 +39,7 @@ int rs_acf_find_control(const rs_acf *acf, const char *name);                   
 const rs_aisac *rs_acf_find_global_aisac(const rs_acf *acf, const char *name);    /* NULL if not found */
 float rs_aisac_eval_vol(const rs_aisac *a, int has_val, float val);               /* volume multiplier (0..1+) */
 
-typedef struct { int id; const char *name; int64_t length_ms; int ref_type, ref_index; int waves; } rs_cue;
+typedef struct { int id; const char *name; int64_t length_ms; int ref_type, ref_index; int waves; int limit, limit_first; } rs_cue;   /* limit: how many may sound at once, 0 = any number; limit_first: the new one gives way, not the oldest */
 typedef struct {
 	int awb_id; int streaming; int encode; int channels; int rate; int64_t samples; int loop;
 	const char *global_aisac[RS_MAX_WAVE_AISACS]; int nglobal_aisac;
@@ -48,8 +48,8 @@ typedef struct {
 typedef struct rs_acb {
 	uint8_t *data; size_t size;                 /* own copy of the .acb */
 	uint8_t *awb; size_t awb_size;              /* own copy of the streaming .awb, if a path was given and it exists */
-	rs_utf head, cue, cuename, wave, synth, seq, track, event, blockseq, ga_ref;
-	int has_synth, has_seq, has_track, has_event, has_blockseq, has_ga_ref;
+	rs_utf head, cue, cuename, wave, synth, seq, track, event, blockseq, seqcmd, ga_ref;
+	int has_synth, has_seq, has_track, has_event, has_blockseq, has_seqcmd, has_ga_ref;
 	rs_aisac *locals; int nlocals;
 	rs_cue *cues; int ncues;
 	size_t mem_awb_off, mem_awb_len;            /* the AWB stored inside the .acb */

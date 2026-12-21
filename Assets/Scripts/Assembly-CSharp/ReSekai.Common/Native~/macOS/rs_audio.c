@@ -187,6 +187,32 @@ static void fade_out(rs_pb *p, int ms) {
 	p->fading_out = 1; p->fade_step = ms > 0 ? -(float)(1000.0 / ((double)ms * g_rate)) : -2.0f;
 }
 
+/* Takes the started playbacks in, in the order of their starts, and applies the cue limits (rs_acb.c) as CRI's plugin does
+   (measured with it): a cue's playbacks count together over all players, paused ones too; with one too many the oldest ends
+   within about 25 ms, or the new one is Removed without a sound when the cue says that the earlier ones stay. The game relies
+   on it: the chart editor forgets a hold's sound when the next hold begins. */
+#define LIMIT_FADE_MS 20
+static void take_in(void) {
+	for (;;) {
+		int next = -1;
+		for (int i = 0; i < g_npb; i++) if (g_pb[i]->state == PB_PREP && (next < 0 || g_pb[i]->serial < g_pb[next]->serial)) next = i;
+		if (next < 0) return;
+		rs_pb *p = g_pb[next]; p->state = PB_PLAYING;
+		const rs_cue *c = &p->acb->cues[p->cue]; if (c->limit <= 0) continue;
+		int same = 0, oldest = -1;
+		for (int i = 0; i < g_npb; i++) {
+			rs_pb *q = g_pb[i];
+			if (q == p || q->acb != p->acb || q->cue != p->cue || q->state != PB_PLAYING || q->fading_out) continue;
+			same++; if (oldest < 0 || q->serial < g_pb[oldest]->serial) oldest = i;
+		}
+		if (same < c->limit) continue;
+		if (c->limit_first) { pb_remove(next, 0); continue; }
+		rs_pb *q = g_pb[oldest];
+		if (q->paused || q->held || g_outpause || pb_time(q) <= q->start_ms) pb_remove(oldest, 0);   /* not heard now: nothing to fade */
+		else fade_out(q, LIMIT_FADE_MS);
+	}
+}
+
 // ---- mixer ----------------------------------------------------------------------------------------------------
 static float g_mixl[CHUNK], g_mixr[CHUNK], g_tl[CHUNK], g_tr[CHUNK], g_pl[CHUNK], g_pr[CHUNK];
 
@@ -205,7 +231,7 @@ static void render(float *outl, float *outr, int n) {
 	uint64_t r1 = now_ns(); if (t_is_device && r1 - r0 > g_wait_max_ns) g_wait_max_ns = r1 - r0;
 	if (!g_atom_init || g_outpause) {
 		/* While the whole output is paused, CRI still takes new playbacks in (they report Playing, held at their start). */
-		if (g_atom_init) for (int i = 0; i < g_npb; i++) if (g_pb[i]->state == PB_PREP) g_pb[i]->state = PB_PLAYING;
+		if (g_atom_init) take_in();
 		memset(outl, 0, sizeof(float) * n); memset(outr, 0, sizeof(float) * n);
 		g_mixframes += n; if (g_dump) for (int j = 0; j < n; j++) { float v[2] = { 0, 0 }; fwrite(v, 4, 2, g_dump); }
 		if (t_is_device && now_ns() - r1 > g_work_max_ns) g_work_max_ns = now_ns() - r1;
@@ -213,9 +239,9 @@ static void render(float *outl, float *outr, int n) {
 	}
 	memset(g_mixl, 0, sizeof(float) * n); memset(g_mixr, 0, sizeof(float) * n);
 	for (int i = 0; i < MAXOBJ; i++) if (g_players[i]) g_players[i]->acc_used = 0;
+	take_in();
 	for (int i = 0; i < g_npb; i++) {
 		rs_pb *p = g_pb[i];
-		if (p->state == PB_PREP) p->state = PB_PLAYING;
 		if (p->paused || p->held) continue;
 		memset(g_pl, 0, sizeof(float) * n); memset(g_pr, 0, sizeof(float) * n);
 		int alive = 0;
@@ -520,6 +546,7 @@ static int fill_cueinfo(rs_acb *a, int i, uint8_t *out) {
 	uint16_t nw = (uint16_t)(a->cues[i].waves > 0 ? a->cues[i].waves : 1);
 	memcpy(out + 0, &id, 4); memcpy(out + 8, &name, 8); memcpy(out + 16, &ud, 8); memcpy(out + 152, &ud, 8);   /* 152: game variable name */
 	 memcpy(out + 24, &len, 8); memcpy(out + 70, &nw, 2);
+	if (a->cues[i].limit > 0) { int16_t lim = (int16_t)a->cues[i].limit; memcpy(out + 64, &lim, 2); }
 	return 1;
 }
 RS_API int32_t rs_criAtomExAcb_GetCueInfoByIndex(void *h, int32_t index, void *info) {

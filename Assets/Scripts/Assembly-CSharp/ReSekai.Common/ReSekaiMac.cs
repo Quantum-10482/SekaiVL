@@ -540,6 +540,46 @@ namespace ReSekai
 			return text != null && text.IndexOf("Dark", StringComparison.Ordinal) >= 0;
 		}
 
+		// ------------------------------------------------------------------ file panels
+
+		/// <summary>
+		/// The system's open panel: one file with one of these extensions (without the dot; none = any file). Null when
+		/// cancelled. Modal, like the dialogs on Windows: call it on the main thread, the app waits until it closes. It opens
+		/// where the user last was (macOS remembers that for every app).
+		/// </summary>
+		public static string OpenFile(string message, params string[] extensions) =>
+			FilePanel("NSOpenPanel", "openPanel", message, "选择", extensions, null);
+
+		/// <summary>The system's save panel: the path to write to (it asks before replacing a file), or null when cancelled.</summary>
+		public static string SaveFile(string message, string fileName, string extension) =>
+			FilePanel("NSSavePanel", "savePanel", message, "保存", new[] { extension }, fileName);
+
+		private static string FilePanel(string cls, string create, string message, string button, string[] extensions, string fileName)
+		{
+			if (!Active) return null;
+			IntPtr panel = Send(objc_getClass(cls), Sel(create));
+			if (panel == IntPtr.Zero) return null;
+			IntPtr app = Send(objc_getClass("NSApplication"), Sel("sharedApplication"));
+			IntPtr window = Send(app, Sel("keyWindow"));
+			SendVoidPtr(panel, Sel("setMessage:"), Text(message)); // an open panel has no title bar to show a title in
+			SendVoidPtr(panel, Sel("setPrompt:"), Text(button));
+			if (extensions.Length > 0)
+			{
+				IntPtr types = Send(objc_getClass("NSMutableArray"), Sel("array"));
+				foreach (string extension in extensions) SendVoidPtr(types, Sel("addObject:"), Text(extension));
+				SendVoidPtr(panel, Sel("setAllowedFileTypes:"), types);
+			}
+			if (fileName != null) SendVoidPtr(panel, Sel("setNameFieldStringValue:"), Text(fileName));
+			const long ok = 1; // NSModalResponseOK
+			bool chosen = SendLong(panel, Sel("runModal")) == ok;
+			IntPtr url = chosen ? Send(panel, Sel("URL")) : IntPtr.Zero;
+			IntPtr path = url != IntPtr.Zero ? Send(url, Sel("path")) : IntPtr.Zero;
+			string result = path != IntPtr.Zero ? Marshal.PtrToStringUTF8(Send(path, Sel("UTF8String"))) : null;
+			// The keys go back to the window that had them.
+			if (window != IntPtr.Zero) SendVoidPtr(window, Sel("makeKeyAndOrderFront:"), IntPtr.Zero);
+			return result;
+		}
+
 		// ------------------------------------------------------------------ Objective-C runtime
 
 		private const string ObjC = "/usr/lib/libobjc.A.dylib";

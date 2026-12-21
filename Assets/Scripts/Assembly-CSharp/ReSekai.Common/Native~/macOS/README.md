@@ -13,7 +13,7 @@ noise. So on macOS the players load this library instead. It exports every name 
 - **ACB/AWB** cue sheets read directly (`rs_utf.c`, `rs_acb.c`; table layout as documented by vgmstream).
 - **HCA** decoded with vgmstream's clHCA (`third_party/vgmstream`, ISC licence, see `COPYING`; commit in `COMMIT`).
 - **Mixer** (`rs_audio.c`): players, playbacks, start offset, pause/resume, Prepare, stop, fader cross-fades (`IsFading`), loops
-  (`LimitLoopCount`), volume, pitch, AISAC volume graphs (ACF global AISACs and ACB local AISACs), output analyzers (PCM capture for the recorder, RMS for lip sync, spectrum for the UI: even bands, see rs_audio.c),
+  (`LimitLoopCount`), cue limits (how many of one cue sound at once: the hold sound 1, the tap sounds 2), volume, pitch, AISAC volume graphs (ACF global AISACs and ACB local AISACs), output analyzers (PCM capture for the recorder, RMS for lip sync, spectrum for the UI: even bands, see rs_audio.c),
   `MasterOut` bus volume, the whole-mix pause, and the time stretch voice pool (0.5×/0.75×/2× with the pitch kept).
 - **Output**: CoreAudio at 48 kHz; with `RESEKAI_CRI_SILENT=1` no audio device at all, the mixer runs on a timer instead
   (tests, recording without sound).

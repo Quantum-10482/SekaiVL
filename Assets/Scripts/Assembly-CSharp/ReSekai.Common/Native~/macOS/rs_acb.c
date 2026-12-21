@@ -232,6 +232,22 @@ int rs_acb_waves(const rs_acb *a, int cue, rs_wave *out, int max, uint32_t *rng)
 	return w.n;
 }
 
+/* The "cue limit" of a cue, in its sequence's command list: code 79, u16 how many may sound at once, u16 the cue's own counter,
+   u8 which one gives way to a start too many (0: the oldest, 1: the new one). Most of the game's effects have a limit: the hold
+   sound 1, the tap sounds 2. */
+static void cue_limit(const rs_acb *a, rs_cue *c) {
+	size_t off, len; int64_t cmd;
+	if (c->ref_type != 3 || !a->has_seq || !a->has_seqcmd || c->ref_index < 0 || (uint32_t)c->ref_index >= a->seq.nrows) return;
+	cmd = geti(&a->seq, (uint32_t)c->ref_index, "CommandIndex", 0xFFFF);
+	if (cmd < 0 || cmd >= (int64_t)a->seqcmd.nrows || !rs_utf_data(&a->seqcmd, (uint32_t)cmd, "Command", &off, &len)) return;
+	for (size_t p = 0; p + 3 <= len; ) {
+		int code = be16(a->data + off + p), size = a->data[off + p + 2]; p += 3;
+		if (p + size > len) break;
+		if (code == 79 && size >= 2) { c->limit = be16(a->data + off + p); c->limit_first = size >= 5 && a->data[off + p + 4] == 1; }
+		p += size;
+	}
+}
+
 /* AFS2 archive: the file with this id */
 static const uint8_t *afs2(const uint8_t *d, size_t size, int id, size_t *len) {
 	if (!d || size < 16 || memcmp(d, "AFS2", 4)) return NULL;
@@ -272,6 +288,7 @@ rs_acb *rs_acb_open(const uint8_t *data, size_t size, const char *awb_path) {
 	a->has_track = !rs_utf_sub(&a->head, 0, "TrackTable", &a->track);
 	a->has_event = !rs_utf_sub(&a->head, 0, "TrackEventTable", &a->event) || !rs_utf_sub(&a->head, 0, "CommandTable", &a->event);
 	a->has_blockseq = !rs_utf_sub(&a->head, 0, "BlockSequenceTable", &a->blockseq);
+	a->has_seqcmd = !rs_utf_sub(&a->head, 0, "SeqCommandTable", &a->seqcmd);
 	a->has_ga_ref = !rs_utf_sub(&a->head, 0, "GlobalAisacReferenceTable", &a->ga_ref);
 	rs_utf la, lg;
 	if (!rs_utf_sub(&a->head, 0, "AisacTable", &la)) {
@@ -290,6 +307,7 @@ rs_acb *rs_acb_open(const uint8_t *data, size_t size, const char *awb_path) {
 		rs_cue *c = &a->cues[i];
 		c->id = (int)geti(&a->cue, i, "CueId", i); c->ref_type = (int)geti(&a->cue, i, "ReferenceType", 0); c->ref_index = (int)geti(&a->cue, i, "ReferenceIndex", 0);
 		c->length_ms = geti(&a->cue, i, "Length", -2); c->name = "";        /* -2: the file has no Length column */
+		cue_limit(a, c);
 		if (c->length_ms == 0xFFFFFFFFLL) c->length_ms = -1;                 /* a looping cue has no length: CRI reports -1 */
 	}
 	if (has_names && a->cuename.nrows <= 65536) for (uint32_t r = 0; r < a->cuename.nrows; r++) {

@@ -111,11 +111,26 @@ public static class ReSekaiMacBuild
 		{
 			RestoreShaders();
 		}
+		SetLanguage(Path.Combine(destination, "Contents", "Info.plist"));
 		if (UsesCri()) BuildAudio(Path.Combine(destination, "Contents", "PlugIns", "cri_ware_unity.bundle"));
 		if (HasPlugin("*Live2DCubismCore*")) BuildLive2D(Path.Combine(destination, "Contents", "PlugIns", "Live2DCubismCore.bundle"));
 		if (HasPlugin("xlua.*")) BuildNative("build_xlua.sh", Path.Combine(destination, "Contents", "PlugIns", "xlua.bundle"), "macOS xLua 库编译失败（需要 Xcode 命令行工具）");
 		if (HasRecorder()) BuildHdrEncoder(Path.Combine(destination, "Contents", "Helpers", "resekai-hdrenc"));
 		Debug.Log($"[ReSekaiMacBuild] MAC_BUILD_DONE {destination}");
+	}
+
+	/// <summary>
+	/// The apps are in Chinese only. Unity declares no language, and then macOS shows its own parts of them (the buttons of
+	/// the open and save panels) in English on every Mac.
+	/// </summary>
+	private static void SetLanguage(string plist)
+	{
+		string text = Regex.Replace(File.ReadAllText(plist), @"(<key>CFBundleDevelopmentRegion</key>\s*<string>)[^<]*", "${1}zh_CN");
+		if (!text.Contains("<key>CFBundleLocalizations</key>"))
+		{
+			text = text.Insert(text.LastIndexOf("</dict>", StringComparison.Ordinal), "  <key>CFBundleLocalizations</key>\n    <array>\n      <string>zh_CN</string>\n    </array>\n  ");
+		}
+		File.WriteAllText(plist, text);
 	}
 
 	/// <summary>Originals of the converted shaders while a build runs (Library is not in the repository).</summary>
