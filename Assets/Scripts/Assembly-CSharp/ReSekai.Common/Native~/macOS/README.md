@@ -12,8 +12,8 @@ noise. So on macOS the players load this library instead. It exports every name 
 
 - **ACB/AWB** cue sheets read directly (`rs_utf.c`, `rs_acb.c`; table layout as documented by vgmstream).
 - **HCA** decoded with vgmstream's clHCA (`third_party/vgmstream`, ISC licence, see `COPYING`; commit in `COMMIT`).
-- **Mixer** (`rs_audio.c`): players, playbacks, start offset, pause/resume, Prepare, stop, fader cross-fades, loops
-  (`LimitLoopCount`), volume, output analyzers (PCM capture for the recorder, RMS for lip sync, spectrum for the UI: even bands, see rs_audio.c),
+- **Mixer** (`rs_audio.c`): players, playbacks, start offset, pause/resume, Prepare, stop, fader cross-fades (`IsFading`), loops
+  (`LimitLoopCount`), volume, pitch, AISAC volume graphs (ACF global AISACs and ACB local AISACs), output analyzers (PCM capture for the recorder, RMS for lip sync, spectrum for the UI: even bands, see rs_audio.c),
   `MasterOut` bus volume, the whole-mix pause, and the time stretch voice pool (0.5×/0.75×/2× with the pitch kept).
 - **Output**: CoreAudio at 48 kHz; with `RESEKAI_CRI_SILENT=1` no audio device at all, the mixer runs on a timer instead
   (tests, recording without sound).
@@ -59,7 +59,7 @@ When the game's CRI scripts change, compare the built assemblies' imports with `
   sequence than a decode from the very beginning: the noise-filled bands differ, the rest is identical.
 - The time stretch joins sequences where they match best (the method of SoundTouch's TDStretch, written here). The heard
   position stays within about ±10 ms of the reported time on average, ±30 ms within a sequence.
-- Not done: ACF buses other than `MasterOut`, categories, AISAC, 3D positioning, cue/track volumes from the ACB, HCA-MX,
+- Not done: ACF buses other than `MasterOut`, categories, non-volume AISAC graphs, 3D positioning, cue/track volumes from the ACB, HCA-MX,
   ADX and other encodings, ciphered HCA. The handles for 3D objects exist but do nothing.
 
 ## Live2D core (rs_live2d.c)

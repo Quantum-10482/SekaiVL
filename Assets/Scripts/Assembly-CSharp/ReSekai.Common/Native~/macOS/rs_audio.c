@@ -29,8 +29,10 @@
 #define RS_API
 #define CHUNK 512
 #define MAXPB 128
-#define MAXV 4
+#define MAXV 16
 #define MAXOBJ 256
+#define MAX_PLAYER_AISACS 64
+#define MAX_PB_AISACS 24
 #define WIN 8192          /* frames kept per analyzer for level, spectrum and GetPcmData */
 #define QCAP (48000 * 2)  /* frames queued per capturing analyzer (2 s at 48 kHz) */
 #define FFTN 2048
@@ -57,14 +59,18 @@ typedef struct {
 	float vol, fade, fade_step; int fading_out;
 	double speed;
 	rs_voice *v[MAXV]; int nv;
+	rs_aisac aisacs[MAX_PB_AISACS]; int naisacs;
+	uint8_t vaisac_off[MAXV], vaisac_cnt[MAXV];
+	float vgain[MAXV], vtarg[MAXV];
 	uint64_t serial;                         /* order of starts, for the fader's "oldest" */
 } rs_pb;
 
 struct rs_player {
 	uint32_t magic;
 	rs_acb *acb; int cue;
-	int64_t start_ms; float vol; int fade_in, fade_out, loop, has_fader, paused, renderer, priority;
+	int64_t start_ms; float vol, pitch; int fade_in, fade_out, loop, has_fader, paused, renderer, priority;
 	uint32_t pool; float ratio;
+	struct { uint16_t id; float val; } aisac[MAX_PLAYER_AISACS]; int naisac;
 	int ended; int64_t last_time; uint32_t last_id;
 	float accl[CHUNK], accr[CHUNK]; int acc_used;
 };
@@ -98,6 +104,14 @@ static void plog(const char *fmt, ...) {
 	int k = vsnprintf(g_plog + g_plog_n, sizeof g_plog - g_plog_n - 1, fmt, a); va_end(a);
 	if (k > 0) { g_plog_n += (size_t)k < sizeof g_plog - g_plog_n - 1 ? (size_t)k : sizeof g_plog - g_plog_n - 2; g_plog[g_plog_n++] = '\n'; g_plog[g_plog_n] = 0; }
 }
+/* The same, but every line only once: the game sets its AISAC controls on every frame of a fade. */
+static void plog_once(const char *fmt, ...) {
+	static char said[64][128]; static int n; char line[128];
+	va_list a; va_start(a, fmt); vsnprintf(line, sizeof line, fmt, a); va_end(a);
+	for (int i = 0; i < n; i++) if (!strcmp(said[i], line)) return;
+	if (n == 64) return;
+	strcpy(said[n++], line); plog("%s", line);
+}
 static volatile int g_cb_report;   /* set by the device callback when it set a new longest time */
 static void cb_report(void);
 static void unlock(void) {
@@ -110,6 +124,7 @@ static void unlock(void) {
 }
 static rs_pb *g_pb[MAXPB]; static int g_npb;
 static rs_player *g_players[MAXOBJ]; static rs_an *g_ans[MAXOBJ]; static rs_acb *g_acbs[MAXOBJ]; static rs_pool *g_pools[MAXOBJ];
+static rs_acf *g_acf;
 static uint32_t g_next_id = 1; static uint64_t g_serial;
 static int g_rate = 48000, g_fs_init, g_atom_init, g_silent, g_outpause;
 static float g_master = 1.0f;
@@ -132,6 +147,27 @@ static int64_t pb_time(const rs_pb *p) {
 	return p->start_ms + (int64_t)(c * 1000.0 / p->rate);
 }
 static void pb_free(rs_pb *p) { for (int i = 0; i < p->nv; i++) rs_voice_free(p->v[i]); if (p->acb) p->acb->refs--; free(p); }
+static void player_set_aisac(rs_player *p, uint16_t id, float v) {
+	if (!isfinite(v) || v < 0.0f) v = 0.0f; else if (v > 1.0f) v = 1.0f;
+	for (int i = 0; i < p->naisac; i++) if (p->aisac[i].id == id) { p->aisac[i].val = v; return; }
+	if (p->naisac < MAX_PLAYER_AISACS) { p->aisac[p->naisac].id = id; p->aisac[p->naisac].val = v; p->naisac++; }
+}
+static int player_get_aisac(const rs_player *p, uint16_t id, float *out) {
+	if (!p) return 0;
+	for (int i = 0; i < p->naisac; i++) if (p->aisac[i].id == id) { *out = p->aisac[i].val; return 1; }
+	return 0;
+}
+static float eval_voice_aisac(const rs_pb *pb, int k, const rs_player *p) {
+	float g = 1.0f;
+	int off = pb->vaisac_off[k], cnt = pb->vaisac_cnt[k];
+	for (int j = 0; j < cnt; j++) {
+		const rs_aisac *a = &pb->aisacs[off + j];
+		float val = 0.0f;
+		int has = player_get_aisac(p, a->control_id, &val);
+		g *= rs_aisac_eval_vol(a, has, val);
+	}
+	return g;
+}
 /* Takes the playback out of the list. natural: it ran to its end (the player then reports PlayEnd). */
 static void pb_remove(int i, int natural) {
 	rs_pb *p = g_pb[i]; rs_player *pl = p->player;
@@ -185,7 +221,14 @@ static void render(float *outl, float *outr, int n) {
 		int alive = 0;
 		for (int k = 0; k < p->nv; k++) {
 			rs_voice_render(p->v[k], g_tl, g_tr, n);
-			for (int j = 0; j < n; j++) { g_pl[j] += g_tl[j]; g_pr[j] += g_tr[j]; }
+			float g0 = p->vgain[k], g1 = p->vtarg[k];
+			if (g0 == g1) {
+				if (g0 != 0.0f) for (int j = 0; j < n; j++) { g_pl[j] += g_tl[j] * g0; g_pr[j] += g_tr[j] * g0; }
+			} else {
+				float st = (g1 - g0) / (float)n;
+				for (int j = 0; j < n; j++) { float g = g0 + st * (float)(j + 1); g_pl[j] += g_tl[j] * g; g_pr[j] += g_tr[j] * g; }
+				p->vgain[k] = g1;
+			}
 			if (!rs_voice_done(p->v[k])) alive = 1;
 		}
 		rs_player *pl = p->player;
@@ -360,7 +403,37 @@ RS_API int32_t rs_CRIWARE6B3B300F(int32_t atom, int32_t mana, void *cb, void *ob
 	return 0;
 }
 RS_API void rs_criAtomEx_SetRandomSeed(uint32_t seed) { LOCK(); g_rng = seed ? seed : 1; unlock_raw(); }
-RS_API int32_t rs_criAtomEx_RegisterAcfFile(void *binder, const char *path, void *work, int32_t size) { (void)binder; (void)work; (void)size; rs_log("ACF %s (buses and categories not used)", path ? path : "?"); return 1; }
+static int32_t install_acf(rs_acf *acf, const char *what) {
+	if (!acf) { rs_log("cannot read ACF %s", what); return 0; }
+	LOCK(); rs_acf *old = g_acf; g_acf = acf; unlock_raw();
+	rs_acf_free(old);
+	rs_log("ACF %s: %d AISAC controls, %d global AISACs", what, acf->nctrls, acf->nglobals);
+	return 1;
+}
+RS_API int32_t rs_criAtomEx_RegisterAcfFile(void *binder, const char *path, void *work, int32_t size) {
+	(void)binder; (void)work; (void)size;
+	FILE *f = path ? fopen(path, "rb") : NULL;
+	if (!f) { rs_log("ACF not found: %s", path ? path : "(null)"); return 0; }
+	fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+	uint8_t *d = n > 0 ? malloc((size_t)n) : NULL; size_t got = d ? fread(d, 1, (size_t)n, f) : 0; fclose(f);
+	rs_acf *acf = (d && got == (size_t)n) ? rs_acf_open(d, (size_t)n) : NULL;
+	free(d);
+	return install_acf(acf, path);
+}
+RS_API int32_t rs_criAtomEx_RegisterAcfData(const void *data, int32_t size, void *work, int32_t wsize) {
+	(void)work; (void)wsize;
+	if (!data || size <= 0) return 0;
+	return install_acf(rs_acf_open((const uint8_t *)data, (size_t)size), "(memory)");
+}
+RS_API void rs_criAtomEx_UnregisterAcf(void) {
+	LOCK(); rs_acf *old = g_acf; g_acf = NULL; unlock_raw();
+	rs_acf_free(old);
+}
+RS_API uint32_t rs_criAtomExAcf_GetAisacControlIdByName(const char *name) {
+	uint32_t r = 0xFFFFFFFFu;
+	LOCK(); int id = rs_acf_find_control(g_acf, name); if (id >= 0) r = (uint32_t)id; unlock_raw();
+	return r;
+}
 
 /* Handles C# needs to exist but whose features are not implemented (3D, tweens, other voice pools, ...). */
 static void *dummy(const char *what) { static int said[16]; static const char *names[16]; int k = 0;
@@ -463,6 +536,32 @@ RS_API int32_t rs_criAtomExAcb_ExistsName(void *h, const char *name) {
 	LOCK(); rs_acb *a = acb_of(h); int r = a && name && rs_acb_find(a, name) >= 0; unlock_raw(); return r;
 }
 RS_API int32_t rs_criAtomExAcb_ExistsId(void *h, int32_t id) { LOCK(); int r = cue_by_id(acb_of(h), id) >= 0; unlock_raw(); return r; }
+static uint32_t encode_to_format(int enc) {
+	switch (enc) {
+	case 0: return 1u;   /* ADX */
+	case 1: return 6u;   /* RAW_PCM */
+	case 2: return 3u;   /* HCA */
+	case 6: return 4u;   /* HCA_MX */
+	default: return 0u;
+	}
+}
+static int fill_waveinfo(rs_acb *a, int cue, uint8_t *out) {
+	if (!a || cue < 0 || cue >= a->ncues || !out) return 0;
+	rs_wave w[1]; uint32_t rng = 1;
+	if (rs_acb_waves(a, cue, w, 1, &rng) < 1) return 0;
+	memset(out, 0, 32);
+	int32_t wid = w[0].awb_id, sr = w[0].rate, ch = w[0].channels, st = w[0].streaming ? 1 : 0;
+	uint32_t fmt = encode_to_format(w[0].encode); int64_t ns = w[0].samples;
+	memcpy(out + 0, &wid, 4); memcpy(out + 4, &fmt, 4); memcpy(out + 8, &sr, 4);
+	memcpy(out + 12, &ch, 4); memcpy(out + 16, &ns, 8); memcpy(out + 24, &st, 4);
+	return 1;
+}
+RS_API int32_t rs_criAtomExAcb_GetWaveformInfoByName(void *h, const char *name, void *info) {
+	LOCK(); rs_acb *a = acb_of(h); int r = a && name ? fill_waveinfo(a, rs_acb_find(a, name), info) : 0; unlock_raw(); return r;
+}
+RS_API int32_t rs_criAtomExAcb_GetWaveformInfoById(void *h, int32_t id, void *info) {
+	LOCK(); rs_acb *a = acb_of(h); int r = fill_waveinfo(a, cue_by_id(a, id), info); unlock_raw(); return r;
+}
 
 // ---- players --------------------------------------------------------------------------------------------------
 RS_API void *rs_criAtomExPlayer_Create(void *config, void *work, int32_t size) {
@@ -488,6 +587,18 @@ RS_API void rs_criAtomExPlayer_AttachFader(void *h, void *c, void *w, int32_t s)
 RS_API void rs_criAtomExPlayer_DetachFader(void *h) { WITH_PLAYER(h, p->has_fader = 0); }
 RS_API void rs_criAtomExPlayer_SetSoundRendererType(void *h, int32_t t) { WITH_PLAYER(h, p->renderer = t); }
 RS_API void rs_criAtomExPlayer_SetVolume(void *h, float v) { WITH_PLAYER(h, p->vol = v); }
+RS_API void rs_criAtomExPlayer_SetPitch(void *h, float cents) { WITH_PLAYER(h, p->pitch = cents); }
+RS_API void rs_criAtomExPlayer_SetAisacControlById(void *h, uint16_t id, float v) { WITH_PLAYER(h, player_set_aisac(p, id, v)); }
+RS_API void rs_criAtomExPlayer_SetAisacControlByName(void *h, const char *name, float v) {
+	LOCK();
+	rs_player *p = player_of(h);
+	if (p && name) {
+		int id = rs_acf_find_control(g_acf, name);
+		if (id >= 0) player_set_aisac(p, (uint16_t)id, v);
+		else plog_once("AISAC control not found: %s", name);
+	}
+	unlock();
+}
 RS_API void rs_criAtomExPlayer_SetVoicePriority(void *h, int32_t v) { WITH_PLAYER(h, p->priority = v); }
 RS_API void rs_criAtomExPlayer_LimitLoopCount(void *h, int32_t n) { WITH_PLAYER(h, p->loop = n); }
 /* The game's CriAtomExPlayer.Loop(bool): forced loop or back to what the data says (like the WebGL shim). */
@@ -495,13 +606,19 @@ RS_API void rs_CRIWARE2DCDD33E(void *h, int32_t sw) { WITH_PLAYER(h, p->loop = s
 RS_API void rs_criAtomExPlayer_SetStartTime(void *h, int64_t ms) { WITH_PLAYER(h, p->start_ms = ms); }
 RS_API void rs_criAtomExPlayer_SetFadeInTime(void *h, int32_t ms) { WITH_PLAYER(h, p->fade_in = ms); }
 RS_API void rs_criAtomExPlayer_SetFadeOutTime(void *h, int32_t ms) { WITH_PLAYER(h, p->fade_out = ms); }
+RS_API int32_t rs_criAtomExPlayer_IsFading(void *h) {
+	int r = 0;
+	WITH_PLAYER(h, { for (int i = 0; i < g_npb; i++) if (g_pb[i]->player == p && (g_pb[i]->fade_step != 0.0f || g_pb[i]->fading_out)) { r = 1; break; } });
+	return r;
+}
+RS_API void rs_criAtomExPlayer_ResetFaderParameters(void *h) { WITH_PLAYER(h, p->fade_in = 0; p->fade_out = 0); }
 RS_API void rs_criAtomExPlayer_SetVoicePoolIdentifier(void *h, uint32_t id) { WITH_PLAYER(h, p->pool = id); }
 /* Parameter 0 is the time stretch ratio (BGMPlayer: 1 / speed); it only acts in a voice pool with the time stretch attached. */
 RS_API void rs_criAtomExPlayer_SetDspParameter(void *h, int32_t id, float v) { WITH_PLAYER(h, if (id == 0) p->ratio = v); }
 RS_API void *rs_criAtomExPlayer_GetPlayerParameter(void *h) { return h; }
 /* Only the loop count is ever removed (CriAtomExPlayer.Loop(false) in CRI's own scripts). */
 RS_API void rs_criAtomExPlayerParameter_RemoveParameter(void *h, uint32_t id) { WITH_PLAYER(h, if (id == 0) p->loop = RS_LOOP_DATA); }
-RS_API void rs_criAtomExPlayer_ResetParameters(void *h) { WITH_PLAYER(h, p->vol = 1; p->loop = RS_LOOP_DATA; p->ratio = 1; p->start_ms = 0); }
+RS_API void rs_criAtomExPlayer_ResetParameters(void *h) { WITH_PLAYER(h, p->vol = 1; p->pitch = 0; p->loop = RS_LOOP_DATA; p->ratio = 1; p->start_ms = 0; p->naisac = 0); }
 
 static int find_cue_any(const char *name, rs_acb **out) {
 	for (int i = MAXOBJ - 1; i >= 0; i--) if (g_acbs[i]) { int c = rs_acb_find(g_acbs[i], name); if (c >= 0) { *out = g_acbs[i]; return c; } }
@@ -535,6 +652,11 @@ static double speed_of(rs_player *p) {
 	rs_pool *pool = p->pool ? pool_by_id(p->pool) : NULL;
 	return (pool && pool->stretch && p->ratio > 0.01f) ? 1.0 / p->ratio : 1.0;
 }
+static void add_aisac(rs_pb *pb, const rs_aisac *a, const char *cue) {
+	if (!a->has_vol) return;
+	if (pb->naisacs == MAX_PB_AISACS) { plog_once("cue %s: more than %d AISACs, the others do nothing", cue, MAX_PB_AISACS); return; }
+	pb->aisacs[pb->naisacs] = *a; pb->aisacs[pb->naisacs++].name = NULL;
+}
 /* Builds and adds a playback; returns its id, or 0xFFFFFFFF. All under the lock (the decoder set-up and seek take well under
    a few milliseconds), so a cue sheet cannot be released while its data is being read. */
 static uint32_t start(void *h, int prepare) {
@@ -549,8 +671,25 @@ static uint32_t start(void *h, int prepare) {
 		int64_t from = w[k].rate > 0 ? p->start_ms * w[k].rate / 1000 : 0;
 		uint64_t kc = g_hca_key ? rs_hca_keycode(g_hca_key, rs_acb_subkey(a, &w[k])) : 0;
 		rs_voice *v = d ? rs_voice_open(d, len, from, p->loop, g_rate, speed_of(p), kc) : NULL;
-		if (v) { if (!pb->nv) pb->rate = rs_voice_rate(v); pb->v[pb->nv++] = v; }
-		else plog("waveform %d of cue %s cannot be played (encoding %d)", k, a->cues[cue].name, w[k].encode);
+		if (v) {
+			int vi = pb->nv;
+			if (!vi) pb->rate = rs_voice_rate(v);
+			rs_voice_set_pitch(v, p->pitch);
+			pb->v[vi] = v;
+			pb->vaisac_off[vi] = (uint8_t)pb->naisacs;
+			for (int j = 0; j < w[k].nglobal_aisac; j++) {
+				const rs_aisac *ga = rs_acf_find_global_aisac(g_acf, w[k].global_aisac[j]);
+				if (ga) add_aisac(pb, ga, a->cues[cue].name);
+				else plog_once("global AISAC not found: %s (its waveforms play at full volume)", w[k].global_aisac[j]);
+			}
+			for (int j = 0; j < w[k].nlocal_aisac; j++) {
+				int li = w[k].local_aisac[j];
+				if (li >= 0 && li < a->nlocals) add_aisac(pb, &a->locals[li], a->cues[cue].name);
+			}
+			pb->vaisac_cnt[vi] = (uint8_t)(pb->naisacs - pb->vaisac_off[vi]);
+			pb->vgain[vi] = pb->vtarg[vi] = eval_voice_aisac(pb, vi, p);
+			pb->nv++;
+		} else plog("waveform %d of cue %s cannot be played (encoding %d)", k, a->cues[cue].name, w[k].encode);
 	}
 	if (!pb || !pb->nv) { if (pb) pb_free(pb); unlock(); return 0xFFFFFFFFu; }
 	pb->acb = a; a->refs++; pb->cue = cue; pb->player = p; pb->state = PB_PREP; pb->held = prepare; pb->paused = p->paused;
@@ -610,9 +749,16 @@ RS_API void rs_criAtomExPlayer_Resume(void *h, int32_t mode) {
 	});
 }
 RS_API int32_t rs_criAtomExPlayer_IsPaused(void *h) { int r = 0; WITH_PLAYER(h, r = p->paused); return r; }
-/* Applies the player's current volume to its playbacks (one, or all). */
+/* Applies the player's current volume, pitch and AISAC controls to its playbacks (one, or all). */
 static void update(rs_player *p, uint32_t id, int all) {   /* the speed is fixed when a playback starts */
-	for (int i = 0; i < g_npb; i++) if (g_pb[i]->player == p && (all || g_pb[i]->id == id)) g_pb[i]->vol = p->vol;
+	for (int i = 0; i < g_npb; i++) if (g_pb[i]->player == p && (all || g_pb[i]->id == id)) {
+		rs_pb *pb = g_pb[i];
+		pb->vol = p->vol;
+		for (int k = 0; k < pb->nv; k++) {
+			rs_voice_set_pitch(pb->v[k], p->pitch);
+			pb->vtarg[k] = eval_voice_aisac(pb, k, p);
+		}
+	}
 }
 RS_API void rs_criAtomExPlayer_Update(void *h, uint32_t id) { WITH_PLAYER(h, update(p, id, 0)); }
 RS_API void rs_criAtomExPlayer_UpdateAll(void *h) { WITH_PLAYER(h, update(p, 0, 1)); }

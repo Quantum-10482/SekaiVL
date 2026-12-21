@@ -16,7 +16,7 @@ struct rs_voice {
 	float *blk; int blk_valid, blk_pos; unsigned next_block;
 	int64_t wpos, end, lstart, lend; int has_loop, loops, eof;
 	/* resampler */
-	int out_rate; double base_step, cut;
+	int out_rate; double base_step, pitch_scale, cut;
 	float *tab;                       /* (PH + 1) rows of 2 * HALF taps */
 	float fl[FIFO], fr[FIFO]; int64_t fbase; int fcount;   /* source frames, fl[0] is stream frame fbase */
 	int64_t stream_end;               /* stream frame index where the data ended, once eof */
@@ -186,6 +186,7 @@ rs_voice *rs_voice_open(const uint8_t *data, size_t len, int64_t start, int loop
 	v->pos = v->pos0 = (double)lead;   /* stream frame 0 is the first decoded one; the start is `lead` frames later */
 	v->out_rate = out_rate > 0 ? out_rate : 48000;
 	v->base_step = (double)v->in.samplingRate / v->out_rate;
+	v->pitch_scale = 1.0;
 	make_table(v, 0.97 * fmin(1.0, 1.0 / v->base_step));
 	return v;
 }
@@ -201,6 +202,19 @@ int rs_voice_channels(const rs_voice *v) { return (int)v->in.channelCount; }
 int64_t rs_voice_length(const rs_voice *v) { return v->end; }
 int rs_voice_done(const rs_voice *v) { return v->done; }
 double rs_voice_consumed(const rs_voice *v) { return (v->pos - v->pos0) * v->speed; }
+void rs_voice_set_pitch(rs_voice *v, float cents) {
+	if (!v) return;
+	double next = 1.0;
+	if (isfinite(cents) && fabsf(cents) >= 1e-3f) {
+		if (cents < -2400.0f) cents = -2400.0f; else if (cents > 2400.0f) cents = 2400.0f;
+		next = pow(2.0, (double)cents / 1200.0);
+	}
+	if (fabs(next - v->pitch_scale) > 1e-6) {
+		v->pitch_scale = next;
+		double cut = 0.97 * fmin(1.0, 1.0 / (v->base_step * v->pitch_scale));
+		if (fabs(cut - v->cut) > 1e-4) make_table(v, cut);
+	}
+}
 
 int rs_voice_pull(rs_voice *v, float *l, float *r, int n) {
 	int got = 0, ch = (int)v->in.channelCount;
@@ -246,7 +260,7 @@ static void fill(rs_voice *v, int64_t first, int64_t last) {
 
 int rs_voice_render(rs_voice *v, float *l, float *r, int n) {
 	if (v->done) { memset(l, 0, sizeof(float) * n); memset(r, 0, sizeof(float) * n); return 0; }
-	double step = v->base_step;
+	double step = v->base_step * v->pitch_scale;
 	int sounded = 0;
 	for (int i = 0; i < n; i++) {
 		if (v->pos >= (double)v->stream_end) { v->done = 1; l[i] = r[i] = 0; continue; }

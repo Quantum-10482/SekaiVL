@@ -30,4 +30,5 @@ int rs_voice_pull(rs_voice *v, float *l, float *r, int n);
 int rs_voice_render(rs_voice *v, float *l, float *r, int n);
 int rs_voice_done(const rs_voice *v);
 double rs_voice_consumed(const rs_voice *v);    /* source frames advanced since the start (keeps growing over loops) */
+void rs_voice_set_pitch(rs_voice *v, float cents);   /* pitch shift in cents (0 = unity) */
 #endif

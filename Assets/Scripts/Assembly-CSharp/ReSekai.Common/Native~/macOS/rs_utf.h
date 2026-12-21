@@ -11,6 +11,7 @@ typedef struct {
 } rs_utf;
 int rs_utf_open(rs_utf *t, const uint8_t *d, size_t size, size_t off);          /* 0 on success */
 int rs_utf_int(const rs_utf *t, uint32_t row, const char *col, int64_t *out);   /* 1 if the column has a value */
+int rs_utf_float(const rs_utf *t, uint32_t row, const char *col, float *out);   /* 1 if the column holds a float/double */
 const char *rs_utf_str(const rs_utf *t, uint32_t row, const char *col);         /* NULL if none */
 int rs_utf_data(const rs_utf *t, uint32_t row, const char *col, size_t *off, size_t *len);   /* offset into the buffer */
 int rs_utf_sub(const rs_utf *t, uint32_t row, const char *col, rs_utf *sub);    /* 0 if the column holds a table */
