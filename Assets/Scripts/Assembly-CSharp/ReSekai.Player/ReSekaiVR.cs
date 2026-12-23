@@ -6,10 +6,11 @@ using Valve.VR;
 namespace ReSekai
 {
 	/// <summary>
-	/// Watching the live in VR (Windows): at real size from a viewing spot, the head turning the view and the controllers
-	/// (or the keyboard) walking, turning and switching spots; A plays and pauses, X and Y step back and forward. The
-	/// headset, the preview and the rendering are the shared <see cref="ReSekaiVRBase"/>; this is the live's part: the
-	/// player's camera, the spots, the effects that only work on a flat picture and the parts left out.
+	/// Watching the live in VR (Windows, Quest): at real size from a viewing spot, the head turning the view and the
+	/// controllers (or the keyboard) walking, turning and switching spots; A plays and pauses, X and Y step back and
+	/// forward. The headset, the preview and the rendering are the shared <see cref="ReSekaiVRBase"/>; this is the live's
+	/// part: the player's camera, the spots, the effects that only work on a flat picture and the parts left out. On a
+	/// Quest it is on whenever a live is, starts on the stage, and without the stage the room shows (<see cref="SeeThrough"/>).
 	/// </summary>
 	[DefaultExecutionOrder(1000)]
 	public sealed class ReSekaiVR : ReSekaiVRBase
@@ -17,7 +18,10 @@ namespace ReSekai
 		public const string PreviewHelp = "拖动画面转头；WASD 走动，E/Q 升降，Tab 换位置，R 回到起点";
 		public const string HeadsetHelp = "左摇杆走动；右摇杆左右扳转 30°、上下扳升降；A 播放/暂停，B 换位置，X/Y 后退/前进 10 秒，按下左摇杆回到起点。键盘同预览（拖动画面转身）";
 
+		public const string QuestHelp = "左摇杆走动；右摇杆左右扳转 30°、上下扳升降；A 播放/暂停，B 换位置，X/Y 后退/前进 10 秒，按下左摇杆回到起点。左手菜单键打开或收起这块面板，扳机点按，握住侧键可以搬动它";
+
 		private const long SeekStepMs = 10000L;
+		private const float StandingEyes = 1.6f;
 
 		private struct Spot
 		{
@@ -32,6 +36,8 @@ namespace ReSekai
 		private ReSekaiVRLayers layers;
 		private readonly List<Spot> spots = new List<Spot>();
 		private int spotIndex;
+		private bool toStage; // on a Quest: onto the stage as soon as there are performers
+		private ReSekaiSeeThrough seeThrough;
 
 		/// <summary>The parts of the live the eyes leave out.</summary>
 		public ReSekaiVRLayers Layers => layers ??= new ReSekaiVRLayers(transform);
@@ -73,12 +79,15 @@ namespace ReSekai
 			free.enabled = false;
 			BuildSpots(free.Position, free.Yaw);
 			spotIndex = 0;
+			toStage = Mode == ReSekaiVRMode.Headset;
 		}
 
 		protected override void OnRenderingStopped(Vector3 head, float yaw)
 		{
 			flat?.Dispose();
 			flat = null;
+			seeThrough?.Dispose();
+			seeThrough = null;
 			ReSekaiFreeCamera free = player?.FreeCamera;
 			if (free != null)
 			{
@@ -102,14 +111,25 @@ namespace ReSekai
 			}
 		}
 
+		/// <summary>On a Quest, with the stage left out: the performers stand in the room.</summary>
+		public override bool SeeThrough => Mode == ReSekaiVRMode.Headset && Headset.CanSeeThrough && !Layers.IsShown(ReSekaiVRLayer.Stage);
+
+		protected override void CopyEye(RenderTexture render, RenderTexture picture)
+		{
+			if (SeeThrough) seeThrough.Copy(render, picture);
+			else base.CopyEye(render, picture);
+		}
+
 		protected override void BeginEyes(Camera camera)
 		{
 			flat.Begin();
 			Layers.Begin(camera.cullingMask);
+			if (SeeThrough) (seeThrough ??= new ReSekaiSeeThrough()).Begin(camera, EyeSize, EyeMsaa);
 		}
 
 		protected override void EndEyes(Camera camera)
 		{
+			seeThrough?.End();
 			Layers.End();
 			flat.End();
 		}
@@ -119,6 +139,27 @@ namespace ReSekai
 		{
 			base.PlaceCamera(head, turn);
 			player.FreeCamera.AnchorTransform.SetPositionAndRotation(head, turn);
+		}
+
+		protected override void LateUpdate()
+		{
+			// On a Quest there is no other way to watch: on with every live, and again after a recording.
+			if (Headset != null && Mode == ReSekaiVRMode.Off && CannotStart() == null) SetMode(ReSekaiVRMode.Headset);
+			base.LateUpdate();
+		}
+
+		protected override void AfterInput(float dt)
+		{
+			if (!toStage || !StageSpot(out _)) return;
+			toStage = false;
+			spotIndex = spots.FindIndex(s => s.OnStage);
+			PlaceAt(spotIndex);
+		}
+
+		protected override void StickMove(Vector2 walk, float rise, float dt)
+		{
+			if (walk != Vector2.zero || rise != 0f) toStage = false;
+			base.StickMove(walk, rise, dt);
 		}
 
 		// The HUD locks the camera keys while a field is typed in or a dialog is open.
@@ -176,13 +217,14 @@ namespace ReSekai
 			if (count == 0) return false;
 			position /= count;
 			Quaternion front = Quaternion.Euler(0f, ReSekaiPlayerApp.FrontYaw, 0f);
-			position = new Vector3(position.x, floor + 1.6f, position.z) + front * new Vector3(0f, 0f, -2.5f);
+			position = new Vector3(position.x, floor + StandingEyes, position.z) + front * new Vector3(0f, 0f, -2.5f);
 			return true;
 		}
 
 		public override void NextSpot(int step = 1)
 		{
 			if (!IsRendering || spots.Count == 0) return;
+			toStage = false;
 			for (int tries = 0; tries < spots.Count; tries++)
 			{
 				spotIndex = (spotIndex + step + spots.Count) % spots.Count;
@@ -202,6 +244,8 @@ namespace ReSekai
 			Spot spot = spots[index];
 			Vector3 eyes = spot.Position;
 			if (spot.OnStage && !StageSpot(out eyes)) eyes = spots[0].Position;
+			// A Quest knows its height above the real floor: the stage's floor lies on it, so the performers stand on it too.
+			else if (spot.OnStage && Mode == ReSekaiVRMode.Headset) eyes.y += HmdLocalPosition.y * WorldScale - StandingEyes;
 			PlaceHead(eyes, spot.Yaw);
 		}
 	}

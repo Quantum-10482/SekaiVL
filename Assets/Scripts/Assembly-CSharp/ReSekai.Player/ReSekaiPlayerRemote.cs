@@ -851,7 +851,7 @@ namespace ReSekai
 		{
 			IReSekaiPlayer p = ReadyPlayer();
 			ReSekaiVR vr = p is Component owner ? owner.GetComponent<ReSekaiVR>() : null;
-			if (vr == null) throw new InvalidOperationException("这个版本没有 VR（只有 Windows 版有）");
+			if (vr == null) throw new InvalidOperationException("这里没有 VR（Windows 版和 Quest 上才有）");
 			JObject a = c.Args;
 			if (a["scale"] != null) vr.ScaleIndex = (int)a["scale"];
 			if (a["show"] is JObject show)
@@ -867,11 +867,11 @@ namespace ReSekai
 			{
 				string wanted = (string)a["mode"];
 				vr.SetMode(wanted == "off" ? ReSekaiVRMode.Off : wanted == "preview" ? ReSekaiVRMode.Preview
-					: wanted == "steamvr" ? ReSekaiVRMode.SteamVR : throw new ArgumentException("mode 不对"));
+					: wanted == "steamvr" ? ReSekaiVRMode.SteamVR : wanted == "headset" ? ReSekaiVRMode.Headset : throw new ArgumentException("mode 不对"));
 				if (vr.Mode == ReSekaiVRMode.Off && wanted != "off") throw new InvalidOperationException(vr.StatusText ?? "开不了 VR");
 			}
 			float until = Time.realtimeSinceStartup + Mathf.Clamp((float?)a["wait"] ?? 0f, 0f, 30f);
-			while (vr.Mode == ReSekaiVRMode.SteamVR && !vr.IsRendering && Time.realtimeSinceStartup < until) yield return null;
+			while (vr.Mode >= ReSekaiVRMode.SteamVR && !vr.IsRendering && Time.realtimeSinceStartup < until) yield return null;
 			// The first frames put the head at the spot.
 			for (int i = 0; i < 3; i++) yield return null;
 			if (vr.IsRendering)

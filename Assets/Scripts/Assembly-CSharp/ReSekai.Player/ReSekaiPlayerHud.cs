@@ -24,7 +24,7 @@ namespace ReSekai
 	{
 		/// <summary>
 		/// The drawer that is open. Output is the 录制 drawer (the name is kept for the test scripts that open it by name);
-		/// VR is SekaiVL's (Windows only, ReSekaiVRHud.cs).
+		/// VR is SekaiVL's (Windows and Quest, ReSekaiVRHud.cs).
 		/// </summary>
 		private enum Drawer { None, Camera, Chapters, Practice, VR, Output, Settings }
 
@@ -1087,7 +1087,7 @@ namespace ReSekai
 		// ------------------------------------------------------------------ top bar
 
 		// The top bar's group: the drawers (镜头编辑 opens from the 镜头 drawer; while it is on, 完成编辑 leads the group).
-		// SekaiVL adds VR (Windows only: shown while the player has a ReSekaiVR).
+		// SekaiVL adds VR (Windows and Quest: shown while the player has a ReSekaiVR).
 		private static readonly string[] TopLabels = { "完成编辑", "镜头", "章节", "练习", "VR", "录制", "设置" };
 		/// <summary>Short tips on a narrow bar, where the buttons show their icons only.</summary>
 		private static readonly string[] TopTips = { "退出镜头编辑（Esc）", "镜头", "章节", "练习", "VR 观看方式与显示内容", "录制视频、图片序列，截屏设置", "画质、帧率、声音、手柄与键盘" };

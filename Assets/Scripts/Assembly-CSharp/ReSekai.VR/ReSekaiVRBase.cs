@@ -8,12 +8,42 @@ using Valve.VR;
 
 namespace ReSekai
 {
-	public enum ReSekaiVRMode { Off, Preview, SteamVR }
+	/// <summary>Headset: the app runs on the headset itself (<see cref="ReSekaiVRBase.Headset"/>).</summary>
+	public enum ReSekaiVRMode { Off, Preview, SteamVR, Headset }
+
+	/// <summary>A headset the app runs on. All poses are in metres, Unity's axes, y the height above the real floor.</summary>
+	public interface IReSekaiHeadset
+	{
+		/// <summary>It shows this app's frames and knows where the head is.</summary>
+		bool Ready { get; }
+
+		/// <summary>It can show the room behind the picture (<see cref="ReSekaiVRBase.SeeThrough"/>).</summary>
+		bool CanSeeThrough { get; }
+
+		/// <summary>The app's flat screen is in view, and with it the mirror.</summary>
+		bool ScreenShown { get; }
+
+		Vector2Int EyeSize { get; }
+
+		float RefreshHz { get; }
+
+		/// <summary>Draws the eyes at the end of each frame the headset will show, then calls <see cref="Submit"/>; null: no eyes.</summary>
+		Action DrawEyes { set; }
+
+		/// <summary>The head and the eyes when this frame is shown. False when the head is not tracked.</summary>
+		bool ReadEyes(Vector4[] tangents, Vector3[] offsets, Quaternion[] turns, out Vector3 head, out Quaternion turn);
+
+		/// <summary>A controller (0 left, 1 right): its stick and its buttons as SteamVR numbers them. False when it is off.</summary>
+		bool ReadHand(int hand, out Vector2 stick, out ulong buttons);
+
+		/// <summary>This frame's eye pictures (OpenGL textures), rendered from the last <see cref="ReadEyes"/>.</summary>
+		void Submit(IntPtr left, IntPtr right, Vector2Int size, bool seeThrough);
+	}
 
 	/// <summary>
-	/// The VR the ReSekai apps share (Windows): SteamVR shows it in a headset; the preview shows both eyes side by side in
-	/// the window, the mouse turning the head, to try it without one. The head turns the view; the controllers (or the
-	/// keyboard) walk, turn and switch places.
+	/// The VR the ReSekai apps share: on Windows SteamVR shows it in a headset, and the preview shows both eyes side by side
+	/// in the window, the mouse turning the head, to try it without one; on a headset that runs the app itself, that headset
+	/// shows it. The head turns the view; the controllers (or the keyboard) walk, turn and switch places.
 	///
 	/// Unity's own XR cannot be used: on Windows it renders only with Direct3D and Vulkan, and the game's shaders run only
 	/// on OpenGL here. So the app's camera renders each eye itself at the end of the frame (its own render is switched off
@@ -34,7 +64,10 @@ namespace ReSekai
 		public static readonly string[] ScaleLabels = { "低", "中", "高" };
 		private static readonly float[] Scales = { 0.5f, 0.75f, 1f };
 
-		public static bool Supported => Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor;
+		/// <summary>The headset this app runs on, set by the app before a player starts; null everywhere else.</summary>
+		public static IReSekaiHeadset Headset { get; set; }
+
+		public static bool Supported => Headset != null || Application.platform == RuntimePlatform.WindowsPlayer || Application.platform == RuntimePlatform.WindowsEditor;
 
 		private const float PreviewIpd = 0.064f;
 		private const float PreviewTanY = 1.19f; // 50° up and down
@@ -60,6 +93,7 @@ namespace ReSekai
 		private RenderTexture mirror;
 		private Vector2Int eyeSize;
 		private int eyeMsaa;
+		private bool eyeSeeThrough;
 		// Tangents of each eye's view: left, right, down, up (left and down negative).
 		private readonly Vector4[] eyeTan = new Vector4[2];
 		private readonly Vector3[] eyeOffset = new Vector3[2];
@@ -117,11 +151,11 @@ namespace ReSekai
 			{
 				if (problem != null) return problem;
 				if (mode == ReSekaiVRMode.Off) return null;
-				if (!rendering) return "正在启动 SteamVR…（第一次要十几秒）";
+				if (!rendering) return mode == ReSekaiVRMode.Headset ? "正在等头显…" : "正在启动 SteamVR…（第一次要十几秒）";
 				string where = SpotLabel ?? "";
 				string eyes = $"每只眼 {eyeSize.x}×{eyeSize.y}，{1f / Mathf.Max(1e-3f, smoothedFrameSec):F0} 帧/秒";
 				if (mode == ReSekaiVRMode.Preview) return $"位置：{where}；{eyes}";
-				string headset = hmdValid ? $"头显 {refreshHz:F0} Hz" : "头显没有位置（看看 SteamVR 窗口）";
+				string headset = hmdValid ? $"头显 {refreshHz:F0} Hz" : mode == ReSekaiVRMode.Headset ? "头显没有位置" : "头显没有位置（看看 SteamVR 窗口）";
 				return $"位置：{where}；{headset}；{eyes}";
 			}
 		}
@@ -171,6 +205,15 @@ namespace ReSekai
 
 		/// <summary>Anti-aliasing samples for the eye pictures.</summary>
 		protected virtual int EyeMsaa => 1;
+
+		/// <summary>The room shows wherever the eye pictures are transparent (<see cref="CopyEye"/> writes how much).</summary>
+		public virtual bool SeeThrough => false;
+
+		/// <summary>An eye's render into the picture that is handed over: resolved, and with <see cref="SeeThrough"/> its transparency.</summary>
+		protected virtual void CopyEye(RenderTexture render, RenderTexture picture)
+		{
+			Graphics.Blit(render, picture);
+		}
 
 		/// <summary>Right before both eyes render (after the frame's own renders).</summary>
 		protected virtual void BeginEyes(Camera camera)
@@ -235,7 +278,8 @@ namespace ReSekai
 			problem = null;
 			if (wanted != ReSekaiVRMode.Off)
 			{
-				problem = Supported ? CannotStart() : "只有 Windows 版能用 VR";
+				problem = !Supported ? "只有 Windows 版能用 VR"
+					: (Headset != null) != (wanted == ReSekaiVRMode.Headset) ? "这台设备不能用这种方式" : CannotStart();
 				if (problem != null) return;
 			}
 			StopRendering();
@@ -271,7 +315,8 @@ namespace ReSekai
 			rendering = true;
 			EnsureTargets();
 			ShowMirror(mirror);
-			renderLoop = StartCoroutine(RenderLoop());
+			if (mode == ReSekaiVRMode.Headset) Headset.DrawEyes = RenderEyes;
+			else renderLoop = StartCoroutine(RenderLoop());
 		}
 
 		private void StopRendering()
@@ -280,6 +325,7 @@ namespace ReSekai
 			rendering = false;
 			if (renderLoop != null) StopCoroutine(renderLoop);
 			renderLoop = null;
+			if (Headset != null) Headset.DrawEyes = null;
 			Vector3 head = HeadPosition;
 			float yaw = HeadRotation.eulerAngles.y;
 			ShowMirror(null);
@@ -308,12 +354,35 @@ namespace ReSekai
 				ContinueStarting();
 				if (!rendering) return;
 			}
+			if (mode == ReSekaiVRMode.Headset && Headset == null)
+			{
+				Off("头显断开了");
+				return;
+			}
+			if (mode == ReSekaiVRMode.Headset && !rendering)
+			{
+				if (!Headset.Ready) return;
+				hmdValid = false;
+				StartRendering();
+				if (!rendering) return;
+			}
 			float dt = Mathf.Min(Time.unscaledDeltaTime, 0.1f);
 			smoothedFrameSec = Mathf.Lerp(smoothedFrameSec, Time.unscaledDeltaTime, 0.05f);
 			if (mode == ReSekaiVRMode.SteamVR)
 			{
 				if (!PollEvents()) return;
 				ReadHeadset();
+			}
+			else if (mode == ReSekaiVRMode.Headset)
+			{
+				// Not tracked for a moment (or the headset is off): the last pose stays.
+				refreshHz = Headset.RefreshHz;
+				if (Headset.ReadEyes(eyeTan, eyeOffset, eyeTurn, out Vector3 position, out Quaternion turn))
+				{
+					hmdPosition = position;
+					hmdRotation = turn;
+					hmdValid = true;
+				}
 			}
 			else
 			{
@@ -326,8 +395,9 @@ namespace ReSekai
 				PlaceAtStart();
 				placePending = false;
 			}
-			HandleKeyboardAndMouse(dt);
-			if (mode == ReSekaiVRMode.SteamVR) HandleControllers(dt);
+			// On the headset itself the pointer is a controller on the app's screen: it must not turn the body.
+			if (mode != ReSekaiVRMode.Headset) HandleKeyboardAndMouse(dt);
+			if (mode != ReSekaiVRMode.Preview) HandleControllers(dt);
 			AfterInput(dt);
 			PlaceCamera(HeadPosition, HeadRotation);
 		}
@@ -360,7 +430,7 @@ namespace ReSekai
 					camera.projectionMatrix = Projection(eyeTan[eye], camera.nearClipPlane, camera.farClipPlane);
 					t.SetPositionAndRotation(head + turn * (eyeOffset[eye] * WorldScale), turn * eyeTurn[eye]);
 					camera.Render();
-					if (eyeOut[eye] != eyeRender[eye]) Graphics.Blit(eyeRender[eye], eyeOut[eye]);
+					if (eyeOut[eye] != eyeRender[eye]) CopyEye(eyeRender[eye], eyeOut[eye]);
 				}
 			}
 			finally
@@ -370,7 +440,8 @@ namespace ReSekai
 				camera.targetTexture = savedTarget;
 				EndEyes(camera);
 			}
-			DrawMirror();
+			if (mode != ReSekaiVRMode.Headset || Headset.ScreenShown) DrawMirror();
+			if (mode == ReSekaiVRMode.Headset) Headset.Submit(eyeHandle[0], eyeHandle[1], eyeSize, eyeSeeThrough);
 			if (mode == ReSekaiVRMode.SteamVR && submit != null)
 			{
 				int slot = nextSlot;
@@ -382,16 +453,18 @@ namespace ReSekai
 			}
 		}
 
-		/// <summary>Both eyes side by side: what the window shows.</summary>
+		/// <summary>
+		/// Both eyes side by side: what the window shows. On a headset's own screen the left one, as a flat picture. From the
+		/// renders themselves: what is handed over can be transparent.
+		/// </summary>
 		private void DrawMirror()
 		{
 			RenderTexture previous = RenderTexture.active;
 			RenderTexture.active = mirror;
 			GL.PushMatrix();
 			GL.LoadPixelMatrix(0f, mirror.width, mirror.height, 0f);
-			float half = mirror.width * 0.5f;
-			Graphics.DrawTexture(new Rect(0f, 0f, half, mirror.height), eyeOut[0]);
-			Graphics.DrawTexture(new Rect(half, 0f, half, mirror.height), eyeOut[1]);
+			float each = mirror.width / (float)MirrorEyes;
+			for (int eye = 0; eye < MirrorEyes; eye++) Graphics.DrawTexture(new Rect(each * eye, 0f, each, mirror.height), eyeRender[eye]);
 			GL.PopMatrix();
 			RenderTexture.active = previous;
 		}
@@ -408,9 +481,10 @@ namespace ReSekai
 		{
 			Vector2Int size;
 			float scale = Scales[ScaleIndex];
-			if (mode == ReSekaiVRMode.SteamVR)
+			if (mode != ReSekaiVRMode.Preview)
 			{
-				size = new Vector2Int(Even(headsetSize.x * scale), Even(headsetSize.y * scale));
+				Vector2Int full = mode == ReSekaiVRMode.Headset ? Headset.EyeSize : headsetSize;
+				size = new Vector2Int(Even(full.x * scale), Even(full.y * scale));
 			}
 			else
 			{
@@ -427,15 +501,17 @@ namespace ReSekai
 				}
 			}
 			int msaa = Mathf.Max(1, EyeMsaa);
-			if (eyeOut[0] != null && size == eyeSize && msaa == eyeMsaa) return;
+			bool seeThrough = SeeThrough;
+			if (eyeOut[0] != null && size == eyeSize && msaa == eyeMsaa && seeThrough == eyeSeeThrough) return;
 			ReleaseTargets();
 			eyeSize = size;
 			eyeMsaa = msaa;
+			eyeSeeThrough = seeThrough;
 			for (int eye = 0; eye < 2; eye++)
 			{
 				eyeRender[eye] = new RenderTexture(size.x, size.y, 24, RenderTextureFormat.ARGB32) { name = "ReSekaiVREye", antiAliasing = msaa };
 				eyeRender[eye].Create();
-				if (msaa > 1)
+				if (msaa > 1 || seeThrough)
 				{
 					// The compositor gets a plain texture: which one an MSAA target hands out is not certain on OpenGL.
 					eyeOut[eye] = new RenderTexture(size.x, size.y, 0, RenderTextureFormat.ARGB32) { name = "ReSekaiVREyeOut" };
@@ -449,10 +525,12 @@ namespace ReSekai
 			}
 			// The window copy: at most 1080 high.
 			float shrink = Mathf.Min(1f, 1080f / size.y);
-			mirror = new RenderTexture(Even(size.x * 2 * shrink), Even(size.y * shrink), 0, RenderTextureFormat.ARGB32) { name = "ReSekaiVRMirror" };
+			mirror = new RenderTexture(Even(size.x * MirrorEyes * shrink), Even(size.y * shrink), 0, RenderTextureFormat.ARGB32) { name = "ReSekaiVRMirror" };
 			mirror.Create();
 			if (rendering) ShowMirror(mirror);
 		}
+
+		private int MirrorEyes => mode == ReSekaiVRMode.Headset ? 1 : 2;
 
 		private void ReleaseTargets()
 		{
@@ -646,11 +724,11 @@ namespace ReSekai
 
 		public Vector2Int EyeSize => eyeSize;
 
-		public float RefreshHz => mode == ReSekaiVRMode.SteamVR ? refreshHz : 0f;
+		public float RefreshHz => mode >= ReSekaiVRMode.SteamVR ? refreshHz : 0f;
 
-		public bool HeadsetTracked => mode == ReSekaiVRMode.SteamVR && hmdValid;
+		public bool HeadsetTracked => mode >= ReSekaiVRMode.SteamVR && hmdValid;
 
-		public bool HandConnected(int hand) => mode == ReSekaiVRMode.SteamVR && handConnected[hand];
+		public bool HandConnected(int hand) => mode >= ReSekaiVRMode.SteamVR && handConnected[hand];
 
 		public float FramesPerSecond => 1f / Mathf.Max(1e-3f, smoothedFrameSec);
 
@@ -857,22 +935,18 @@ namespace ReSekai
 
 		private void HandleControllers(float dt)
 		{
-			if (!system.IsInputAvailable()) return;
+			if (mode == ReSekaiVRMode.SteamVR && !system.IsInputAvailable()) return;
 			Vector2 leftStick = Vector2.zero, rightStick = Vector2.zero;
 			for (int hand = 0; hand < 2; hand++)
 			{
-				uint index = system.GetTrackedDeviceIndexForControllerRole(hand == 0 ? ETrackedControllerRole.LeftHand : ETrackedControllerRole.RightHand);
-				var state = new VRControllerState_t();
-				handConnected[hand] = index != OpenVR.k_unTrackedDeviceIndexInvalid
-					&& system.GetControllerState(index, ref state, (uint)Marshal.SizeOf(typeof(VRControllerState_t)));
+				handConnected[hand] = mode == ReSekaiVRMode.Headset ? Headset.ReadHand(hand, out Vector2 stick, out ulong down) : ReadSteamHand(hand, out stick, out down);
 				if (!handConnected[hand])
 				{
 					lastButtons[hand] = 0;
 					continue;
 				}
-				ulong pressed = state.ulButtonPressed & ~lastButtons[hand];
-				lastButtons[hand] = state.ulButtonPressed;
-				var stick = new Vector2(state.rAxis0.x, state.rAxis0.y);
+				ulong pressed = down & ~lastButtons[hand];
+				lastButtons[hand] = down;
 				if (hand == 0) leftStick = stick;
 				else rightStick = stick;
 				// SteamVR's legacy bindings: A and X are button A, B and Y the application menu, the stick axis 0.
@@ -890,6 +964,17 @@ namespace ReSekai
 				Turn(Mathf.Sign(rightStick.x) * SnapTurnDegrees);
 				turnArmed = false;
 			}
+		}
+
+		private bool ReadSteamHand(int hand, out Vector2 stick, out ulong buttons)
+		{
+			uint index = system.GetTrackedDeviceIndexForControllerRole(hand == 0 ? ETrackedControllerRole.LeftHand : ETrackedControllerRole.RightHand);
+			var state = new VRControllerState_t();
+			bool connected = index != OpenVR.k_unTrackedDeviceIndexInvalid
+				&& system.GetControllerState(index, ref state, (uint)Marshal.SizeOf(typeof(VRControllerState_t)));
+			stick = new Vector2(state.rAxis0.x, state.rAxis0.y);
+			buttons = state.ulButtonPressed;
+			return connected;
 		}
 
 		protected static bool Pressed(ulong buttons, EVRButtonId id) => (buttons & (1UL << (int)id)) != 0;

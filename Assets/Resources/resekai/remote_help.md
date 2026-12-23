@@ -175,8 +175,8 @@ action 可选：
 - encoder_args（仅 record）：附加编码参数，ffmpeg 写法，例如 `"-maxrate 40M -bufsize 80M"` 或 `"-x265-params aq-mode=3:psy-rd=2.0"`。接在其他设置之后，同一项以它为准；空字符串清除。只接受调整编码器的选项，不能改输入、输出和滤镜。
 - 显卡内存不够时会自动降档，status 的 quality.active 显示实际用的设置。
 
-### vr `{mode?="off"|"preview"|"steamvr", scale?=0|1|2, wait?, action?, move?, look?, snapshot?=false, width?=1280}`（仅 Windows）
-- 用 VR 看演出：按真人大小站在观看位置上。`preview` 在窗口里左右眼并排（鼠标拖动转头），`steamvr` 送到头显（要先开好 SteamVR）。开 steamvr 后可以带 `wait`（秒）等它启动好。
+### vr `{mode?="off"|"preview"|"steamvr"|"headset", scale?=0|1|2, wait?, action?, move?, look?, snapshot?=false, width?=1280}`（仅 Windows 和 Quest）
+- 用 VR 看演出：按真人大小站在观看位置上。`preview` 在窗口里左右眼并排（鼠标拖动转头），`steamvr` 送到头显（要先开好 SteamVR）。开 steamvr 后可以带 `wait`（秒）等它启动好。在 Quest 上只有 `headset`，进演出就自动开。
 - `action`：`next_spot`/`prev_spot` 换观看位置（开始的位置、正面、近景、台上、左侧、右侧、高远），`recenter` 回到当前位置的起点，`turn_left`/`turn_right` 转身 30°。`move` 沿视线水平走 [右, 上, 前]（米），`look` [转身度数, 低头度数]（低头只用于预览）。
 - 返回 `{mode, rendering, status, eye_size, fps, refresh_hz, headset_tracked, hands, submitted, submit_error, spot, head, head_yaw, head_pitch}`；`snapshot:true` 另附窗口里的左右眼画面。开始录制会自动关掉 VR。
 

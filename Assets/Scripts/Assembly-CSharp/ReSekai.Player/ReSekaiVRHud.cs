@@ -4,8 +4,8 @@ using G = global::ReSekai.ReSekaiGui;
 namespace ReSekai
 {
 	/// <summary>
-	/// The VR drawer (Windows only): how to watch (off, both eyes in the window, SteamVR), the eye sharpness, the
-	/// viewing spot, and which parts of the live the VR picture shows. The VR itself is <see cref="ReSekaiVR"/>.
+	/// The VR drawer (Windows and Quest): how to watch (off, both eyes in the window, SteamVR; a Quest has no choice), the
+	/// eye sharpness, the viewing spot, and which parts of the live the VR picture shows. The VR itself is <see cref="ReSekaiVR"/>.
 	/// </summary>
 	public partial class ReSekaiPlayerHud
 	{
@@ -13,7 +13,7 @@ namespace ReSekai
 
 		private ReSekaiVR vr;
 
-		/// <summary>The player's VR; null where there is none (it is added on Windows only).</summary>
+		/// <summary>The player's VR; null where there is none (it is added on Windows and on a Quest only).</summary>
 		private ReSekaiVR VR
 		{
 			get
@@ -27,13 +27,18 @@ namespace ReSekai
 		{
 			ReSekaiVR v = VR;
 			if (v == null) return;
-			G.LHeading("观看方式");
-			int pick = G.LSegmented(ReSekaiVR.ModeLabels, (int)v.Mode);
-			if (pick >= 0 && pick != (int)v.Mode) v.SetMode((ReSekaiVRMode)pick);
+			bool quest = ReSekaiVRBase.Headset != null;
+			G.LHeading(quest ? "观看" : "观看方式");
+			int pick;
+			if (!quest)
+			{
+				pick = G.LSegmented(ReSekaiVR.ModeLabels, (int)v.Mode);
+				if (pick >= 0 && pick != (int)v.Mode) v.SetMode((ReSekaiVRMode)pick);
+			}
 			if (v.StatusText != null) G.LCaption(v.StatusText);
 			if (v.Mode != ReSekaiVRMode.Off)
 			{
-				G.LCaption(v.Mode == ReSekaiVRMode.Preview ? ReSekaiVR.PreviewHelp : ReSekaiVR.HeadsetHelp);
+				G.LCaption(v.Mode == ReSekaiVRMode.Preview ? ReSekaiVR.PreviewHelp : quest ? ReSekaiVR.QuestHelp : ReSekaiVR.HeadsetHelp);
 				GUILayout.Space(10f);
 				G.LLabel("清晰度");
 				pick = G.LSegmented(ReSekaiVR.ScaleLabels, v.ScaleIndex);
@@ -64,7 +69,8 @@ namespace ReSekai
 			{
 				G.LCaption("观众席当前未显示：请在「设置」中打开");
 			}
-			G.LCaption("只改变头显和预览里的画面；舞台屏幕里播放的内容和录制不受影响");
+			if (quest && ReSekaiVRBase.Headset.CanSeeThrough) G.LCaption("关掉「舞台」，角色就站在你的房间里");
+			G.LCaption(quest ? "只改变头显里的画面；舞台屏幕里播放的内容和录制不受影响" : "只改变头显和预览里的画面；舞台屏幕里播放的内容和录制不受影响");
 		}
 	}
 }
