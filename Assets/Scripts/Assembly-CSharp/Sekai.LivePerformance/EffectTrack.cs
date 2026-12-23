@@ -39,6 +39,8 @@ namespace Sekai.LivePerformance
 					prefab.SetActive(value: false);
 					gameObject = global::UnityEngine.Object.Instantiate(prefab, (UnityEngine.Transform)null);
 					gameObject.hideFlags = global::UnityEngine.HideFlags.DontSave;
+					// Left at the scene root until it plays: marked so the VR layers find it among the effects.
+					gameObject.AddComponent<global::ReSekai.ReSekaiEffectMark>();
 					effectInstances[instanceID] = gameObject;
 				}
 				clip.EffectObject = gameObject;

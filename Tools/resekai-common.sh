@@ -4,8 +4,10 @@
 #   Tools/resekai-common.sh check [分支...]             比较各分支已提交的共用代码，默认比较已推送的开发分支
 set -euo pipefail
 SHARED=(
-  "Assets/Scripts/Assembly-CSharp/ReSekai.Common:SekaiVL SekaiCP SekaiMV SekaiST SekaiSL SekaiMS"
-  "Assets/Scripts/Assembly-CSharp/ReSekai.Player:SekaiVL SekaiMV"
+  "Assets/Scripts/Assembly-CSharp/ReSekai.Common:SekaiVL SekaiCP SekaiMV SekaiST SekaiSL SekaiMS SekaiCL"
+  "Assets/Scripts/Assembly-CSharp/ReSekai.Player:SekaiVL SekaiMV SekaiCL"
+  "Assets/Scripts/Assembly-CSharp/ReSekai.VR:SekaiVL SekaiMS SekaiCL"
+  "Assets/Plugins/OpenVR:SekaiVL SekaiMS SekaiCL"
 )
 SELF=Tools/resekai-common.sh
 SETTINGS=ProjectSettings/ProjectSettings.asset
@@ -37,7 +39,7 @@ case "$cmd" in
     done
     ;;
   check)
-    [ $# -gt 0 ] || set -- origin/vl-lite-dev origin/cp-lite-dev origin/mv-lite-dev origin/st-lite-dev origin/sl-lite-dev
+    [ $# -gt 0 ] || set -- origin/vl-lite-dev origin/cp-lite-dev origin/mv-lite-dev origin/st-lite-dev origin/sl-lite-dev origin/ms-lite-dev
     status=0
     for entry in "${SHARED[@]}" "$SELF:*"; do
       dir=${entry%%:*}

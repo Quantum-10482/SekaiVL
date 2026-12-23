@@ -11,6 +11,4 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Sekai/Scenes/Core.unity
     guid: e4934d48f744a5c92b5c180b5b089240
-  m_configObjects:
-    com.unity.xr.management.loader_settings: {fileID: 11400000, guid: 75d9698a3b6c3734e95fc73d734fe30b, type: 2}
-    com.unity.xr.openxr.settings4: {fileID: 11400000, guid: d1f278a6e8618644e94971c65d2d9496, type: 2}
+  m_configObjects: {}

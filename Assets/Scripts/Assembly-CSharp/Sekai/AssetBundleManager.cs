@@ -262,8 +262,8 @@ namespace Sekai
 				assetBundleSecondaryURLBase = CombineUrl(EnvironmentConfig.AssetBundleSecondaryUrlBase, EnvironmentConfig.AssetBundleDataVersion);
 				assetBundleURLBase = CombineUrl(assetBundleURLBase, EnvironmentConfig.AssetHash);
 				assetBundleSecondaryURLBase = CombineUrl(assetBundleSecondaryURLBase, EnvironmentConfig.AssetHash);
-				assetBundleURLBase = CombineUrl(assetBundleURLBase, "android");
-				assetBundleSecondaryURLBase = CombineUrl(assetBundleSecondaryURLBase, "android");
+				assetBundleURLBase = CombineUrl(assetBundleURLBase, global::ReSekai.ReSekaiSourcePlatform.Os);
+				assetBundleSecondaryURLBase = CombineUrl(assetBundleSecondaryURLBase, global::ReSekai.ReSekaiSourcePlatform.Os);
 			}
 			else
 			{
@@ -278,8 +278,8 @@ namespace Sekai
 			assetBundleSecondaryURLBase = CombineUrl(EnvironmentConfig.AssetBundleSecondaryUrlBase, dataVersion);
 			assetBundleURLBase = CombineUrl(assetBundleURLBase, EnvironmentConfig.AssetHash);
 			assetBundleSecondaryURLBase = CombineUrl(assetBundleSecondaryURLBase, EnvironmentConfig.AssetHash);
-			assetBundleURLBase = CombineUrl(assetBundleURLBase, "android");
-			assetBundleSecondaryURLBase = CombineUrl(assetBundleSecondaryURLBase, "android");
+			assetBundleURLBase = CombineUrl(assetBundleURLBase, global::ReSekai.ReSekaiSourcePlatform.Os);
+			assetBundleSecondaryURLBase = CombineUrl(assetBundleSecondaryURLBase, global::ReSekai.ReSekaiSourcePlatform.Os);
 		}
 
 		public bool Initialize()
@@ -766,7 +766,7 @@ namespace Sekai
 			downloadRequestHeaders.Clear();
 			downloadRequestHeaders.Add("Cookie", global::CP.SingletonMonoBehaviour<global::Sekai.APIManager>.Instance.SignedCookieSignature);
 			global::CP.UnityWebRequestClient client = new global::CP.UnityWebRequestClient();
-			client.Get($"{EnvironmentConfig.AssetBundleInfoUrlBase}version/{version}/{EnvironmentConfig.AssetHash}/os/{OSType.Android.ToString().ToLower()}" + string.Format("?t={0}", global::System.DateTime.Now.ToString("yyyyMMddHHmmss")), downloadRequestHeaders);
+			client.Get($"{EnvironmentConfig.AssetBundleInfoUrlBase}version/{version}/{EnvironmentConfig.AssetHash}/os/{(global::ReSekai.ReSekaiSourcePlatform.Os)}" + string.Format("?t={0}", global::System.DateTime.Now.ToString("yyyyMMddHHmmss")), downloadRequestHeaders);
 			client.SendRequest();
 			yield return StartCoroutine(client.WaitForResponse(OnDownloadProgress));
 			if (saveAssetBundleInfo)
@@ -800,7 +800,7 @@ namespace Sekai
 		private static string GetResourceListCachePath(string version)
 		{
 			string hash = EnvironmentConfig.AssetHash;
-			return global::System.IO.Path.Combine(global::ReSekai.ReSekaiPaths.Manifest, string.IsNullOrEmpty(hash) ? version + ".bin" : version + "_" + hash + ".bin");
+			return global::System.IO.Path.Combine(global::ReSekai.ReSekaiPaths.Manifest, (string.IsNullOrEmpty(hash) ? version : version + "_" + hash) + global::ReSekai.ReSekaiSourcePlatform.CacheTag + ".bin");
 		}
 
 		/// <summary>The manifest of the last sync stays on disk so downloaded lives can be opened without network.</summary>
@@ -2166,7 +2166,9 @@ namespace Sekai
 		private string GetStorageAssetBundleName(string bundleName)
 		{
 			AssetBundleElement element = clientAssetBundleInfo.bundles[bundleName];
-			return global::ReSekai.ReSekaiPaths.BundleFile(element.cacheDirectoryName, element.cacheFileName, element.hash, element.crc);
+			string path = global::ReSekai.ReSekaiPaths.BundleFile(element.cacheDirectoryName, element.cacheFileName, element.hash, element.crc);
+			global::ReSekai.ReSekaiBundlePatcher.UseBundle(bundleName, path);
+			return path;
 		}
 
 		private string GetStreamingAssetsAssetBundleName(string bundleName)

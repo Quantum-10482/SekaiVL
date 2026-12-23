@@ -261,6 +261,28 @@ namespace UTJ
 
 		public void UpdateSpring(float deltaTime, global::UnityEngine.Vector3 externalForce)
 		{
+			// ReSekai: a step that covers ratio × the game's step (SpringManager.FollowFrameTime). The game's step is
+			//   tip += force × dt²/2 + (tip - previous tip) × (1 - drag)
+			// which, read as speed, is "keep (1 - drag) of the speed, add force × dt/2". Over ratio steps' worth of time
+			// the speed kept is (1 - drag)^ratio, and the force adds dt/2 × (1 - kept) / drag: the exact result of the
+			// game's rule under a steady force. Written back in the game's form: drag' = 1 - kept and
+			// dt'² = dt² × ratio × (1 - kept) / drag. At ratio 1 nothing changes.
+			float effectiveDrag = dragForce;
+			float stepRatio = SpringManager.CurrentStepRatio;
+			if (stepRatio != 1f)
+			{
+				float keptPerStep = global::UnityEngine.Mathf.Clamp01(1f - dragForce);
+				if (keptPerStep > 0.9999f)
+				{
+					deltaTime *= stepRatio;
+				}
+				else
+				{
+					float kept = global::UnityEngine.Mathf.Pow(keptPerStep, stepRatio);
+					deltaTime *= global::UnityEngine.Mathf.Sqrt(stepRatio * (1f - kept) / (1f - keptPerStep));
+					effectiveDrag = 1f - kept;
+				}
+			}
 			global::UnityEngine.Vector3 position = localTransform.position;
 			global::UnityEngine.Quaternion localRotation = localTransform.localRotation;
 			global::UnityEngine.Transform transform = parentTransform;
@@ -287,7 +309,7 @@ namespace UTJ
 			float y3 = springForce.y;
 			float z2 = currTipPos.z;
 			float z3 = springForce.z;
-			float num3 = dragForce;
+			float num3 = effectiveDrag;
 			float x4 = prevTipPos.x;
 			float y4 = prevTipPos.y;
 			float z4 = prevTipPos.z;

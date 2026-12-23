@@ -161,34 +161,79 @@ namespace UTJ
 				return;
 			}
 			float deltaTime = CalcTimeStep();
+			// ReSekai: see FollowFrameTime. The limits below pull by a factor of deltaTime squared per step, so over
+			// a step of ratio × the game's they get deltaTime × sqrt(ratio) (the same pull per second to first order).
+			float stepRatio = 1f;
+			if (FollowFrameTime && simulationFrameRate > 0)
+			{
+				stepRatio = global::UnityEngine.Mathf.Clamp(global::UnityEngine.Time.unscaledDeltaTime * (float)simulationFrameRate, 0.125f, 3f);
+			}
+			// ReSekai: frames longer than the game's step (30 a second and below) are simulated in several steps of at
+			// most 1.25 × the game's, so the length and angle limits correct as often as in the game (one step of
+			// twice the length kept the hair about 12 % lower at 30). Before each further step the bones get back the
+			// pose the animation gave them this frame, as at the start of a frame.
+			int steps = stepRatio > 1.25f ? global::UnityEngine.Mathf.CeilToInt(stepRatio / 1.25f) : 1;
+			float subRatio = stepRatio / steps;
+			CurrentStepRatio = subRatio;
+			float limitDeltaTime = subRatio == 1f ? deltaTime : deltaTime * global::UnityEngine.Mathf.Sqrt(subRatio);
 			PreUpdateCollider();
 			if (!isSumOfForcesOnBone || num < 1)
 			{
 				return;
 			}
-			long num4 = 0L;
-			int num5 = 0;
-			while (true)
+			if (steps > 1)
 			{
-				SpringBone springBone2 = springBones[(nint)num4];
-				if (springBone2.enabled)
+				if (animatedPose == null || animatedPose.Length != num) animatedPose = new global::UnityEngine.Quaternion[num];
+				for (int i = 0; i < num; i++) animatedPose[i] = springBones[i].transform.localRotation;
+			}
+			for (int step = 0; step < steps; step++)
+			{
+				if (step > 0)
 				{
-					springBone2.UpdateSpring(deltaTime, GetSumOfForcesOnBone(springBone2));
-					springBone2.SatisfyConstraintsAndComputeRotation(deltaTime, (!boneIsAnimatedStates[(nint)num4]) ? 1f : dynamicRatio);
+					for (int i = 0; i < num; i++)
+					{
+						if (springBones[i].enabled) springBones[i].transform.localRotation = animatedPose[i];
+					}
 				}
-				if (num == num5 + 1)
+				long num4 = 0L;
+				int num5 = 0;
+				while (true)
 				{
-					break;
+					SpringBone springBone2 = springBones[(nint)num4];
+					if (springBone2.enabled)
+					{
+						springBone2.UpdateSpring(deltaTime, GetSumOfForcesOnBone(springBone2));
+						springBone2.SatisfyConstraintsAndComputeRotation(limitDeltaTime, (!boneIsAnimatedStates[(nint)num4]) ? 1f : dynamicRatio);
+					}
+					if (num == num5 + 1)
+					{
+						break;
+					}
+					num4 = (uint)(num5 + 1);
+					num5++;
 				}
-				num4 = (uint)(num5 + 1);
-				num5++;
 			}
 		}
+
+		/// <summary>ReSekai: the bones' local rotations from this frame's animation, kept for the further steps.</summary>
+		private global::UnityEngine.Quaternion[] animatedPose;
 
 		public void SetSlowMotionScale(float slowMotionScale)
 		{
 			this.slowMotionScale = slowMotionScale;
 		}
+
+		/// <summary>
+		/// ReSekai: set while a player draws at another rate than the game's 60 frames a second. The game steps every
+		/// bone once per frame by 1 / simulationFrameRate, and its drag is "keep 1 - dragForce of the speed per step": at
+		/// 165 frames a second that would be 2.75 times the steps, hair that barely swings. With this on, each step
+		/// covers the real time since the last frame instead: the same speed decay and the same pull per second as at
+		/// 60 (see SpringBone.UpdateSpring). Off (the game's own stepping) when rendering a video frame by frame.
+		/// </summary>
+		public static bool FollowFrameTime;
+
+		/// <summary>ReSekai: this frame's real interval as a multiple of the game's step (1 = the game's stepping).</summary>
+		public static float CurrentStepRatio = 1f;
 
 		private float CalcTimeStep()
 		{

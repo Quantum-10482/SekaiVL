@@ -36,13 +36,24 @@ namespace Sekai.VLPlayer
 			public string Text;
 		}
 
-		// Survive the trip into a live and back.
-		private static string searchFilter = string.Empty;
+		// Survive the trip into a live and back; the order, the kind and the search are kept between runs too.
 		private const string PrefOldestFirst = "LIST_OLDEST_FIRST";
+		private const string PrefType = "LIST_TYPE";
+		private const string PrefSearch = "LIST_SEARCH";
+		private static string searchFilter = PlayerPrefs.GetString(PrefSearch, string.Empty);
 		/// <summary>By start time; earliest first unless switched (the list's order before there was a switch).</summary>
 		private static bool oldestFirst = PlayerPrefs.GetInt(PrefOldestFirst, 1) == 1;
-		private static string typeFilter;
+		/// <summary>The kind shown (null: all).</summary>
+		private static string typeFilter = NullIfEmpty(PlayerPrefs.GetString(PrefType, string.Empty));
 		private static Vector2 listScroll;
+
+		/// <summary>Bring the selected live's row into view at the next drawing (on opening, after the list changed).</summary>
+		private bool locateSelected = true;
+
+		// 继续观看: where the selected live was left, read when the selection changes.
+		private int resumeOf = int.MinValue;
+		private bool hasResume;
+		private VLResume.Spot resume;
 
 		private readonly List<MasterVirtualLive> lives = new List<MasterVirtualLive>();
 		private readonly List<KeyValuePair<string, int>> typeCounts = new List<KeyValuePair<string, int>>();
@@ -95,19 +106,18 @@ namespace Sekai.VLPlayer
 				Page = "演出",
 				MasterUrl = () => EnvironmentConfig.MasterDataBaseUrl,
 				SetMasterUrl = url => EnvironmentConfig.MasterDataBaseUrl = url,
-				SourceNames = new[] { "GitHub", "ghfast", "gh-proxy" },
-				SourceUrls = new[]
-				{
-					EnvironmentConfig.DEFAULT_MASTER_DATA_BASE_URL, EnvironmentConfig.MIRROR_GHFAST_MASTER_DATA_BASE_URL,
-					EnvironmentConfig.MIRROR_GHPROXY_MASTER_DATA_BASE_URL
-				},
+				SourceNames = EnvironmentConfig.MasterDataSourceNames,
+				SourceUrls = EnvironmentConfig.MasterDataSourceUrls,
 				Sync = force => SyncAsync(force).Forget(),
 				CacheCleaned = () =>
 				{
 					CP.SingletonMonoBehaviour<AssetBundleManager>.Instance.ClearCache();
 					VLCdnClient.LoadCachedAsync().Forget();
 				},
-				RemoteCan = "进入演出、截图、摆机位、编辑关键帧、录制"
+				RemoteCan = "进入演出、截图、摆机位、编辑关键帧、录制",
+				// The player's settings (画质, 帧率, HDR, 声音, 手柄按键 …) under 显示: the same drawing code as the player's
+				// 设置 drawer, so a setting has one place and one look whether a live runs or not.
+				LeftCards = s => ReSekai.ReSekaiPlayerSettings.DrawSettingsPageCards(s)
 			});
 		}
 
@@ -121,11 +131,40 @@ namespace Sekai.VLPlayer
 		private void OnDestroy()
 		{
 			launcher.Dispose();
+			// The search is written to disk here (not at every key) and with each selection.
+			PlayerPrefs.Save();
+			// The focus ring's state is static (ReSekaiGui): left showing, the list's ring could be drawn at its old place
+			// over the live's loading panel and the player (DrawTooltip draws the last registered controls while nobody
+			// feeds) until Menu took the pad. The list goes with VLBoot.unity when a live starts; back on the list the
+			// first push shows the ring again.
+			G.NavClear();
 		}
 
 		private void Update()
 		{
-			if (Input.GetKeyDown(KeyCode.Escape)) launcher.Back();
+			// The settings page's 手柄按键 waits for a pad control only while its rows are drawn: ticked here too, so leaving
+			// the page by mouse or touch cancels the wait instead of leaving the pad silenced (ReSekaiGamepad.Capturing).
+			ReSekaiPlayerSettings.Tick();
+			// A gamepad moves the focus ring through the list and the panels (south presses); east goes back like Escape.
+			bool pad = ReSekaiGamepad.Connected;
+			if (pad)
+			{
+				ReSekaiGamepad.InterfaceMode = true;
+				ReSekaiPadNav.Feed();
+			}
+			// Esc, the mouse's back button (and a test's Back) through ReSekaiInput, as SekaiMV's list; the pad's east as the
+			// player maps it (nothing while the settings page waits for a pad control: ReSekaiGamepad.Capturing).
+			bool back = ReSekaiInput.PressedOnKeyboard(ReSekaiAction.Back) || (pad && ReSekaiGamepad.RawPressed(ReSekaiGamepad.Control.East));
+			if (!back) return;
+			// A text field with the keyboard (the search) takes the press: it only leaves the field.
+			if (ReSekaiInput.Typing)
+			{
+				ReSekaiInput.LeaveField();
+				return;
+			}
+			// The settings page's 手柄按键 waiting for a control: Esc cancels that, and goes no further back.
+			if (ReSekaiPlayerSettings.TakeBack()) return;
+			launcher.Back();
 		}
 
 		private async UniTaskVoid StartupAsync()
@@ -135,6 +174,7 @@ namespace Sekai.VLPlayer
 				// Back from a live: everything is still loaded.
 				RebuildList();
 				launcher.Net = VLCdnClient.IsCdnReady ? ReSekaiLauncher.NetState.Online : ReSekaiLauncher.NetState.Offline;
+				EnterAgainAfterFailure();
 				return;
 			}
 			// As SekaiMV and SekaiCP: sync at every start; offline, the data of the last sync.
@@ -155,6 +195,24 @@ namespace Sekai.VLPlayer
 				}
 				RebuildList();
 			});
+			EnterAgainAfterFailure();
+		}
+
+		/// <summary>重试 on the player's failure panel came back here: download, prepare and enter the same live again.</summary>
+		private void EnterAgainAfterFailure()
+		{
+			if (!VLResume.TakeRetry(out int id, out bool audience, out long at)) return;
+			if (launcher.Busy) return;
+			MasterVirtualLive vl = FindLives(id.ToString()).FirstOrDefault(x => x.id == id);
+			if (vl == null)
+			{
+				launcher.Say($"无法重试：没有可播放的演出 {id}", ReSekaiToastKind.Error);
+				return;
+			}
+			Select(vl);
+			locateSelected = true;
+			includeAudience = audience;
+			PrepareAndEnterAsync(vl, true, at).Forget();
 		}
 
 		private void SetStatus(string text)
@@ -180,6 +238,16 @@ namespace Sekai.VLPlayer
 			lives.AddRange(typeFilter == null ? found : found.Where(vl => (vl.virtualLiveType ?? string.Empty) == typeFilter));
 			int wanted = selected != null ? selected.id : PlayerPrefs.GetInt(PrefSelected, 0);
 			selected = lives.FirstOrDefault(vl => vl.id == wanted) ?? selected ?? lives.FirstOrDefault();
+			locateSelected = true;
+		}
+
+		private static string NullIfEmpty(string text) => string.IsNullOrEmpty(text) ? null : text;
+
+		/// <summary>The kind chips and the search, as the user left them (not the kind RebuildList drops while a search hides it).</summary>
+		private static void SaveListPicks(bool type, bool search)
+		{
+			if (type) PlayerPrefs.SetString(PrefType, typeFilter ?? string.Empty);
+			if (search) PlayerPrefs.SetString(PrefSearch, searchFilter ?? string.Empty);
 		}
 
 		private static int TypeRank(string type)
@@ -204,7 +272,8 @@ namespace Sekai.VLPlayer
 			});
 		}
 
-		private async UniTaskVoid PrepareAndEnterAsync(MasterVirtualLive vl, bool enterAfterDownload)
+		/// <summary><paramref name="resumeAt"/>: the position to continue from (继续观看), -1 from the top.</summary>
+		private async UniTaskVoid PrepareAndEnterAsync(MasterVirtualLive vl, bool enterAfterDownload, long resumeAt = -1L)
 		{
 			if (vl == null) return;
 			string title = (enterAfterDownload ? "正在准备" : "正在下载") + $"「{vl.name}」";
@@ -235,6 +304,9 @@ namespace Sekai.VLPlayer
 				launcher.Step = 2;
 				launcher.Progress = 1f;
 				VirtualLiveBootData.ActiveBootData = bootData;
+				// Set just before the scene changes, so a cancelled download leaves nothing behind.
+				VLResume.SetStart(vl.id, resumeAt);
+				PlayerPrefs.Save();
 				Sekai.Core.EntryPoint.PlayMode = Sekai.Core.PlayMode.SuperVirtualLive;
 				CP.SingletonMonoBehaviour<SceneManager>.Instance.RequestScene(SceneManager.Scene.Core);
 			}, enterAfterDownload ? EnterSteps : DownloadSteps);
@@ -308,6 +380,24 @@ namespace Sekai.VLPlayer
 			selected = vl;
 			detailScroll = Vector2.zero;
 			PlayerPrefs.SetInt(PrefSelected, vl.id);
+			PlayerPrefs.Save();
+		}
+
+		/// <summary>Where the selected live was left, if it can be continued (read once per selection).</summary>
+		private bool ResumeOfSelected(out VLResume.Spot spot)
+		{
+			if (selected == null)
+			{
+				spot = default;
+				return false;
+			}
+			if (resumeOf != selected.id)
+			{
+				resumeOf = selected.id;
+				hasResume = VLResume.TryGet(selected.id, out resume);
+			}
+			spot = resume;
+			return hasResume;
 		}
 
 		// ------------------------------------------------------------------ drawing
@@ -315,9 +405,9 @@ namespace Sekai.VLPlayer
 		private void OnGUI()
 		{
 			Rect body = launcher.Begin();
-			if (launcher.Page == 1)
+			if (launcher.Page != 0)
 			{
-				launcher.DrawSettings(body);
+				launcher.DrawPage(body);
 			}
 			else if (body.width < 720f)
 			{
@@ -363,13 +453,13 @@ namespace Sekai.VLPlayer
 				oldestFirst = !oldestFirst;
 				PlayerPrefs.SetInt(PrefOldestFirst, oldestFirst ? 1 : 0);
 				PlayerPrefs.Save();
-				listScroll = Vector2.zero;
 				RebuildList();
 			}
 			if (filter != searchFilter)
 			{
 				searchFilter = filter;
-				listScroll = Vector2.zero;
+				// Written to disk with the next selection or on leaving the page, not at every key.
+				SaveListPicks(false, true);
 				RebuildList();
 			}
 			// On a phone the chips are the top of the list and scroll away with it, or they would leave it a few rows.
@@ -378,12 +468,15 @@ namespace Sekai.VLPlayer
 			Rect view = new Rect(col.X, col.Y, rect.xMax - col.X - 6f, rect.yMax - col.Y - (compact ? 8f : 14f));
 			if (lives.Count == 0)
 			{
-				G.Text(view, IsMasterLoaded ? "没有符合的演出" : launcher.Busy ? "正在同步…" : "还没有演出数据", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
+				// The search and the kind are kept between runs, so say which one hides everything.
+				string none = searchFilter.Trim().Length > 0 ? $"没有符合「{searchFilter.Trim()}」的演出，请修改或清空搜索" : "没有符合的演出";
+				G.Paragraph(view, IsMasterLoaded ? none : launcher.Busy ? "正在同步…" : "还没有演出数据", 13, G.TextFaint, false, TextAnchor.MiddleCenter);
 				return;
 			}
 			// Measured and drawn at one width (the narrowest the rows get, beside a scroll bar) so they wrap the same.
 			float chipWidth = Mathf.Min(view.width - 12f, col.W);
 			float top = compact ? TypeChips(0f, 0f, chipWidth, true, false) : 0f;
+			if (locateSelected) LocateSelected(top, view.height);
 			float width = Mathf.Min(G.BeginScroll(10, view, ref listScroll, top + lives.Count * RowHeight), col.W);
 			if (compact) TypeChips(0f, 0f, chipWidth, true, true);
 			// Only what is visible: the list has several hundred rows.
@@ -394,14 +487,36 @@ namespace Sekai.VLPlayer
 				MasterVirtualLive vl = lives[i];
 				bool on = selected != null && selected.id == vl.id;
 				Rect row = new Rect(0f, top + i * RowHeight, width, RowHeight - 4f);
-				if (G.ListRow(row, on, vl.id)) Select(vl);
+				bool picked = G.ListRow(row, on, vl.id);
+				if (on) G.NavPrefer();   // a gamepad's ring first shows on the selected live
+				if (picked) Select(vl);
 				if (Event.current.type != EventType.Repaint) continue;
-				G.Text(new Rect(row.x + 6f, row.y, 46f, row.height), vl.id.ToString(), 13, on ? G.AccentColor : G.TextFaint, false, TextAnchor.MiddleRight, false, ReSekaiFont.Mono);
+				G.Text(new Rect(row.x + 6f, row.y, 46f, row.height), vl.id.ToString(), 13, on ? G.AccentInk : G.TextFaint, false, TextAnchor.MiddleRight, false, ReSekaiFont.Mono);
 				G.Line(new Rect(row.x + 68f, row.y + 7f, row.width - 80f, 22f), vl.name, 14, G.TextColor, on);
 				string date = DateTimeOffset.FromUnixTimeMilliseconds(vl.startAt).LocalDateTime.ToString("yyyy-MM-dd");
 				G.Text(new Rect(row.x + 68f, row.y + 29f, row.width - 80f, 18f), $"{date} · {vl.virtualLiveSetlists.Length} 段", 12, G.TextFaint, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
 			}
 			G.EndScroll();
+		}
+
+		/// <summary>
+		/// On opening and after the order, the kind or the search changed: the selected live's row is brought to the middle
+		/// of the list when it is not fully in view (a row already in view stays where it is); a live no longer listed
+		/// shows the top of the list. <paramref name="top"/> is the height of the chips above the rows (on a phone).
+		/// </summary>
+		private void LocateSelected(float top, float viewHeight)
+		{
+			locateSelected = false;
+			int at = selected != null ? lives.FindIndex(vl => vl.id == selected.id) : -1;
+			if (at < 0)
+			{
+				listScroll = Vector2.zero;
+				return;
+			}
+			float rowTop = top + at * RowHeight;
+			if (rowTop >= listScroll.y && rowTop + RowHeight <= listScroll.y + viewHeight) return;
+			float content = top + lives.Count * RowHeight;
+			listScroll.y = Mathf.Clamp(rowTop + RowHeight / 2f - viewHeight / 2f, 0f, Mathf.Max(0f, content - viewHeight));
 		}
 
 		/// <summary>
@@ -436,7 +551,8 @@ namespace Sekai.VLPlayer
 			float used = y + height + (compact ? 8f : 14f) - top;
 			if (!changed) return used;
 			typeFilter = picked;
-			listScroll = Vector2.zero;
+			SaveListPicks(true, false);
+			PlayerPrefs.Save();
 			RebuildList();
 			return used;
 		}
@@ -463,48 +579,54 @@ namespace Sekai.VLPlayer
 			// Header of the live: number, date, name.
 			float heroHeight = compact ? 84f : 198f;
 			Rect hero = new Rect(rect.x, rect.y, rect.width, heroHeight);
-			G.FadeRight(new Rect(hero.x + 1f, hero.y + 1f, hero.width - 2f, hero.height - 1f), G.Accent(0.1f), 17f);
+			G.HeaderBand(hero, 20f);
 			string number = selected.id.ToString();
 			string date = DateTimeOffset.FromUnixTimeMilliseconds(selected.startAt).LocalDateTime.ToString("yyyy-MM-dd");
 			int songs = parts.Count(p => p.Kind == PartKind.Song), talks = parts.Count(p => p.Kind == PartKind.Talk);
 			string summary = $"{parts.Count} 段节目 · {songs} 首歌 · {talks} 段 MC";
-			if (compact)
+			using (G.Slate())
 			{
-				float tagWidth = G.TagWidth("No. " + number, 12, ReSekaiFont.Mono);
-				G.Tag(new Rect(hero.x + pad, hero.y + 14f, tagWidth, 22f), "No. " + number, G.AccentColor, G.Accent(0.16f), 12, ReSekaiFont.Mono);
-				G.Text(new Rect(hero.x + pad + tagWidth + 10f, hero.y + 14f, 200f, 22f), date + "  " + summary, 12, G.TextDim);
-				G.Line(new Rect(hero.x + pad, hero.y + 42f, hero.width - pad * 2f, 30f), selected.name, 19, G.TextColor, true);
-			}
-			else
-			{
-				float titleWidth = Mathf.Max(260f, hero.width * 0.64f - pad);
-				if (repaint)
+				if (compact)
 				{
-					if (numberOf != selected.id || numberAt != hero.width)
-					{
-						numberOf = selected.id;
-						numberAt = hero.width;
-						// Beside the title when there is room, behind its end when there is not: 30 % to 50 % of the width,
-						// however many digits the number has.
-						float free = hero.width - 42f - pad - G.ParagraphWidth(selected.name, 28, titleWidth, true);
-						float share = Mathf.Clamp(free, hero.width * 0.3f, hero.width * 0.5f);
-						numberSize = Mathf.Clamp(Mathf.RoundToInt(share / (number.Length * 0.6f)), 72, 168);
-					}
-					G.Text(new Rect(hero.x, hero.y - 6f, hero.width - 22f, hero.height + 6f), number, numberSize, G.Accent(0.13f), false, TextAnchor.MiddleRight, true, ReSekaiFont.Display);
+					float tagWidth = G.TagWidth("No. " + number, 12, ReSekaiFont.Mono);
+					G.Tag(new Rect(hero.x + pad, hero.y + 14f, tagWidth, 22f), "No. " + number, Color.white, G.Colors.Button, 12, ReSekaiFont.Mono);
+					G.Text(new Rect(hero.x + pad + tagWidth + 10f, hero.y + 14f, 200f, 22f), date + "  " + summary, 12, G.TextDim);
+					G.Line(new Rect(hero.x + pad, hero.y + 42f, hero.width - pad * 2f, 30f), selected.name, 19, G.TextColor, true);
 				}
-				float tagWidth = G.TagWidth("No. " + number, 12, ReSekaiFont.Mono);
-				G.Tag(new Rect(hero.x + pad, hero.y + 30f, tagWidth, 24f), "No. " + number, G.AccentColor, G.Accent(0.16f), 12, ReSekaiFont.Mono);
-				G.Text(new Rect(hero.x + pad + tagWidth + 12f, hero.y + 30f, 240f, 24f), date + " 开演", 12, G.TextDim, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
-				float titleHeight = Mathf.Min(G.ParagraphHeight(selected.name, 28, titleWidth, true), 80f);
-				G.Paragraph(new Rect(hero.x + pad, hero.y + 66f, titleWidth, titleHeight), selected.name, 28, G.TextColor, true);
-				G.Text(new Rect(hero.x + pad, hero.y + 72f + titleHeight, hero.width - pad * 2f, 22f), summary, 13, G.TextDim);
+				else
+				{
+					float titleWidth = Mathf.Max(260f, hero.width * 0.64f - pad);
+					if (repaint)
+					{
+						if (numberOf != selected.id || numberAt != hero.width)
+						{
+							numberOf = selected.id;
+							numberAt = hero.width;
+							// Beside the title when there is room, behind its end when there is not: 30 % to 50 % of the width,
+							// however many digits the number has.
+							float free = hero.width - 42f - pad - G.ParagraphWidth(selected.name, 28, titleWidth, true);
+							float share = Mathf.Clamp(free, hero.width * 0.3f, hero.width * 0.5f);
+							numberSize = Mathf.Clamp(Mathf.RoundToInt(share / (number.Length * 0.6f)), 72, 168);
+						}
+						G.Text(new Rect(hero.x, hero.y - 6f, hero.width - 22f, hero.height + 6f), number, numberSize, new Color(1f, 1f, 1f, 0.1f), false, TextAnchor.MiddleRight, true, ReSekaiFont.Display);
+					}
+					float tagWidth = G.TagWidth("No. " + number, 12, ReSekaiFont.Mono);
+					G.Tag(new Rect(hero.x + pad, hero.y + 30f, tagWidth, 24f), "No. " + number, Color.white, G.Colors.Button, 12, ReSekaiFont.Mono);
+					G.Text(new Rect(hero.x + pad + tagWidth + 12f, hero.y + 30f, 240f, 24f), date + " 开演", 12, G.TextDim, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
+					float titleHeight = Mathf.Min(G.ParagraphHeight(selected.name, 28, titleWidth, true), 80f);
+					// On one line the name is in the game's face like the other apps' titles; a name that wraps stays Source Han Sans.
+					if (G.Measure(selected.name, 28, true, ReSekaiFont.Game) <= titleWidth) G.Text(new Rect(hero.x + pad, hero.y + 66f, titleWidth, titleHeight), selected.name, 28, G.TextColor, true, TextAnchor.MiddleLeft, false, ReSekaiFont.Game);
+					else G.Paragraph(new Rect(hero.x + pad, hero.y + 66f, titleWidth, titleHeight), selected.name, 28, G.TextColor, true);
+					G.Text(new Rect(hero.x + pad, hero.y + 72f + titleHeight, hero.width - pad * 2f, 22f), summary, 13, G.TextDim);
+				}
 			}
-			G.Fill(new Rect(hero.x + 1f, hero.yMax - 1f, hero.width - 2f, 1f), G.Hairline);
 
 			// Actions at the bottom.
 			float barHeight = compact ? 68f : 112f;
 			Rect bar = new Rect(rect.x + pad, rect.yMax - barHeight, rect.width - pad * 2f, barHeight);
-			G.Fill(new Rect(bar.x, bar.y, bar.width, 1f), G.Hairline);
+			// The bar is a shade off the panel (G.FootColor), under a hairline that runs the panel's width.
+			G.RoundCorners(new Rect(rect.x, bar.y, rect.width, rect.yMax - bar.y), new Vector4(0f, 0f, 20f, 20f), G.FootColor);
+			G.Fill(new Rect(rect.x, bar.y, rect.width, 1.5f), G.Hairline);
 			Rect actions = compact ? new Rect(bar.x, bar.y + 10f, bar.width, 48f) : new Rect(bar.x, bar.y + 14f, bar.width, 84f);
 			if (!launcher.DrawBusy(actions)) DrawActions(actions, compact);
 
@@ -529,14 +651,51 @@ namespace Sekai.VLPlayer
 				G.Round(row, 12f, G.Raised);
 				G.Text(new Rect(row.x + 16f, row.y, 30f, row.height), (i + 1).ToString("00"), 12, G.TextFaint, false, TextAnchor.MiddleLeft, false, ReSekaiFont.Mono);
 				Rect tile = new Rect(row.x + 54f, row.center.y - 15f, 30f, 30f);
-				G.Round(tile, 8f, song ? G.Accent(0.18f) : G.ButtonColor);
-				ReSekaiIcons.Draw(tile, song ? ReSekaiIcon.Music : ReSekaiIcon.Mic, song ? G.AccentColor : G.TextDim, 16f);
+				G.Round(tile, 8f, song ? G.Accent(0.18f) : G.SelectedColor);
+				ReSekaiIcons.Draw(tile, song ? ReSekaiIcon.Music : ReSekaiIcon.Mic, song ? G.AccentInk : G.TextDim, 16f);
 				string kind = song ? "歌曲" : part.Kind == PartKind.Talk ? "谈话" : part.Kind == PartKind.Message ? "留言" : string.Empty;
 				float kindWidth = G.Measure(kind, 12);
 				G.Text(new Rect(row.xMax - 14f - kindWidth, row.y, kindWidth + 2f, row.height), kind, 12, G.TextFaint);
 				G.Line(new Rect(row.x + 98f, row.y, row.width - 98f - kindWidth - 28f, row.height), part.Text, 14, G.TextColor, song);
 			}
 			G.EndScroll();
+		}
+
+		/// <summary>
+		/// A live left part-way: one primary action, 继续观看 (with the time it continues from), and 从头开始 beside it.
+		/// When the row is short 只下载 shrinks to its icon, then the time moves into the tip, so the audience switch
+		/// keeps its place where it can.
+		/// </summary>
+		private void DrawResumeActions(ref G.Row row, VLResume.Spot spot, float h, bool compact)
+		{
+			string at = VLResume.FormatOffset(spot.OffsetMs);
+			string where = string.IsNullOrEmpty(spot.Chapter) ? at : $"「{spot.Chapter}」{at}";
+			string resumeTip = $"从上次离开的位置继续播放（{where}）";
+			float room = row.Free - 120f;
+			string hint = at;
+			float resumeWidth = G.ButtonWidth("继续观看", ReSekaiIcon.Play, 15, h, null, ReSekaiIcon.None, hint, true, compact ? 16f : 26f);
+			float restartWidth = G.ButtonWidth("从头开始", ReSekaiIcon.ChapterPrev, 14, h, null, ReSekaiIcon.None, null, true, compact ? 14f : 22f);
+			float downloadWidth = G.ButtonWidth("只下载", ReSekaiIcon.Download, 14, h, null, ReSekaiIcon.None, null, true, compact ? 14f : 22f);
+			bool downloadIcon = resumeWidth + restartWidth + downloadWidth + row.Gap * 2f > room;
+			if (downloadIcon) downloadWidth = h;
+			if (resumeWidth + restartWidth + downloadWidth + row.Gap * 2f > room)
+			{
+				hint = null;
+				resumeWidth = G.ButtonWidth("继续观看", ReSekaiIcon.Play, 15, h, null, ReSekaiIcon.None, null, true, compact ? 16f : 26f);
+			}
+			if (G.Button(row.FromRight(resumeWidth), "继续观看", ReSekaiIcon.Play, G.Look.Accent, false, resumeTip, null, 15, ReSekaiIcon.None, hint))
+			{
+				PrepareAndEnterAsync(selected, true, spot.TimeMs).Forget();
+			}
+			if (G.Button(row.FromRight(restartWidth), "从头开始", ReSekaiIcon.ChapterPrev, G.Look.Panel, false, "从第一段开始播放", null, 14, ReSekaiIcon.None, null, true))
+			{
+				PrepareAndEnterAsync(selected, true).Forget();
+			}
+			if (G.Button(row.FromRight(downloadWidth), downloadIcon ? string.Empty : "只下载", ReSekaiIcon.Download, G.Look.Panel, false,
+				downloadIcon ? "只下载：先下载好，以后再看" : "先下载好，以后再看", null, 14, ReSekaiIcon.None, null, true))
+			{
+				PrepareAndEnterAsync(selected, false).Forget();
+			}
 		}
 
 		private void DrawActions(Rect r, bool compact)
@@ -546,12 +705,19 @@ namespace Sekai.VLPlayer
 			var row = new G.Row(r.x, r.xMax, y, h, 12f);
 			bool was = GUI.enabled;
 			GUI.enabled = was && IsMasterLoaded;
-			float enterWidth = G.ButtonWidth("进入演出", ReSekaiIcon.Play, 15, h, null, ReSekaiIcon.None, null, true, compact ? 16f : 26f);
-			if (G.Button(row.FromRight(enterWidth), "进入演出", ReSekaiIcon.Play, G.Look.Accent, false, null, null, 15)) PrepareAndEnterAsync(selected, true).Forget();
-			float downloadWidth = G.ButtonWidth("只下载", ReSekaiIcon.Download, 14, h, null, ReSekaiIcon.None, null, true, compact ? 14f : 22f);
-			if (G.Button(row.FromRight(downloadWidth), "只下载", ReSekaiIcon.Download, G.Look.Panel, false, "先下载好，以后再看", null, 14, ReSekaiIcon.None, null, true))
+			if (ResumeOfSelected(out VLResume.Spot spot))
 			{
-				PrepareAndEnterAsync(selected, false).Forget();
+				DrawResumeActions(ref row, spot, h, compact);
+			}
+			else
+			{
+				float enterWidth = G.ButtonWidth("进入演出", ReSekaiIcon.Play, 15, h, null, ReSekaiIcon.None, null, true, compact ? 16f : 26f);
+				if (G.Button(row.FromRight(enterWidth), "进入演出", ReSekaiIcon.Play, G.Look.Accent, false, null, null, 15)) PrepareAndEnterAsync(selected, true).Forget();
+				float downloadWidth = G.ButtonWidth("只下载", ReSekaiIcon.Download, 14, h, null, ReSekaiIcon.None, null, true, compact ? 14f : 22f);
+				if (G.Button(row.FromRight(downloadWidth), "只下载", ReSekaiIcon.Download, G.Look.Panel, false, "先下载好，以后再看", null, 14, ReSekaiIcon.None, null, true))
+				{
+					PrepareAndEnterAsync(selected, false).Forget();
+				}
 			}
 			GUI.enabled = was;
 

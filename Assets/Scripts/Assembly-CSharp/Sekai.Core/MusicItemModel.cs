@@ -25,6 +25,9 @@ namespace Sekai.Core
 
 		private readonly string ErrorShaderName = "Hidden/InternalErrorShader";
 
+		/// <summary>ReSekai: the stand-in for the missing opaque shader is logged once a run.</summary>
+		private static bool reSekaiShaderLogged;
+
 		private readonly int CharacterId = global::UnityEngine.Shader.PropertyToID("_CharacterId");
 
 		private readonly int TransparencyId = global::UnityEngine.Shader.PropertyToID("_Transparency");
@@ -336,9 +339,13 @@ namespace Sekai.Core
 							bool flag6 = IsOpaque;
 							MusicItemMaterialData musicItemMaterialData = dictionary[renderer];
 							global::UnityEngine.Material material = (flag6 ? musicItemMaterialData.opaqueMaterial : musicItemMaterialData.transparentMaterial);
-							material.CopyPropertiesFromMaterial(sharedMaterial);
-							material.SetFloat(TransparencyId, 0f);
-							renderer.sharedMaterial = material;
+							// ReSekai: no material when its shader is missing from the build; the renderer keeps the one it has.
+							if (material != null)
+							{
+								material.CopyPropertiesFromMaterial(sharedMaterial);
+								material.SetFloat(TransparencyId, 0f);
+								renderer.sharedMaterial = material;
+							}
 							array2 = renderers;
 							num4++;
 							num5++;
@@ -373,7 +380,7 @@ namespace Sekai.Core
 						{
 							num9 = 0;
 							flag7 = false;
-							goto IL_067d;
+							goto IL_0674;
 						}
 						flag7 = false;
 						array3 = renderers;
@@ -389,14 +396,14 @@ namespace Sekai.Core
 							uint num12 = ((!((vector3.x - vector4.x) * (vector3.x - vector4.x) + (vector3.y - vector4.y) * (vector3.y - vector4.y) > epsilon2)) ? 1u : 0u) & 1u;
 							flag7 = !((vector3.x - vector4.x) * (vector3.x - vector4.x) + (vector3.y - vector4.y) * (vector3.y - vector4.y) > epsilon2);
 							num9 = (int)num12;
-							goto IL_067d;
+							goto IL_0674;
 						}
 						flag7 = !((vector3.x - vector4.x) * (vector3.x - vector4.x) + (vector3.y - vector4.y) * (vector3.y - vector4.y) > epsilon2);
 						array3 = renderers;
 						num10 = 0;
 						num11 = 0L;
 					}
-					goto IL_06e8;
+					goto IL_06df;
 				}
 				action = (global::UnityEngine.Renderer r, int _) =>
 				{
@@ -412,7 +419,7 @@ namespace Sekai.Core
 			}
 			array.ForEach(action);
 			return;
-			IL_06e8:
+			IL_06df:
 			while (num10 < array3.Length)
 			{
 				global::UnityEngine.Material[] sharedMaterials = array3[(nint)num11].sharedMaterials;
@@ -441,16 +448,16 @@ namespace Sekai.Core
 				num11 = (uint)(num10 + 1);
 				num10++;
 			}
-			goto IL_08d4;
-			IL_067d:
+			goto IL_08cb;
+			IL_0674:
 			if (num9 != 0)
 			{
 				array3 = renderers;
 				num10 = 0;
 				num11 = 0L;
-				goto IL_06e8;
+				goto IL_06df;
 			}
-			IL_08d4:
+			IL_08cb:
 			if ((num6 | (forceUpdate ? 1 : 0)) != 0)
 			{
 				prevTransparency = opacity;
@@ -596,7 +603,19 @@ namespace Sekai.Core
 				if (!dictionary.ContainsKey(key))
 				{
 					MusicItemMaterialData musicItemMaterialData = new MusicItemMaterialData();
-					musicItemMaterialData.opaqueMaterial = global::UnityEngine.Rendering.CoreUtils.CreateEngineMaterial(OpaqueShaderName);
+					// ReSekai: this build has no shader named Sekai/Live/Character/Toon (the app's own copy is the Hidden/ one,
+					// and the patched bundles' materials carry their toon shader), so CreateEngineMaterial(name) returned null
+					// and the first material swap threw in Start (MV 681 and 769, 2026-12-14): the item could then never turn
+					// transparent. The item's own shader, the one it is drawn with, stands in.
+					global::UnityEngine.Shader opaqueShader = global::UnityEngine.Shader.Find(OpaqueShaderName);
+					if (opaqueShader == null && key != null && key.sharedMaterial != null) opaqueShader = key.sharedMaterial.shader;
+					if (opaqueShader == null) opaqueShader = global::UnityEngine.Shader.Find("Hidden/" + OpaqueShaderName);
+					if (!reSekaiShaderLogged && opaqueShader != null && opaqueShader.name != OpaqueShaderName)
+					{
+						reSekaiShaderLogged = true;
+						global::UnityEngine.Debug.Log("[MusicItemModel] no " + OpaqueShaderName + " in this build: opaque items use " + opaqueShader.name);
+					}
+					musicItemMaterialData.opaqueMaterial = opaqueShader != null ? global::UnityEngine.Rendering.CoreUtils.CreateEngineMaterial(opaqueShader) : null;
 					musicItemMaterialData.transparentMaterial = global::UnityEngine.Rendering.CoreUtils.CreateEngineMaterial(TransparentShaderName);
 					materialDict.Add(key, musicItemMaterialData);
 				}

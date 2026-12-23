@@ -42,9 +42,6 @@ namespace Sekai.VirtualLive.Graphics
 
 		private global::UnityEngine.Camera currentCamera;
 
-		public static int FireCount;   // C3u diag: how many beginCameraRendering calls matched currentCamera (app liveCam)
-		public static string LastCam = "";
-
 		private ScreenSize screenSize;
 
 		private global::Sekai.Rendering.SekaiVolume volume = new global::Sekai.Rendering.SekaiVolume();
@@ -159,7 +156,6 @@ namespace Sekai.VirtualLive.Graphics
 		{
 			if (!(camera != currentCamera))
 			{
-				FireCount++; LastCam = camera != null ? camera.name : "-"; // C3u diag
 				volume.SekaiDof.Disable();
 				volume.Bloom.intensity.value = bloomIntensity;
 				volume.Bloom.scatter.value = bloomScatter;

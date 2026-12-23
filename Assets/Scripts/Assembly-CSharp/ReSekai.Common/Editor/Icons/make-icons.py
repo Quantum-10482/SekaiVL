@@ -12,7 +12,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONT = os.path.join(HERE, '..', '..', 'Resources', 'resekai', 'SpaceGrotesk-Bold.ttf')
 # Code and colour as in ReSekaiApp.All; ground and dim text as in ReSekaiGui.
-APPS = [('VL', 0x39C5BB), ('CP', 0xA4A9FF), ('MV', 0xF58CB9), ('ST', 0xF2B45A), ('SL', 0x6CC9F5), ('MS', 0x8FD46E)]
+APPS = [('VL', 0x39C5BB), ('CP', 0xA4A9FF), ('MV', 0xF58CB9), ('ST', 0xF2B45A), ('SL', 0x6CC9F5), ('MS', 0x8FD46E), ('CL', 0xE8746B)]
 GROUND = (0x0B, 0x0D, 0x12)
 DIM = (0xA7, 0xB0, 0xBF)
 SIZE = 1024

@@ -14,6 +14,8 @@ static class ReSekaiGraphics
         Set(BuildTarget.StandaloneWindows64, GraphicsDeviceType.OpenGLCore);
         Set(BuildTarget.StandaloneLinux64, GraphicsDeviceType.OpenGLCore);
         Set(BuildTarget.Android, GraphicsDeviceType.OpenGLES3);
+        // macOS: Metal only. Unity has no OpenGLCore on Apple Silicon; the bundles come from the iOS route (Metal programs).
+        Set(BuildTarget.StandaloneOSX, GraphicsDeviceType.Metal);
         Configure();
     }
     static void Set(BuildTarget target, GraphicsDeviceType api)

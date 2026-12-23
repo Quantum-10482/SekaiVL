@@ -9,7 +9,7 @@ namespace ReSekai
 		None, Back, Pencil, Camera, List, Record, Eye, EyeOff, Play, Pause, StepBack, StepForward, ChapterPrev, ChapterNext,
 		KeyPrev, KeyNext, KeyAdd, Undo, Redo, Copy, Paste, Trash, ZoomOut, ZoomIn, Fit, ChevronUp, ChevronDown, ChevronLeft,
 		ChevronRight, Close, Folder, Plus, Check, Diamond, Search, Mic, Music, Download, Upload, Refresh, Remote, File, Image,
-		Warning
+		Warning, Star, StarFilled, Home, GitHub
 	}
 
 	/// <summary>
@@ -169,6 +169,15 @@ namespace ReSekai
 			g[(int)ReSekaiIcon.File] = new Glyph().Closed(6, 3, 14, 3, 19, 8, 19, 21, 6, 21).Line(14, 3, 14, 8, 19, 8);
 			g[(int)ReSekaiIcon.Image] = new Glyph().RoundRect(3, 5, 18, 14, 2).Ring(8.5f, 10, 1.6f).Line(20.5f, 15, 16, 10.5f, 7.5f, 19);
 			g[(int)ReSekaiIcon.Warning] = new Glyph().Closed(12, 3.5f, 21.5f, 20, 2.5f, 20).Line(12, 9.5f, 12, 14).Disc(12, 17, 1.1f);
+			g[(int)ReSekaiIcon.Star] = new Glyph().Closed(12, 3.1f, 14.47f, 9.2f, 21.04f, 9.66f, 15.99f, 13.9f, 17.58f, 20.29f, 12, 16.8f, 6.42f, 20.29f, 8.01f, 13.9f, 2.96f, 9.66f, 9.53f, 9.2f);
+			g[(int)ReSekaiIcon.StarFilled] = new Glyph().Closed(12, 3.1f, 14.47f, 9.2f, 21.04f, 9.66f, 15.99f, 13.9f, 17.58f, 20.29f, 12, 16.8f, 6.42f, 20.29f, 8.01f, 13.9f, 2.96f, 9.66f, 9.53f, 9.2f).Fill(12, 3.1f, 14.47f, 9.2f, 21.04f, 9.66f, 15.99f, 13.9f, 17.58f, 20.29f, 12, 16.8f, 6.42f, 20.29f, 8.01f, 13.9f, 2.96f, 9.66f, 9.53f, 9.2f);
+			g[(int)ReSekaiIcon.Home] = new Glyph().Closed(4, 11, 12, 4, 20, 11, 20, 20, 15, 20, 15, 14, 9, 14, 9, 20, 4, 20);
+			g[(int)ReSekaiIcon.GitHub] = new Glyph().Line(9, 19, 7.3f, 19.3f, 6.1f, 19, 5.3f, 18.4f, 4.7f, 17.7f, 4.2f, 17, 3.5f, 16.6f)
+				.Line(15, 21, 15, 17.6f, 15, 16.8f, 14.9f, 16.2f, 14.5f, 15.6f, 15.9f, 15.4f, 17.2f, 14.9f, 18.3f, 14.2f, 19.2f, 13.1f, 19.8f, 11.6f, 20, 9.6f,
+					19.9f, 8.9f, 19.8f, 8.2f, 19.5f, 7.6f, 19.2f, 6.9f, 18.7f, 6.4f, 18.9f, 5.8f, 19, 5.1f, 18.9f, 4.5f, 18.8f, 3.8f, 18.6f, 3.2f, 17.8f, 3.3f,
+					17.1f, 3.5f, 16.3f, 3.8f, 15.2f, 4.5f, 14, 4.2f, 12.7f, 4.1f, 11.5f, 4.1f, 10.2f, 4.2f, 9, 4.5f, 7.9f, 3.8f, 7.1f, 3.5f, 6.4f, 3.2f,
+					5.9f, 3.2f, 5.4f, 3.8f, 5.3f, 4.5f, 5.2f, 5.1f, 5.3f, 5.8f, 5.5f, 6.4f, 5, 6.9f, 4.7f, 7.6f, 4.4f, 8.2f, 4.3f, 8.9f, 4.2f, 9.6f,
+					4.4f, 11.6f, 5, 13.1f, 5.9f, 14.2f, 7, 14.9f, 8.3f, 15.4f, 9.7f, 15.6f, 9.4f, 15.9f, 9.2f, 16.5f, 9.2f, 17.2f, 9.2f, 21);
 			return g;
 		}
 

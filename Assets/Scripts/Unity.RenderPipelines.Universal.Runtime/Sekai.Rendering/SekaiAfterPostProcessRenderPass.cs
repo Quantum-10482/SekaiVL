@@ -7,10 +7,8 @@ using UnityEngine.Rendering.Universal;
 
 namespace Sekai.Rendering
 {
-	public class SekaiAfterPostProcessRenderPass : global::UnityEngine.Rendering.Universal.ScriptableRenderPass
+	internal class SekaiAfterPostProcessRenderPass : global::UnityEngine.Rendering.Universal.ScriptableRenderPass
 	{
-		public static int ExecCount; // C3v diag: does this Sekai post pass run for our per-eye render?
-		public static string LastCam = "";
 		private static readonly int s_DrawObjectPassDataPropID = global::UnityEngine.Shader.PropertyToID("_DrawObjectPassData");
 
 		private global::UnityEngine.Rendering.ShaderTagId _shaderTagId;
@@ -85,7 +83,6 @@ namespace Sekai.Rendering
 
 		public override void Execute(global::UnityEngine.Rendering.ScriptableRenderContext context, ref global::UnityEngine.Rendering.Universal.RenderingData renderingData)
 		{
-			ExecCount++; LastCam = renderingData.cameraData.camera != null ? renderingData.cameraData.camera.name : "-"; // C3v diag
 			global::UnityEngine.Rendering.CommandBuffer commandBuffer = global::UnityEngine.Rendering.CommandBufferPool.Get();
 			global::UnityEngine.Rendering.ProfilingSampler sampler = profilingSampler;
 			global::UnityEngine.Rendering.ProfilingScope profilingScope = default;

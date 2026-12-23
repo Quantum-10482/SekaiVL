@@ -89,6 +89,9 @@ namespace ReSekai
 		/// <summary>Gallery folder of recordings on Android (MediaStore relative path).</summary>
 		public static string AndroidMovies => "Movies/" + ReSekaiApp.Product;
 
+		/// <summary>Gallery folder of screenshots on Android (MediaStore relative path).</summary>
+		public static string AndroidPictures => "Pictures/" + ReSekaiApp.Product;
+
 		private static string UserFolder(Environment.SpecialFolder folder)
 		{
 #if UNITY_STANDALONE || UNITY_EDITOR

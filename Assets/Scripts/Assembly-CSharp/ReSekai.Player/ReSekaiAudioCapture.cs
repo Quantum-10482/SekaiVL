@@ -15,6 +15,12 @@ namespace ReSekai
 	/// </summary>
 	public sealed class ReSekaiAudioCapture : IDisposable
 	{
+		/// <summary>
+		/// Sound of the content that does not go through the mixer: added to stereo samples just before they are written
+		/// (the samples, the first frame of them to fill, that frame's place in the file, frames per second).
+		/// </summary>
+		public Action<List<short>, int, long, int> MixIn { get; set; }
+
 		private const int HeaderBytes = 44;
 
 		private readonly object sync = new object();
@@ -145,6 +151,7 @@ namespace ReSekai
 				skip = (int)Math.Min(available, ahead);
 				CorrectedFrames += skip;
 			}
+			MixIn?.Invoke(pending, skip, framesWritten, SampleRate);
 			WritePending(skip);
 			pending.Clear();
 
@@ -259,6 +266,14 @@ namespace ReSekai
 				analyzer = null;
 			}
 		}
+	}
+
+	/// <summary>A player whose content also sounds outside the mixer (SekaiCL: the performers' talk).</summary>
+	public interface IReSekaiVoiceSource
+	{
+		/// <summary>From now on until <see cref="EndVoices"/>: what sounds from <paramref name="startSec"/> on goes into the file.</summary>
+		void BeginVoices(ReSekaiAudioCapture capture, double startSec);
+		void EndVoices();
 	}
 
 	/// <summary>Voice levels per performer, recorded with the audio so silent video rendering can still move the mouths.</summary>

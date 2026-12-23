@@ -151,8 +151,8 @@ namespace ReSekai
 			foreach (Frame frame in Queue.GetConsumingEnumerable())
 			{
 				if (Error != null) continue;
-				byte[] encoded = png
-					? ImageConversion.EncodeArrayToPNG(frame.Data, sixteenBit ? GraphicsFormat.R16G16B16A16_UNorm : GraphicsFormat.R8G8B8A8_UNorm, (uint)width, (uint)height)
+				byte[] encoded = sixteenBit ? ReSekaiPng.EncodeRgb16(frame.Data, width, height)
+					: png ? ImageConversion.EncodeArrayToPNG(frame.Data, GraphicsFormat.R8G8B8A8_UNorm, (uint)width, (uint)height)
 					: ImageConversion.EncodeArrayToJPG(frame.Data, GraphicsFormat.R8G8B8A8_UNorm, (uint)width, (uint)height, 0, 95);
 				Return(frame.Data);
 				File.WriteAllBytes(Path.Combine(directory, FileName(frame.Index, png)), encoded);
@@ -163,13 +163,19 @@ namespace ReSekai
 #if UNITY_STANDALONE || UNITY_EDITOR
 	public struct ReSekaiVideoOptions
 	{
-		/// <summary>0 H.264 (libx264), 1 H.265 (libx265), 2 H.265 on the NVIDIA encoder (hevc_nvenc).</summary>
+		/// <summary>0 H.264 (libx264), 1 H.265 (libx265), 2 H.265 on the encoder chip (<see cref="ReSekaiRenderQuality.GpuEncoderName"/>).</summary>
 		public int Codec;
 		public int Crf;
 		/// <summary>Index into <see cref="ReSekaiRenderQuality.EncoderPresets"/>.</summary>
 		public int Preset;
 		public bool TenBit;
 		public bool Chroma444;
+		/// <summary>0 SDR, 1 HDR10 (PQ), 2 HLG, 3 Dolby Vision 8.4 through <see cref="ReSekaiFfmpegSink.FindHdrEncoder"/> (macOS).</summary>
+		public int Hdr;
+		/// <summary>Nits of a full white in an HDR video.</summary>
+		public int HdrPeak;
+		/// <summary>Checked options of the player's own (<see cref="ReSekaiEncoderArgs"/>).</summary>
+		public string ExtraArgs;
 		/// <summary>Stored in the file's comment tag.</summary>
 		public string Comment;
 
@@ -182,12 +188,15 @@ namespace ReSekai
 				Preset = Mathf.Clamp(q.encoderPreset, 0, ReSekaiRenderQuality.EncoderPresets.Length - 1),
 				TenBit = q.tenBit,
 				Chroma444 = q.chroma444,
-				Comment = ReSekai.ReSekaiApp.Product + ": " + q.Summary()
+				Hdr = Mathf.Clamp(q.hdr, 0, 3),
+				HdrPeak = ReSekaiRenderQuality.HdrPeakOf(q),
+				ExtraArgs = q.encoderArgs,
+				Comment = ReSekai.ReSekaiApp.Product + ": " + q.Summary() + (string.IsNullOrEmpty(q.encoderArgs) ? string.Empty : " " + q.encoderArgs)
 			};
 		}
 
 		/// <summary>8-bit 4:2:0 is packed on the GPU; everything else goes through 16-bit RGB and ffmpeg's converter.</summary>
-		public bool NeedsRgb16 => TenBit || Chroma444;
+		public bool NeedsRgb16 => TenBit || Chroma444 || Hdr > 0;
 	}
 
 	/// <summary>Streams raw frames into ffmpeg and muxes the captured audio in the same run.</summary>
@@ -207,6 +216,13 @@ namespace ReSekai
 		{
 			this.path = path;
 			format = options.NeedsRgb16 ? ReSekaiFrameFormat.Rgba16 : ReSekaiFrameFormat.Nv12;
+			if (options.Hdr > 0)
+			{
+				process = StartHdr(ffmpeg, path, width, height, fps, options, wavPath);
+				new Thread(ReadLog) { IsBackground = true, Name = "ReSekaiFfmpegLog" }.Start();
+				StartWorkers(1, "ReSekaiFfmpegWriter", Loop);
+				return;
+			}
 			string audioIn = wavPath != null ? $"-i \"{wavPath}\" " : string.Empty;
 			string audioOut = wavPath != null ? "-map 0:v -map 1:a -af apad -shortest -c:a aac -b:a 256k " : string.Empty;
 			const string tags = "-color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709 ";
@@ -219,30 +235,97 @@ namespace ReSekai
 				? options.Chroma444 ? (options.TenBit ? "yuv444p16le" : "yuv444p") : (options.TenBit ? "p010le" : "nv12")
 				: (options.Chroma444 ? "yuv444p" : "yuv420p") + (options.TenBit ? "10le" : string.Empty);
 			string convert = format == ReSekaiFrameFormat.Nv12 ? string.Empty
-				: $"-vf scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int+full_chroma_inp,format={pixFmt} ";
+				: $"-vf scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int+full_chroma_inp,format={pixFmt},{FrameTags("bt709", "bt709", "bt709")} ";
 			string preset = ReSekaiRenderQuality.EncoderPresets[options.Preset];
 			string encoder;
-			if (gpu)
+			if (gpu && ReSekaiRenderQuality.AppleEncoder)
+			{
+				encoder = $"-c:v hevc_videotoolbox -profile:v {(options.TenBit ? "main10" : "main")} " + AppleQuality(options.Crf, (double)width * height * fps) +
+					"-tag:v hvc1 " + ReSekaiEncoderArgs.Build(options.ExtraArgs);
+			}
+			else if (gpu)
 			{
 				// Constant quality like CRF (0 would mean "automatic" here, so at least 1); B-frames, lookahead and
 				// adaptive quantisation as in the slower software presets.
 				string profile = options.Chroma444 ? "rext" : options.TenBit ? "main10" : "main";
 				encoder = $"-c:v hevc_nvenc -preset {ReSekaiRenderQuality.GpuEncoderPresets[options.Preset]} -tune hq -profile:v {profile} " +
-					$"-rc vbr -cq {Mathf.Max(1, options.Crf)} -b:v 0 -bf 3 -rc-lookahead 32 -spatial-aq 1 -temporal-aq 1 -tag:v hvc1 ";
+					$"-rc vbr -cq {Mathf.Max(1, options.Crf)} -b:v 0 -bf 3 -rc-lookahead 32 -spatial-aq 1 -temporal-aq 1 -tag:v hvc1 " + ReSekaiEncoderArgs.Build(options.ExtraArgs);
 			}
 			else if (options.Codec == 1)
 			{
-				encoder = $"-c:v libx265 -preset {preset} -crf {options.Crf} -tag:v hvc1 -x265-params log-level=error ";
+				encoder = $"-c:v libx265 -preset {preset} -crf {options.Crf} -tag:v hvc1 " + ReSekaiEncoderArgs.Build(options.ExtraArgs, "log-level=error");
 			}
 			else
 			{
-				encoder = $"-c:v libx264 -preset {preset} -crf {options.Crf} ";
+				encoder = $"-c:v libx264 -preset {preset} -crf {options.Crf} " + ReSekaiEncoderArgs.Build(options.ExtraArgs);
 			}
 			string comment = string.IsNullOrEmpty(options.Comment) ? string.Empty : $"-metadata comment=\"{options.Comment.Replace("\"", "'")}\" ";
 			process = ReSekaiChildProcess.Start(ffmpeg, "-y -hide_banner -loglevel warning " + input + audioIn + audioOut + convert + encoder +
 				$"-pix_fmt {pixFmt} " + tags + comment + "-movflags +faststart " + $"\"{path}\"", true, false, true);
 			new Thread(ReadLog) { IsBackground = true, Name = "ReSekaiFfmpegLog" }.Start();
 			StartWorkers(1, "ReSekaiFfmpegWriter", Loop);
+		}
+
+		/// <summary>The colour description on the converted frames: newer versions of ffmpeg take it from there, not from the output options.</summary>
+		private static string FrameTags(string primaries, string transfer, string matrix) =>
+			$"setparams=range=tv:color_primaries={primaries}:color_trc={transfer}:colorspace={matrix}";
+
+		/// <summary>CRF on the scale of Apple's encoder (as <see cref="StartHdr"/> does for Dolby Vision), or about the bitrate x265 would end up with.</summary>
+		private static string AppleQuality(int crf, double pixelsPerSecond)
+		{
+			if (!ReSekaiRenderQuality.GpuEncoderNeedsBitrate) return $"-q:v {Mathf.Clamp(Mathf.RoundToInt(100f - crf / 0.45f), 25, 100)} ";
+			double bits = pixelsPerSecond * 0.1 * Math.Pow(2.0, (18 - crf) / 6.0);
+			return $"-b:v {(long)Math.Min(400e6, Math.Max(2e6, bits)) / 1000}k ";
+		}
+
+		/// <summary>
+		/// HDR videos: the frames arrive as BT.2020 R'G'B' already in PQ or HLG (capture.shader, pass 3), 16 bits a
+		/// channel. Always H.265 Main 10, 4:2:0. HDR10 and HLG through libx265 with the colour description in the stream
+		/// and, for HDR10, the mastering-display and content-light messages players read. Dolby Vision through Apple's
+		/// encoder (Native~/macOS/resekai-hdrenc.swift), which makes the Dolby metadata itself: ffmpeg turns the frames
+		/// into 10-bit 4:2:0 and pipes them on.
+		/// </summary>
+		private static ReSekaiChildProcess StartHdr(string ffmpeg, string path, int width, int height, int fps, ReSekaiVideoOptions options, string wavPath)
+		{
+			bool pq = options.Hdr == 1;
+			string input = $"-f rawvideo -pix_fmt rgba64le -s {width}x{height} -r {fps} -i - ";
+			const string scale = "scale=out_color_matrix=bt2020nc:out_range=tv:flags=accurate_rnd+full_chroma_int+full_chroma_inp";
+			if (options.Hdr == 3)
+			{
+				// One shell line, so the two programs share a pipe; from a file, so no path has to survive two rounds of quoting.
+				string script = Path.Combine(Application.temporaryCachePath, "resekai-dolby-" + Guid.NewGuid().ToString("N") + ".sh");
+				float quality = Mathf.Clamp(1f - options.Crf / 45f, 0.25f, 1f);
+				string audio = wavPath != null ? " --audio " + ShellQuote(wavPath) : string.Empty;
+				File.WriteAllText(script, "set -o pipefail\nrm -f " + ShellQuote(script) + "\n" +
+					ShellQuote(ffmpeg) + " -hide_banner -loglevel warning " + input + $"-vf {scale},format=p010le -f rawvideo - | " +
+					ShellQuote(FindHdrEncoder()) + " --out " + ShellQuote(path) + $" --width {width} --height {height} --fps {fps} --quality " +
+					quality.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) + audio + "\n");
+				return ReSekaiChildProcess.Start("/bin/bash", "\"" + script + "\"", true, false, true);
+			}
+			string audioIn = wavPath != null ? $"-i \"{wavPath}\" " : string.Empty;
+			string audioOut = wavPath != null ? "-map 0:v -map 1:a -af apad -shortest -c:a aac -b:a 256k " : string.Empty;
+			string transfer = pq ? "smpte2084" : "arib-std-b67";
+			string tags = $"-color_range tv -colorspace bt2020nc -color_primaries bt2020 -color_trc {transfer} ";
+			// Mastering display: P3 primaries with a D65 white (what such videos are graded on), its peak the chosen
+			// one; the brightest pixel is at most that peak, the frame average is not known in advance (0 = not given).
+			string x265 = $"log-level=error:repeat-headers=1:colorprim=bt2020:transfer={transfer}:colormatrix=bt2020nc" + (pq
+				? $":hdr10=1:hdr10-opt=1:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L({options.HdrPeak * 10000},1):max-cll={options.HdrPeak},0"
+				: string.Empty);
+			string preset = ReSekaiRenderQuality.EncoderPresets[options.Preset];
+			string comment = string.IsNullOrEmpty(options.Comment) ? string.Empty : $"-metadata comment=\"{options.Comment.Replace("\"", "'")}\" ";
+			return ReSekaiChildProcess.Start(ffmpeg, "-y -hide_banner -loglevel warning " + input + audioIn + audioOut + $"-vf {scale},format=yuv420p10le,{FrameTags("bt2020", transfer, "bt2020nc")} " +
+				$"-c:v libx265 -preset {preset} -crf {options.Crf} -tag:v hvc1 " + ReSekaiEncoderArgs.Build(options.ExtraArgs, x265) +
+				"-pix_fmt yuv420p10le " + tags + comment + "-movflags +faststart " + $"\"{path}\"", true, false, true);
+		}
+
+		private static string ShellQuote(string text) => "'" + text.Replace("'", "'\\''") + "'";
+
+		/// <summary>The Dolby Vision encoder inside the app (macOS builds put it in Contents/Helpers), or null.</summary>
+		public static string FindHdrEncoder()
+		{
+			if (Application.platform != RuntimePlatform.OSXPlayer && Application.platform != RuntimePlatform.OSXEditor) return null;
+			string tool = Path.Combine(Application.dataPath, "Helpers", "resekai-hdrenc");
+			return File.Exists(tool) ? tool : null;
 		}
 
 		private void ReadLog()
@@ -317,9 +400,9 @@ namespace ReSekai
 			process.Dispose();
 		}
 
-		/// <summary>One black 10-bit frame through the NVIDIA encoder, at a size that needs a recent chip.</summary>
-		public const string GpuEncoderTestArgs =
-			"-hide_banner -loglevel error -f lavfi -i color=black:s=4096x2304:r=1 -frames:v 1 -pix_fmt p010le -c:v hevc_nvenc -profile:v main10 -f null -";
+		/// <summary>One black 10-bit frame through the encoder chip, at a size that needs a recent one.</summary>
+		public static string GpuEncoderTestArgs(string quality) =>
+			$"-hide_banner -loglevel error -f lavfi -i color=black:s=4096x2304:r=1 -frames:v 1 -pix_fmt p010le -c:v {ReSekaiRenderQuality.GpuEncoderName} -profile:v main10 {quality} -f null -";
 
 		/// <summary>Runs ffmpeg with these arguments and says whether it succeeded within 20 s. Call off the main thread.</summary>
 		public static bool TestEncode(string exe, string arguments)
@@ -373,7 +456,11 @@ namespace ReSekai
 
 		private static string cachedPath;
 
-		/// <summary>Next to the player first, then PATH. Null when there is none.</summary>
+		/// <summary>
+		/// Next to the player first, then PATH, then (macOS) where Homebrew and MacPorts install it: an app started from the
+		/// Finder or the Dock gets only the system's PATH (/usr/bin:/bin:/usr/sbin:/sbin), so Homebrew's ffmpeg was not found
+		/// there although the same app started from a terminal found it. Null when there is none.
+		/// </summary>
 		public static string FindExecutable()
 		{
 			if (cachedPath != null) return cachedPath.Length > 0 ? cachedPath : null;
@@ -386,12 +473,19 @@ namespace ReSekai
 				try { candidates.Add(Path.Combine(dir.Trim().Trim('"'), exe)); }
 				catch (ArgumentException) { }
 			}
+			if (Application.platform == RuntimePlatform.OSXPlayer || Application.platform == RuntimePlatform.OSXEditor)
+			{
+				candidates.Add("/opt/homebrew/bin/ffmpeg");   // Homebrew on Apple silicon
+				candidates.Add("/usr/local/bin/ffmpeg");      // Homebrew on Intel, manual installs
+				candidates.Add("/opt/local/bin/ffmpeg");      // MacPorts
+			}
 			cachedPath = string.Empty;
 			foreach (string candidate in candidates)
 			{
 				if (File.Exists(candidate))
 				{
 					cachedPath = candidate;
+					UnityEngine.Debug.Log($"[ReSekaiFfmpegSink] ffmpeg: {candidate}");
 					break;
 				}
 			}
@@ -531,7 +625,7 @@ namespace ReSekai
 			}
 		}
 
-		private static void ThrowJavaException()
+		internal static void ThrowJavaException()
 		{
 			IntPtr exception = AndroidJNI.ExceptionOccurred();
 			if (exception == IntPtr.Zero) return;

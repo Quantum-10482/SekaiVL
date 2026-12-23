@@ -128,6 +128,9 @@ namespace ReSekai
 			return true;
 		}
 
+		/// <summary>The accept thread sits in a blocking call the IL2CPP shutdown waits on for ever: close the socket first.</summary>
+		private void OnApplicationQuit() => Stop();
+
 		public static void Stop()
 		{
 			TcpListener l = listener;
@@ -200,7 +203,7 @@ namespace ReSekai
 			return hosts.Distinct().Select(h => $"http://{h}:{Port}").ToList();
 		}
 
-		private static string[] CommandLine()
+		internal static string[] CommandLine()
 		{
 #if UNITY_ANDROID && !UNITY_EDITOR
 			// adb shell am start -n <package>/com.unity3d.player.UnityPlayerActivity -e unity "-remote"
@@ -814,15 +817,17 @@ namespace ReSekai
 
 		private static void Badge(Rect rect)
 		{
-			ReSekaiGui.Round(rect, 12f, new Color(0.16f, 0.05f, 0.07f, 0.88f));
-			ReSekaiGui.RoundOutline(rect, 12f, 1f, ReSekaiGui.Alpha(ReSekaiGui.CutColor, 0.45f));
+			// Slate and almost opaque, as the player's bars: over a bright stage its words must not take the picture's colour.
+			float radius = rect.height / 2f;
+			ReSekaiGui.Round(rect, radius, new Color(ReSekaiGui.SlateDeep.r, ReSekaiGui.SlateDeep.g, ReSekaiGui.SlateDeep.b, 0.95f));
+			ReSekaiGui.RoundOutline(rect, radius, 1.5f, ReSekaiGui.Alpha(ReSekaiGui.SlatePalette.Cut, 0.7f));
 			if (rect.width < 60f)
 			{
-				ReSekaiGui.Dot(rect.center.x, rect.center.y, 3.5f, ReSekaiGui.CutColor);
+				ReSekaiGui.Dot(rect.center.x, rect.center.y, 3.5f, ReSekaiGui.SlatePalette.Cut);
 				return;
 			}
-			ReSekaiGui.Dot(rect.x + 15f, rect.center.y, 3.5f, ReSekaiGui.CutColor);
-			ReSekaiGui.Text(new Rect(rect.x + 25f, rect.y, rect.width - 30f, rect.height), BadgeText, 12, ReSekaiGui.DangerText);
+			ReSekaiGui.Dot(rect.x + 15f, rect.center.y, 3.5f, ReSekaiGui.SlatePalette.Cut);
+			ReSekaiGui.Text(new Rect(rect.x + 25f, rect.y, rect.width - 30f, rect.height), BadgeText, 12, Color.white);
 		}
 
 		private void OnGUI()

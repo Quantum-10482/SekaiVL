@@ -1,0 +1,645 @@
+# name	CRI function it stands for (obfuscated names: as ReSekaiCriShim.c maps them)	return type	where the game uses it
+CRIWARE03B9E389	criAtomUnity_SetMaxSamplingRateForStandardVoicePool	void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWARE0554C38E		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- Dispose
+CRIWARE069A61A1		int	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- MoveNext
+CRIWARE0BE46D52	criAtomExAsrRack_SetDefaultConfig_Macro	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsrRack.cs
+CRIWARE10F14332		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- Pause,PauseOnApplicationPause
+CRIWARE11378F4B		bool	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetData
+CRIWARE170CA5B2		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetFileRange
+CRIWARE171C6C7C	criAtomUnityEntryPool_EntryContentId	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+CRIWARE1982DA00	criAtomUnity_ExecuteQueuedBeatSyncCallbacks	void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWARE19DE17CC		uint	CriMw.CriWare.Runtime/CriWare/CriManaPlugin.cs [webgl-shim says stub or special] <- GetManaMemoryUsage
+CRIWARE1A1436DD		bool	CriMw.CriWare.Runtime/CriWare.CriMana.Detail/RendererResource.cs [webgl-shim says stub or special] <- UpdateTextures
+CRIWARE1A2FF6E4	criAtomExVoicePool_SetDefaultConfigForStandardVoicePool_Macro	void	CriMw.CriWare.Runtime/CriWare/CriAtomExStandardVoicePool.cs
+CRIWARE1A89BB84		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- PrepareNativePlayer
+CRIWARE1EE000FF		bool	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs [webgl-shim says stub or special] <- 
+CRIWARE23EBBCFD		int	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- MoveNext
+CRIWARE25E09907		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetTimeStretchQuality
+CRIWARE28B139C5	criAtomUnityEntryPool_EntryFile	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+CRIWARE2A9F70F6		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetMasterTimerType
+CRIWARE2DCDD33E		void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs [webgl-shim says stub or special] <- 
+CRIWARE2EA3E3EA	criAtomUnity_Initialize	void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWARE322C4C7A		bool	CriMw.CriWare.Runtime/CriWare/CriFsUtility.cs [webgl-shim says stub or special] <- SetPathSeparator
+CRIWARE32C1AA6D	criAtomUnityEntryPool_Create	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+CRIWARE341819D2		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetMaxPictureDataSize
+CRIWARE350A7D20	criAtomUnity_Finalize	void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWARE381EB0B3	criFsUnity_GetAllocatedHeapSize	uint	CriMw.CriWare.Runtime/CriWare/CriFsPlugin.cs
+CRIWARE38A295A6		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetAudioTrack
+CRIWARE38F608E1		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- InternalUpdate
+CRIWARE39B9723F		bool	CriMw.CriWare.Runtime/CriWare/CriManaPlugin.cs [webgl-shim says stub or special] <- IsLibraryInitialized
+CRIWARE3A9F9BE3		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetBusSendLevel
+CRIWARE3D80594E		void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs [webgl-shim says stub or special] <- 
+CRIWARE3DDCFF23		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetBufferingTime
+CRIWARE3E9AA706		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetMovieEventSyncMode
+CRIWARE412BF0B2		sbyte	CriMw.CriWare.Runtime/CriWare.CriMana.Detail/RendererResource.cs [webgl-shim says stub or special] <- Dispose,GetNumberOfFrameBeforeDestroy
+CRIWARE42A1407F		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetSubAudioVolume
+CRIWARE45230ACB		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- Loop
+CRIWARE49674957		int	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- GetDisplayedFrameNo
+CRIWARE49A16B85		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetSubtitleChannel
+CRIWARE4E99F976		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- UpdateWithManualTimeAdvanced
+CRIWARE5111E785		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetSubAudioBusSendLevel
+CRIWARE51D4527F		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetSubtitleChannel
+CRIWARE5DA58264	criAtomUnity_IsInitialized	bool	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWARE5F215F75		bool	CriMw.CriWare.Runtime/CriWare.CriMana.Detail/RendererResource.cs [webgl-shim says stub or special] <- 
+CRIWARE60FEBD39	criFsUnity_Finalize	void	CriMw.CriWare.Runtime/CriWare/CriFsPlugin.cs
+CRIWARE61D25984		void	CriMw.CriWare.Runtime/CriWare/CriManaPlugin.cs [webgl-shim says stub or special] <- SetConfigParameters
+CRIWARE6376514D	criAtomUnitySequencer_ExecuteQueuedEventCallbacks	void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWARE64FBEFB2		int	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- UpdateNativePlayer
+CRIWARE652F4785	criAtomUnitySequencer_SetCallback	void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWARE658AB52B		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetVolume
+CRIWARE6B3B300F		int	CriMw.CriWare.Runtime/CriWare/CriWareDecrypter.cs [webgl-shim says stub or special] <- Initialize
+CRIWARE6BA643AC	criAtomUnityEntryPool_Clear	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+CRIWARE6DDB70CD		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetDecryptionKey
+CRIWARE6E82E7AC		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetSubAudioTrack
+CRIWARE6F0654D8	criAtomUnityEntryPool_GetNumEntries	int	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+CRIWARE723DD1AE		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetExtraAudioBusSendLevel
+CRIWARE72B286ED		float	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- GetSubAudioVolume
+CRIWARE7402012B		void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs [webgl-shim says stub or special] <- SetConfigAdditionalParameters_EDITOR
+CRIWARE7460322F		void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs [webgl-shim says stub or special] <- DecryptAcb
+CRIWARE747D292C		uint	CriMw.CriWare.Runtime/CriWare/CriManaPlugin.cs [webgl-shim says stub or special] <- GetPrimeBufferAlignmentSize
+CRIWARE76418039		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetContentId
+CRIWARE7DA1D7FD	criFsUnity_IsInitialized	bool	CriMw.CriWare.Runtime/CriWare/CriFsPlugin.cs
+CRIWARE8661D464	criAtomUnityAsrRack_Create	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAsrRack.cs
+CRIWARE86FB4BFD		void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs [webgl-shim says stub or special] <- 
+CRIWARE88F0008E		void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs [webgl-shim says stub or special] <- SetConfigAdditionalParameters_PC
+CRIWARE893F494B		void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs [webgl-shim says stub or special] <- SetConfigParameters
+CRIWARE8B8CF7AE	criFsUnity_Initialize	void	CriMw.CriWare.Runtime/CriWare/CriFsPlugin.cs
+CRIWARE8BB08498	criAtomUnity_SetBeatSyncCallback	void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWARE8F27A1D1		int	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SubtitleCallbackFromNative
+CRIWARE8F47EE33		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- PrepareNativePlayer
+CRIWARE8F9064CB		bool	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- IsPaused
+CRIWARE91A28C68		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- UpdateWithUserTime
+CRIWARE9337AE41		int	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- 
+CRIWARE9416E33A		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetExtraAudioVolume
+CRIWARE973AA9BF	criAtomUnityEntryPool_EntryData	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+CRIWARE97D4A74F		bool	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetFile
+CRIWARE9AA0ABA3		float	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- GetVolume
+CRIWARE9B8DAAC8	criAtomUnityEntryPool_GetNumConsumedEntries	int	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+CRIWARE9D570B0D		int	CriMw.CriWare.Runtime/CriWare/CriFsBinder.cs [webgl-shim says stub or special] <- GetNumContentsFiles
+CRIWARE9DF42D29		void	CriMw.CriWare.Runtime/CriWare/CriManaPlugin.cs [webgl-shim says stub or special] <- Unlock
+CRIWARE9F502893		bool	CriMw.CriWare.Runtime/CriWare.CriMana.Detail/RendererResource.cs [webgl-shim says stub or special] <- UpdateFrame
+CRIWARE9FBDB4FE		bool	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetFileRange
+CRIWAREA1992BC3	criAtomUnity_SetConfigMonitorParameters	void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWAREA6273B3C		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- Stop,StopForSeek
+CRIWAREA69F40B7		void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs [webgl-shim says stub or special] <- SetConfigAdditionalParameters_IOS
+CRIWAREA7277148		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SyncMasterTimer
+CRIWAREA7AE3AC3		bool	CriMw.CriWare.Runtime/CriWare/CriFsUtility.cs [webgl-shim says stub or special] <- SetProxyServer
+CRIWAREABAC3342		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetAsrRackId
+CRIWAREAE6A37FE		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetAudioBaseConcatenation
+CRIWAREB09AD891		void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs [webgl-shim says stub or special] <- SetConfigAdditionalParameters_ANDROID
+CRIWAREB2032086	criAtomUnitySequencer_SetEventCallback	void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWAREB4E75C6E		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetData
+CRIWAREB6760528	criAtomUnity_GetAsrOutputSamplingRate	int	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWAREB8664B63		void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs [webgl-shim says stub or special] <- SetConfigAdditionalParameters_ANDROID
+CRIWAREB929680D	criAtomUnity_GetNumUsedVoices	void	CriMw.CriWare.Runtime/CriWare/CriAtomExVoicePool.cs
+CRIWAREB92B9B3C	criAtomUnity_GetAsrOutputChannels	int	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWAREB9ED8928	criAtomExVoicePool_SetDefaultConfigForWaveVoicePool_Macro	void	CriMw.CriWare.Runtime/CriWare/CriAtomExWaveVoicePool.cs
+CRIWAREB9EDC2C9	criAtomUnity_ExecuteQueuedCueLinkCallbacks	void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWAREBB7325D9		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- 
+CRIWAREBF4EA6F4		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetSeekPosition
+CRIWAREC0ED7C62	criWareUnity_GetErrorCallbackFunction	IntPtr	CriMw.CriWare.Runtime/CriWare/CriWareErrorHandler.cs
+CRIWAREC1D5A7D3		long	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- GetTime
+CRIWAREC2F00A9B		void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs [webgl-shim says stub or special] <- SetConfigAdditionalParameters_LINUX
+CRIWAREC6A05043		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetManualTimerUnit
+CRIWAREC8EE65D6	criAtomUnity_GetAllocatedHeapSize	uint	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWAREC91B6C0D		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- InternalUpdate
+CRIWARECC7FD29F	criAtomUnity_GetNativeParameterId	ushort	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWARECDF8494A		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetSpeed
+CRIWARECE68154D		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetMinBufferSize
+CRIWARECE8DBD94		int	CriMw.CriWare.Runtime/CriWare/Common.cs [webgl-shim says stub or special] <- CheckBinaryVersionCompatibility,GetBinaryVersionNumber
+CRIWARECED823D7	criAtomUnityEntryPool_EntryCue	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+CRIWARECF1918FA		void	CriMw.CriWare.Runtime/CriWare/CriManaPlugin.cs [webgl-shim says stub or special] <- InitializeLibrary
+CRIWARED0162744		int	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- MoveNext
+CRIWARED35B0F10	criAtomUnity_SetCueLinkCallback	void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWARED4C30199	criFsUnity_SetUserAgentString	bool	CriMw.CriWare.Runtime/CriWare/CriFsUtility.cs
+CRIWARED671D92C	criFsUnity_SetConfigParameters	void	CriMw.CriWare.Runtime/CriWare/CriFsPlugin.cs
+CRIWARED9B89F57	criAtomUnityEntryPool_ResetCount	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+CRIWAREDCFCEB7F		float	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- GetExtraAudioVolume
+CRIWAREDEF25F94		bool	CriMw.CriWare.Runtime/CriWare.CriMana.Detail/RendererResource.cs [webgl-shim says stub or special] <- 
+CRIWAREDFACE175	criAtomUnity_ControlDataCompatibility	void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWAREE3EC6941	criAtomUnityEntryPool_Destroy	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+CRIWAREE7ECBABC		int	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- 
+CRIWAREEA336D77		void	CriMw.CriWare.Runtime/CriWare/CriManaPlugin.cs [webgl-shim says stub or special] <- FinalizeLibrary
+CRIWAREEB04B642		void	CriMw.CriWare.Runtime/CriWare/CriManaPlugin.cs [webgl-shim says stub or special] <- 
+CRIWAREECDDBD10		void	CriMw.CriWare.Runtime/CriWare/CriManaPlugin.cs [webgl-shim says stub or special] <- Lock
+CRIWAREEDD0C6AB		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetExtraAudioTrack
+CRIWAREEDEEBDC4		bool	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetContentId
+CRIWAREF27CB8CB		void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs [webgl-shim says stub or special] <- SetConfigAdditionalParameters_ANDROID
+CRIWAREF4FAFD40		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- SetFile
+CRIWAREF96375A3	criAtomUnity_Pause	void	CriMw.CriWare.Runtime/CriWare/CriAtomPlugin.cs
+CRIWAREFA328494		void	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs [webgl-shim says stub or special] <- InternalUpdate,MoveNext
+criAtomAuxIn_Create	criAtomAuxIn_Create	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExAuxIn.cs
+criAtomAuxIn_Destroy	criAtomAuxIn_Destroy	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAuxIn.cs
+criAtomAuxIn_GetFormat	criAtomAuxIn_GetFormat	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAuxIn.cs
+criAtomAuxIn_SetBusSendLevelByName	criAtomAuxIn_SetBusSendLevelByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAuxIn.cs
+criAtomAuxIn_SetFormat	criAtomAuxIn_SetFormat	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAuxIn.cs
+criAtomAuxIn_SetFrequencyRatio	criAtomAuxIn_SetFrequencyRatio	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAuxIn.cs
+criAtomAuxIn_SetInputReadStream	criAtomAuxIn_SetInputReadStream	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAuxIn.cs
+criAtomAuxIn_SetVolume	criAtomAuxIn_SetVolume	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAuxIn.cs
+criAtomAuxIn_Start	criAtomAuxIn_Start	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAuxIn.cs
+criAtomAuxIn_Stop	criAtomAuxIn_Stop	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAuxIn.cs
+criAtomEx3dListener_Create	criAtomEx3dListener_Create	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dListener.cs
+criAtomEx3dListener_Destroy	criAtomEx3dListener_Destroy	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dListener.cs
+criAtomEx3dListener_IsDestroyable	criAtomEx3dListener_IsDestroyable	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dListener.cs
+criAtomEx3dListener_ResetParameters	criAtomEx3dListener_ResetParameters	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dListener.cs
+criAtomEx3dListener_Set3dRegionHn	criAtomEx3dListener_Set3dRegionHn	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dListener.cs
+criAtomEx3dListener_SetDirectionFocusLevel	criAtomEx3dListener_SetDirectionFocusLevel	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dListener.cs
+criAtomEx3dListener_SetDistanceFactor	criAtomEx3dListener_SetDistanceFactor	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dListener.cs
+criAtomEx3dListener_SetDistanceFocusLevel	criAtomEx3dListener_SetDistanceFocusLevel	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dListener.cs
+criAtomEx3dListener_SetDopplerMultiplier	criAtomEx3dListener_SetDopplerMultiplier	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dListener.cs
+criAtomEx3dListener_SetFocusPoint	criAtomEx3dListener_SetFocusPoint	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dListener.cs
+criAtomEx3dListener_SetOrientation	criAtomEx3dListener_SetOrientation	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dListener.cs
+criAtomEx3dListener_SetPosition	criAtomEx3dListener_SetPosition	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dListener.cs
+criAtomEx3dListener_SetVelocity	criAtomEx3dListener_SetVelocity	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dListener.cs
+criAtomEx3dListener_Update	criAtomEx3dListener_Update	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dListener.cs
+criAtomEx3dRegion_Create	criAtomEx3dRegion_Create	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dRegion_Destroy	criAtomEx3dRegion_Destroy	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dRegion_IsDestroyable	criAtomEx3dRegion_IsDestroyable	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dSource_Create	criAtomEx3dSource_Create	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_Destroy	criAtomEx3dSource_Destroy	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_GetAttenuationDistanceSetting	criAtomEx3dSource_GetAttenuationDistanceSetting	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_GetPosition	criAtomEx3dSource_GetPosition	CriAtomEx.NativeVector	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_IsDestroyable	criAtomEx3dSource_IsDestroyable	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_ResetParameters	criAtomEx3dSource_ResetParameters	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_Set3dRegionHn	criAtomEx3dSource_Set3dRegionHn	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetAttenuationDistanceSetting	criAtomEx3dSource_SetAttenuationDistanceSetting	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetConeOrientation	criAtomEx3dSource_SetConeOrientation	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetConeParameter	criAtomEx3dSource_SetConeParameter	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetDistanceAisacControlId	criAtomEx3dSource_SetDistanceAisacControlId	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetDopplerFactor	criAtomEx3dSource_SetDopplerFactor	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetInteriorPanField	criAtomEx3dSource_SetInteriorPanField	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetListenerBasedElevationAngleAisacControlId	criAtomEx3dSource_SetListenerBasedElevationAngleAisacControlId	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetMaxAngleAisacDelta	criAtomEx3dSource_SetMaxAngleAisacDelta	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetMinMaxAttenuationDistance	criAtomEx3dSource_SetMinMaxAttenuationDistance	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetOrientation	criAtomEx3dSource_SetOrientation	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetPosition	criAtomEx3dSource_SetPosition	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetRandomPositionConfig	criAtomEx3dSource_SetRandomPositionConfig	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetRandomPositionList	criAtomEx3dSource_SetRandomPositionList	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetSourceBasedElevationAngleAisacControlId	criAtomEx3dSource_SetSourceBasedElevationAngleAisacControlId	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetVelocity	criAtomEx3dSource_SetVelocity	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_SetVolume	criAtomEx3dSource_SetVolume	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dSource_Update	criAtomEx3dSource_Update	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dSource.cs
+criAtomEx3dTransceiver_AttachAisac	criAtomEx3dTransceiver_AttachAisac	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_Create	criAtomEx3dTransceiver_Create	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_Destroy	criAtomEx3dTransceiver_Destroy	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_DetachAisac	criAtomEx3dTransceiver_DetachAisac	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_Set3dRegionHn	criAtomEx3dTransceiver_Set3dRegionHn	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_SetDistanceAisacControlId	criAtomEx3dTransceiver_SetDistanceAisacControlId	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_SetInputCrossFadeField	criAtomEx3dTransceiver_SetInputCrossFadeField	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_SetInputOrientation	criAtomEx3dTransceiver_SetInputOrientation	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_SetInputPosition	criAtomEx3dTransceiver_SetInputPosition	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_SetListenerBasedAzimuthAngleAisacControlId	criAtomEx3dTransceiver_SetListenerBasedAzimuthAngleAisacControlId	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_SetListenerBasedElevationAngleAisacControlId	criAtomEx3dTransceiver_SetListenerBasedElevationAngleAisacControlId	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_SetMaxAngleAisacDelta	criAtomEx3dTransceiver_SetMaxAngleAisacDelta	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_SetOutputConeParameter	criAtomEx3dTransceiver_SetOutputConeParameter	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_SetOutputInteriorPanField	criAtomEx3dTransceiver_SetOutputInteriorPanField	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_SetOutputMinMaxAttenuationDistance	criAtomEx3dTransceiver_SetOutputMinMaxAttenuationDistance	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_SetOutputOrientation	criAtomEx3dTransceiver_SetOutputOrientation	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_SetOutputPosition	criAtomEx3dTransceiver_SetOutputPosition	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_SetOutputVolume	criAtomEx3dTransceiver_SetOutputVolume	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_SetTransceiverOutputBasedAzimuthAngleAisacControlId	criAtomEx3dTransceiver_SetTransceiverOutputBasedAzimuthAngleAisacControlId	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_SetTransceiverOutputBasedElevationAngleAisacControlId	criAtomEx3dTransceiver_SetTransceiverOutputBasedElevationAngleAisacControlId	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomEx3dTransceiver_Update	criAtomEx3dTransceiver_Update	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx3dTransceiver.cs
+criAtomExAcbLoader_Create	criAtomExAcbLoader_Create	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcbLoader_Destroy	criAtomExAcbLoader_Destroy	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcbLoader_GetStatus	criAtomExAcbLoader_GetStatus	Status	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcbLoader_LoadAcbDataAsync	criAtomExAcbLoader_LoadAcbDataAsync	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcbLoader_LoadAcbFileAsync	criAtomExAcbLoader_LoadAcbFileAsync	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcbLoader_MoveAcbHandle	criAtomExAcbLoader_MoveAcbHandle	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcbLoader_WaitForCompletion	criAtomExAcbLoader_WaitForCompletion	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_AttachAwbFile	criAtomExAcb_AttachAwbFile	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_DetachAwbFile	criAtomExAcb_DetachAwbFile	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_ExistsId	criAtomExAcb_ExistsId	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_ExistsName	criAtomExAcb_ExistsName	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_GetAcbInfo	criAtomExAcb_GetAcbInfo	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcb_GetBlockIndexById	criAtomExAcb_GetBlockIndexById	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_GetBlockIndexByName	criAtomExAcb_GetBlockIndexByName	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_GetCueInfoById	criAtomExAcb_GetCueInfoById	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_GetCueInfoByIndex	criAtomExAcb_GetCueInfoByIndex	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_GetCueInfoByName	criAtomExAcb_GetCueInfoByName	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_GetNumCuePlayingCountById	criAtomExAcb_GetNumCuePlayingCountById	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_GetNumCuePlayingCountByName	criAtomExAcb_GetNumCuePlayingCountByName	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_GetNumCues	criAtomExAcb_GetNumCues	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_GetNumUsableAisacControlsById	criAtomExAcb_GetNumUsableAisacControlsById	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_GetNumUsableAisacControlsByName	criAtomExAcb_GetNumUsableAisacControlsByName	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_GetUsableAisacControlById	criAtomExAcb_GetUsableAisacControlById	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_GetUsableAisacControlByName	criAtomExAcb_GetUsableAisacControlByName	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_GetWaveformInfoById	criAtomExAcb_GetWaveformInfoById	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_GetWaveformInfoByName	criAtomExAcb_GetWaveformInfoByName	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_IsReadyToRelease	criAtomExAcb_IsReadyToRelease	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_LoadAcbData	criAtomExAcb_LoadAcbData	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_LoadAcbFile	criAtomExAcb_LoadAcbFile	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_Release	criAtomExAcb_Release	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_ResetCueTypeStateById	criAtomExAcb_ResetCueTypeStateById	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcb_ResetCueTypeStateByName	criAtomExAcb_ResetCueTypeStateByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAcb.cs
+criAtomExAcf_FindBusName	criAtomExAcf_FindBusName	string	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetAcfInfo	criAtomExAcf_GetAcfInfo	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetAcfInfoFromAcfData	criAtomExAcf_GetAcfInfoFromAcfData	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetAisacControlIdByName	criAtomExAcf_GetAisacControlIdByName	uint	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetAisacControlInfo	criAtomExAcf_GetAisacControlInfo	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetAisacControlNameById	criAtomExAcf_GetAisacControlNameById	IntPtr	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetCategoryInfo	criAtomExAcf_GetCategoryInfo	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetCategoryInfoById	criAtomExAcf_GetCategoryInfoById	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetCategoryInfoByName	criAtomExAcf_GetCategoryInfoByName	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetDspBusInformation	criAtomExAcf_GetDspBusInformation	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetDspBusLinkInformation	criAtomExAcf_GetDspBusLinkInformation	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetDspFxName	criAtomExAcf_GetDspFxName	string	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetDspFxParameters	criAtomExAcf_GetDspFxParameters	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetDspFxType	criAtomExAcf_GetDspFxType	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetDspSettingInformation	criAtomExAcf_GetDspSettingInformation	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetDspSettingNameByIndex	criAtomExAcf_GetDspSettingNameByIndex	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetDspSettingNameByIndexFromAcfData	criAtomExAcf_GetDspSettingNameByIndexFromAcfData	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetDspSettingSnapshotInformation	criAtomExAcf_GetDspSettingSnapshotInformation	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetGlobalAisacGraphInfo	criAtomExAcf_GetGlobalAisacGraphInfo	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetGlobalAisacInfo	criAtomExAcf_GetGlobalAisacInfo	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetGlobalAisacInfoByName	criAtomExAcf_GetGlobalAisacInfoByName	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetGlobalAisacValue	criAtomExAcf_GetGlobalAisacValue	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetMaxBusesOfDspBusSettings	criAtomExAcf_GetMaxBusesOfDspBusSettings	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetMaxBusesOfDspBusSettingsFromAcfData	criAtomExAcf_GetMaxBusesOfDspBusSettingsFromAcfData	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetNumAisacControls	criAtomExAcf_GetNumAisacControls	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetNumBuses	criAtomExAcf_GetNumBuses	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetNumBusesFromAcfData	criAtomExAcf_GetNumBusesFromAcfData	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetNumCategories	criAtomExAcf_GetNumCategories	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetNumCategoriesFromAcfData	criAtomExAcf_GetNumCategoriesFromAcfData	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetNumCategoriesPerPlayback	criAtomExAcf_GetNumCategoriesPerPlayback	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetNumCategoriesPerPlaybackFromAcfData	criAtomExAcf_GetNumCategoriesPerPlaybackFromAcfData	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetNumDspSettings	criAtomExAcf_GetNumDspSettings	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetNumDspSettingsFromAcfData	criAtomExAcf_GetNumDspSettingsFromAcfData	int	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetNumGlobalAisacs	criAtomExAcf_GetNumGlobalAisacs	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetNumSelectors	criAtomExAcf_GetNumSelectors	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetOutputPortHnByName	criAtomExAcf_GetOutputPortHnByName	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExAcf.cs
+criAtomExAcf_GetSelectorInfoByIndex	criAtomExAcf_GetSelectorInfoByIndex	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetSelectorInfoByName	criAtomExAcf_GetSelectorInfoByName	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_GetSelectorLabelInfo	criAtomExAcf_GetSelectorLabelInfo	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExAcf_SetGlobalLabelToSelectorByIndex	criAtomExAcf_SetGlobalLabelToSelectorByIndex	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExAcf_SetGlobalLabelToSelectorByName	criAtomExAcf_SetGlobalLabelToSelectorByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExAsrRack_ApplyDspBusSnapshot	criAtomExAsrRack_ApplyDspBusSnapshot	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsrRack.cs
+criAtomExAsrRack_AttachDspBusSetting	criAtomExAsrRack_AttachDspBusSetting	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsrRack.cs
+criAtomExAsrRack_Create	criAtomExAsrRack_Create	CriAtomExAsrRackId	CriMw.CriWare.Runtime/CriWare/CriAtomExAsrRack.cs
+criAtomExAsrRack_Destroy	criAtomExAsrRack_Destroy	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsrRack.cs
+criAtomExAsrRack_DetachDspBusSetting	criAtomExAsrRack_DetachDspBusSetting	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsrRack.cs
+criAtomExAsrRack_GetAppliedDspBusSnapshotName	criAtomExAsrRack_GetAppliedDspBusSnapshotName	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExAsrRack.cs
+criAtomExAsrRack_GetNumRenderedSamples	criAtomExAsrRack_GetNumRenderedSamples	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsrRack.cs
+criAtomExAsrRack_GetPerformanceInfo	criAtomExAsrRack_GetPerformanceInfo	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsrRack.cs
+criAtomExAsrRack_ResetPerformanceMonitor	criAtomExAsrRack_ResetPerformanceMonitor	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsrRack.cs
+criAtomExAsrRack_SetAisacControlById	criAtomExAsrRack_SetAisacControlById	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsrRack.cs
+criAtomExAsrRack_SetAisacControlByName	criAtomExAsrRack_SetAisacControlByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsrRack.cs
+criAtomExAsrRack_SetDefaultConfig_ANDROID_Macro	criAtomExAsrRack_SetDefaultConfig_ANDROID_Macro	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsrRack.cs
+criAtomExAsr_AttachBusAnalyzer	criAtomExAsr_AttachBusAnalyzer	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_AttachBusAnalyzerByName	criAtomExAsr_AttachBusAnalyzerByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_DetachBusAnalyzer	criAtomExAsr_DetachBusAnalyzer	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_DetachBusAnalyzerByName	criAtomExAsr_DetachBusAnalyzerByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_EnableBinauralizer	criAtomExAsr_EnableBinauralizer	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_GetBusAnalyzerInfo	criAtomExAsr_GetBusAnalyzerInfo	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_GetBusAnalyzerInfoByName	criAtomExAsr_GetBusAnalyzerInfoByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_GetBusVolumeByName	criAtomExAsr_GetBusVolumeByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_GetEffectParameter	criAtomExAsr_GetEffectParameter	float	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_IsEnabledBinauralizer	criAtomExAsr_IsEnabledBinauralizer	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_PauseOutputVoice	criAtomExAsr_PauseOutputVoice	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_RegisterEffectInterface	criAtomExAsr_RegisterEffectInterface	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_SetBusMatrix	criAtomExAsr_SetBusMatrix	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_SetBusMatrixByName	criAtomExAsr_SetBusMatrixByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_SetBusSendLevel	criAtomExAsr_SetBusSendLevel	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_SetBusSendLevelByName	criAtomExAsr_SetBusSendLevelByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_SetBusVolume	criAtomExAsr_SetBusVolume	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_SetBusVolumeByName	criAtomExAsr_SetBusVolumeByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_SetEffectBypass	criAtomExAsr_SetEffectBypass	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_SetEffectParameter	criAtomExAsr_SetEffectParameter	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_UnregisterEffectInterface	criAtomExAsr_UnregisterEffectInterface	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExAsr_UpdateEffectParameters	criAtomExAsr_UpdateEffectParameters	void	CriMw.CriWare.Runtime/CriWare/CriAtomExAsr.cs
+criAtomExCategory_AttachAisacById	criAtomExCategory_AttachAisacById	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_AttachAisacByName	criAtomExCategory_AttachAisacByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_DetachAisacAllById	criAtomExCategory_DetachAisacAllById	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_DetachAisacAllByName	criAtomExCategory_DetachAisacAllByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_DetachAisacById	criAtomExCategory_DetachAisacById	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_DetachAisacByName	criAtomExCategory_DetachAisacByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_GetAttachedAisacInfoById	criAtomExCategory_GetAttachedAisacInfoById	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_GetAttachedAisacInfoByName	criAtomExCategory_GetAttachedAisacInfoByName	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_GetCurrentAisacControlValueByName	criAtomExCategory_GetCurrentAisacControlValueByName	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_GetNumAttachedAisacsById	criAtomExCategory_GetNumAttachedAisacsById	int	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_GetNumAttachedAisacsByName	criAtomExCategory_GetNumAttachedAisacsByName	int	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_GetNumCuePlayingCountById	criAtomExCategory_GetNumCuePlayingCountById	int	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_GetNumCuePlayingCountByName	criAtomExCategory_GetNumCuePlayingCountByName	int	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_GetReactParameter	criAtomExCategory_GetReactParameter	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_GetReactStatus	criAtomExCategory_GetReactStatus	ReactStatus	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_GetTotalVolumeById	criAtomExCategory_GetTotalVolumeById	float	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_GetTotalVolumeByName	criAtomExCategory_GetTotalVolumeByName	float	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_GetVolumeById	criAtomExCategory_GetVolumeById	float	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_GetVolumeByName	criAtomExCategory_GetVolumeByName	float	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_IsMutedById	criAtomExCategory_IsMutedById	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_IsMutedByName	criAtomExCategory_IsMutedByName	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_IsPausedById	criAtomExCategory_IsPausedById	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_IsPausedByName	criAtomExCategory_IsPausedByName	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_IsSoloedById	criAtomExCategory_IsSoloedById	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_IsSoloedByName	criAtomExCategory_IsSoloedByName	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_MuteById	criAtomExCategory_MuteById	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_MuteByName	criAtomExCategory_MuteByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_PauseById	criAtomExCategory_PauseById	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_PauseByName	criAtomExCategory_PauseByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_ResetAllAisacControlById	criAtomExCategory_ResetAllAisacControlById	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_ResetAllAisacControlByName	criAtomExCategory_ResetAllAisacControlByName	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_SetAisacControlById	criAtomExCategory_SetAisacControlById	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_SetAisacControlByName	criAtomExCategory_SetAisacControlByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_SetFadeInTimeById	criAtomExCategory_SetFadeInTimeById	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_SetFadeInTimeByName	criAtomExCategory_SetFadeInTimeByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_SetFadeOutTimeById	criAtomExCategory_SetFadeOutTimeById	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_SetFadeOutTimeByName	criAtomExCategory_SetFadeOutTimeByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_SetReactParameter	criAtomExCategory_SetReactParameter	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_SetVolumeById	criAtomExCategory_SetVolumeById	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_SetVolumeByName	criAtomExCategory_SetVolumeByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_SoloById	criAtomExCategory_SoloById	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_SoloByName	criAtomExCategory_SoloByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_StopById	criAtomExCategory_StopById	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_StopByName	criAtomExCategory_StopByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_StopWithoutReleaseTimeById	criAtomExCategory_StopWithoutReleaseTimeById	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExCategory_StopWithoutReleaseTimeByName	criAtomExCategory_StopWithoutReleaseTimeByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomExDebug_GetResourcesInfo	criAtomExDebug_GetResourcesInfo	void	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExOutputAnalyzer_AttachDspBusByName	criAtomExOutputAnalyzer_AttachDspBusByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputAnalyzer.cs
+criAtomExOutputAnalyzer_AttachExPlayer	criAtomExOutputAnalyzer_AttachExPlayer	void	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputAnalyzer.cs
+criAtomExOutputAnalyzer_Create	criAtomExOutputAnalyzer_Create	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputAnalyzer.cs
+criAtomExOutputAnalyzer_Destroy	criAtomExOutputAnalyzer_Destroy	void	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputAnalyzer.cs
+criAtomExOutputAnalyzer_DetachDspBusByName	criAtomExOutputAnalyzer_DetachDspBusByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputAnalyzer.cs
+criAtomExOutputAnalyzer_DetachExPlayer	criAtomExOutputAnalyzer_DetachExPlayer	void	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputAnalyzer.cs
+criAtomExOutputAnalyzer_ExecuteQueuedPcmCapturerCallbacks	criAtomExOutputAnalyzer_ExecuteQueuedPcmCapturerCallbacks	void	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputAnalyzer.cs
+criAtomExOutputAnalyzer_GetPcmData	criAtomExOutputAnalyzer_GetPcmData	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputAnalyzer.cs
+criAtomExOutputAnalyzer_GetRms	criAtomExOutputAnalyzer_GetRms	float	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputAnalyzer.cs
+criAtomExOutputAnalyzer_GetSpectrumLevels	criAtomExOutputAnalyzer_GetSpectrumLevels	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputAnalyzer.cs
+criAtomExOutputPort_CalculateWorkSize	criAtomExOutputPort_CalculateWorkSize	Int32	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputPort.cs
+criAtomExOutputPort_Create	criAtomExOutputPort_Create	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputPort.cs
+criAtomExOutputPort_Destroy	criAtomExOutputPort_Destroy	void	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputPort.cs
+criAtomExOutputPort_IsDestroyable	criAtomExOutputPort_IsDestroyable	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputPort.cs
+criAtomExOutputPort_SetAsrRackId	criAtomExOutputPort_SetAsrRackId	void	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputPort.cs
+criAtomExOutputPort_SetMonauralMix	criAtomExOutputPort_SetMonauralMix	void	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputPort.cs
+criAtomExOutputPort_SetVibrationChannelLevel	criAtomExOutputPort_SetVibrationChannelLevel	void	CriMw.CriWare.Runtime/CriWare/CriAtomExOutputPort.cs
+criAtomExPlayback_GetAisacControlById	criAtomExPlayback_GetAisacControlById	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExPlayback_GetAisacControlByName	criAtomExPlayback_GetAisacControlByName	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExPlayback_GetAudioSyncedTimeScale	criAtomExPlayback_GetAudioSyncedTimeScale	float	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_GetBeatSyncInfo	criAtomExPlayback_GetBeatSyncInfo	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_GetCurrentBlockIndex	criAtomExPlayback_GetCurrentBlockIndex	int	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_GetFormatInfo	criAtomExPlayback_GetFormatInfo	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_GetNumPlayedSamples	criAtomExPlayback_GetNumPlayedSamples	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_GetParameterFloat32	criAtomExPlayback_GetParameterFloat32	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExPlayback_GetParameterSint32	criAtomExPlayback_GetParameterSint32	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExPlayback_GetParameterUint32	criAtomExPlayback_GetParameterUint32	int	CriMw.CriWare.Runtime/Official/Scripts/DebugApi/CriAtomDebug.cs
+criAtomExPlayback_GetPlaybackTrackInfo	criAtomExPlayback_GetPlaybackTrackInfo	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_GetSequencePosition	criAtomExPlayback_GetSequencePosition	long	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_GetStatus	criAtomExPlayback_GetStatus	Status	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_GetTime	criAtomExPlayback_GetTime	long	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_GetTimeAndScaleSyncedWithAudio	criAtomExPlayback_GetTimeAndScaleSyncedWithAudio	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_GetTimeSyncedWithAudio	criAtomExPlayback_GetTimeSyncedWithAudio	long	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_IsPaused	criAtomExPlayback_IsPaused	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_Pause	criAtomExPlayback_Pause	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_Resume	criAtomExPlayback_Resume	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_SetBeatSyncOffset	criAtomExPlayback_SetBeatSyncOffset	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_SetNextBlockIndex	criAtomExPlayback_SetNextBlockIndex	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_Stop	criAtomExPlayback_Stop	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayback_StopWithoutReleaseTime	criAtomExPlayback_StopWithoutReleaseTime	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayback.cs
+criAtomExPlayerParameter_RemoveParameter	criAtomExPlayerParameter_RemoveParameter	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_AddOutputPort	criAtomExPlayer_AddOutputPort	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_AddPreferredOutputPort	criAtomExPlayer_AddPreferredOutputPort	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_AttachAisac	criAtomExPlayer_AttachAisac	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_AttachFader	criAtomExPlayer_AttachFader	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_AttachTween	criAtomExPlayer_AttachTween	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_ClearOutputPorts	criAtomExPlayer_ClearOutputPorts	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_ClearPreferredOutputPorts	criAtomExPlayer_ClearPreferredOutputPorts	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_ClearSelectorLabels	criAtomExPlayer_ClearSelectorLabels	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_Create	criAtomExPlayer_Create	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_Destroy	criAtomExPlayer_Destroy	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_DetachAisac	criAtomExPlayer_DetachAisac	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_DetachFader	criAtomExPlayer_DetachFader	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_DetachTween	criAtomExPlayer_DetachTween	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_DetachTweenAll	criAtomExPlayer_DetachTweenAll	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_GetAttachedAisacInfo	criAtomExPlayer_GetAttachedAisacInfo	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_GetBusSendLevelByName	criAtomExPlayer_GetBusSendLevelByName	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_GetBusSendLevelOffsetByName	criAtomExPlayer_GetBusSendLevelOffsetByName	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_GetParameterFloat32	criAtomExPlayer_GetParameterFloat32	float	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_GetParameterSint32	criAtomExPlayer_GetParameterSint32	int	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_GetParameterUint32	criAtomExPlayer_GetParameterUint32	uint	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_GetPlayerParameter	criAtomExPlayer_GetPlayerParameter	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_GetStatus	criAtomExPlayer_GetStatus	Status	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_GetTime	criAtomExPlayer_GetTime	long	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_IsFading	criAtomExPlayer_IsFading	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_IsPaused	criAtomExPlayer_IsPaused	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_LimitLoopCount	criAtomExPlayer_LimitLoopCount	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_Pause	criAtomExPlayer_Pause	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_Prepare	criAtomExPlayer_Prepare	uint	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_RemoveOutputPort	criAtomExPlayer_RemoveOutputPort	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_RemovePreferredOutputPort	criAtomExPlayer_RemovePreferredOutputPort	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_RemovePreferredOutputPortByName	criAtomExPlayer_RemovePreferredOutputPortByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_ResetFaderParameters	criAtomExPlayer_ResetFaderParameters	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_ResetParameters	criAtomExPlayer_ResetParameters	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_Resume	criAtomExPlayer_Resume	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_Set3dListenerHn	criAtomExPlayer_Set3dListenerHn	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_Set3dSourceHn	criAtomExPlayer_Set3dSourceHn	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetAisacControlById	criAtomExPlayer_SetAisacControlById	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetAisacControlByName	criAtomExPlayer_SetAisacControlByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetAsrRackId	criAtomExPlayer_SetAsrRackId	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetBandpassFilterParameters	criAtomExPlayer_SetBandpassFilterParameters	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetBiquadFilterParameters	criAtomExPlayer_SetBiquadFilterParameters	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetBusSendLevel	criAtomExPlayer_SetBusSendLevel	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetBusSendLevelByName	criAtomExPlayer_SetBusSendLevelByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetBusSendLevelOffset	criAtomExPlayer_SetBusSendLevelOffset	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetBusSendLevelOffsetByName	criAtomExPlayer_SetBusSendLevelOffsetByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetCategoryById	criAtomExPlayer_SetCategoryById	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetCategoryByName	criAtomExPlayer_SetCategoryByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetContentId	criAtomExPlayer_SetContentId	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetCueId	criAtomExPlayer_SetCueId	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetCueIndex	criAtomExPlayer_SetCueIndex	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetCueName	criAtomExPlayer_SetCueName	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetCuePriority	criAtomExPlayer_SetCuePriority	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetData	criAtomExPlayer_SetData	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetDspParameter	criAtomExPlayer_SetDspParameter	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetEnvelopeAttackCurve	criAtomExPlayer_SetEnvelopeAttackCurve	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetEnvelopeAttackTime	criAtomExPlayer_SetEnvelopeAttackTime	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetEnvelopeDecayCurve	criAtomExPlayer_SetEnvelopeDecayCurve	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetEnvelopeDecayTime	criAtomExPlayer_SetEnvelopeDecayTime	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetEnvelopeHoldTime	criAtomExPlayer_SetEnvelopeHoldTime	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetEnvelopeReleaseCurve	criAtomExPlayer_SetEnvelopeReleaseCurve	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetEnvelopeReleaseTime	criAtomExPlayer_SetEnvelopeReleaseTime	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetEnvelopeSustainLevel	criAtomExPlayer_SetEnvelopeSustainLevel	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetFadeInStartOffset	criAtomExPlayer_SetFadeInStartOffset	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetFadeInTime	criAtomExPlayer_SetFadeInTime	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetFadeOutEndDelay	criAtomExPlayer_SetFadeOutEndDelay	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetFadeOutTime	criAtomExPlayer_SetFadeOutTime	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetFile	criAtomExPlayer_SetFile	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetFirstBlockIndex	criAtomExPlayer_SetFirstBlockIndex	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetFormat	criAtomExPlayer_SetFormat	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetGroupNumber	criAtomExPlayer_SetGroupNumber	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetNumChannels	criAtomExPlayer_SetNumChannels	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetPan3dAngle	criAtomExPlayer_SetPan3dAngle	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetPan3dInteriorDistance	criAtomExPlayer_SetPan3dInteriorDistance	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetPan3dVolume	criAtomExPlayer_SetPan3dVolume	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetPanType	criAtomExPlayer_SetPanType	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetPitch	criAtomExPlayer_SetPitch	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetPlaybackRatio	criAtomExPlayer_SetPlaybackRatio	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetPreDelayTime	criAtomExPlayer_SetPreDelayTime	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetRandomSeed	criAtomExPlayer_SetRandomSeed	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetSamplingRate	criAtomExPlayer_SetSamplingRate	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetScheduleTime	criAtomExPlayer_SetScheduleTime	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetSelectorLabel	criAtomExPlayer_SetSelectorLabel	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetSendLevel	criAtomExPlayer_SetSendLevel	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetSequencePrepareTime	criAtomExPlayer_SetSequencePrepareTime	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetSoundRendererType	criAtomExPlayer_SetSoundRendererType	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetStartTime	criAtomExPlayer_SetStartTime	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetVoiceControlMethod	criAtomExPlayer_SetVoiceControlMethod	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetVoicePoolIdentifier	criAtomExPlayer_SetVoicePoolIdentifier	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetVoicePriority	criAtomExPlayer_SetVoicePriority	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_SetVolume	criAtomExPlayer_SetVolume	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_Start	criAtomExPlayer_Start	uint	Assembly-CSharp/CP.CRI/CriAtomExPlayerExtentions.cs
+criAtomExPlayer_Stop	criAtomExPlayer_Stop	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_StopWithoutReleaseTime	criAtomExPlayer_StopWithoutReleaseTime	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_UnsetCategory	criAtomExPlayer_UnsetCategory	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_UnsetSelectorLabel	criAtomExPlayer_UnsetSelectorLabel	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_Update	criAtomExPlayer_Update	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExPlayer_UpdateAll	criAtomExPlayer_UpdateAll	void	CriMw.CriWare.Runtime/CriWare/CriAtomExPlayer.cs
+criAtomExSoundObject_AddPlayer	criAtomExSoundObject_AddPlayer	void	CriMw.CriWare.Runtime/CriWare/CriAtomExSoundObject.cs
+criAtomExSoundObject_Create	criAtomExSoundObject_Create	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExSoundObject.cs
+criAtomExSoundObject_DeleteAllPlayers	criAtomExSoundObject_DeleteAllPlayers	void	CriMw.CriWare.Runtime/CriWare/CriAtomExSoundObject.cs
+criAtomExSoundObject_DeletePlayer	criAtomExSoundObject_DeletePlayer	void	CriMw.CriWare.Runtime/CriWare/CriAtomExSoundObject.cs
+criAtomExSoundObject_Destroy	criAtomExSoundObject_Destroy	void	CriMw.CriWare.Runtime/CriWare/CriAtomExSoundObject.cs
+criAtomExTween_Create	criAtomExTween_Create	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExTween.cs
+criAtomExTween_Destroy	criAtomExTween_Destroy	void	CriMw.CriWare.Runtime/CriWare/CriAtomExTween.cs
+criAtomExTween_GetValue	criAtomExTween_GetValue	Single	CriMw.CriWare.Runtime/CriWare/CriAtomExTween.cs
+criAtomExTween_IsActive	criAtomExTween_IsActive	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExTween.cs
+criAtomExTween_MoveFrom	criAtomExTween_MoveFrom	void	CriMw.CriWare.Runtime/CriWare/CriAtomExTween.cs
+criAtomExTween_MoveTo	criAtomExTween_MoveTo	void	CriMw.CriWare.Runtime/CriWare/CriAtomExTween.cs
+criAtomExTween_Reset	criAtomExTween_Reset	void	CriMw.CriWare.Runtime/CriWare/CriAtomExTween.cs
+criAtomExTween_Stop	criAtomExTween_Stop	void	CriMw.CriWare.Runtime/CriWare/CriAtomExTween.cs
+criAtomExVoicePool_AllocateRawPcmVoicePool	criAtomExVoicePool_AllocateRawPcmVoicePool	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExRawPcmVoicePool.cs
+criAtomExVoicePool_AllocateStandardVoicePool	criAtomExVoicePool_AllocateStandardVoicePool	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExStandardVoicePool.cs
+criAtomExVoicePool_AllocateWaveVoicePool	criAtomExVoicePool_AllocateWaveVoicePool	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExVoicePool.cs
+criAtomExVoicePool_AttachDspPitchShifter	criAtomExVoicePool_AttachDspPitchShifter	void	CriMw.CriWare.Runtime/CriWare/CriAtomExVoicePool.cs
+criAtomExVoicePool_AttachDspTimeStretch	criAtomExVoicePool_AttachDspTimeStretch	void	CriMw.CriWare.Runtime/CriWare/CriAtomExVoicePool.cs
+criAtomExVoicePool_DetachDsp	criAtomExVoicePool_DetachDsp	void	CriMw.CriWare.Runtime/CriWare/CriAtomExVoicePool.cs
+criAtomExVoicePool_Free	criAtomExVoicePool_Free	void	CriMw.CriWare.Runtime/CriWare/CriAtomExVoicePool.cs
+criAtomExVoicePool_GetNumUsedVoices	criAtomExVoicePool_GetNumUsedVoices	void	CriMw.CriWare.Runtime/CriWare/CriAtomExVoicePool.cs
+criAtomEx_ApplyDspBusSnapshot	criAtomEx_ApplyDspBusSnapshot	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_AttachDspBusSetting	criAtomEx_AttachDspBusSetting	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_ControlVirtualSpeakerSetting	criAtomEx_ControlVirtualSpeakerSetting	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_DetachDspBusSetting	criAtomEx_DetachDspBusSetting	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_EnableBusSendOffsetWhenLevelNotExist	criAtomEx_EnableBusSendOffsetWhenLevelNotExist	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_GetAppliedDspBusSnapshotName	criAtomEx_GetAppliedDspBusSnapshotName	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_GetGameVariableById	criAtomEx_GetGameVariableById	float	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_GetGameVariableByName	criAtomEx_GetGameVariableByName	float	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_GetGameVariableInfo	criAtomEx_GetGameVariableInfo	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_GetNumGameVariables	criAtomEx_GetNumGameVariables	int	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_Lock	criAtomEx_Lock	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_PauseTimer	criAtomEx_PauseTimer	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_RegisterAcfData	criAtomEx_RegisterAcfData	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_RegisterAcfFile	criAtomEx_RegisterAcfFile	bool	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_SetGameVariableById	criAtomEx_SetGameVariableById	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_SetGameVariableByName	criAtomEx_SetGameVariableByName	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_SetRandomSeed	criAtomEx_SetRandomSeed	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_SetSpeakerAngleArray	criAtomEx_SetSpeakerAngleArray	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_SetVirtualSpeakerAngleArray	criAtomEx_SetVirtualSpeakerAngleArray	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_Unlock	criAtomEx_Unlock	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomEx_UnregisterAcf	criAtomEx_UnregisterAcf	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtomLatencyEstimator_Finalize_ANDROID	criAtomLatencyEstimator_Finalize_ANDROID	void	CriMw.CriWare.Runtime/CriWare/CriAtomExLatencyEstimator.cs
+criAtomLatencyEstimator_GetCurrentInfo_ANDROID	criAtomLatencyEstimator_GetCurrentInfo_ANDROID	EstimatorInfo	CriMw.CriWare.Runtime/CriWare/CriAtomExLatencyEstimator.cs
+criAtomLatencyEstimator_Initialize_ANDROID	criAtomLatencyEstimator_Initialize_ANDROID	void	CriMw.CriWare.Runtime/CriWare/CriAtomExLatencyEstimator.cs
+criAtomMicUnity_Finalize	criAtomMicUnity_Finalize	void	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMicUnity_Initialize	criAtomMicUnity_Initialize	void	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_AttachEffect	criAtomMic_AttachEffect	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_CalculateWorkSizeForEffect	criAtomMic_CalculateWorkSizeForEffect	int	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_Create	criAtomMic_Create	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_Destroy	criAtomMic_Destroy	void	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_DetachEffect	criAtomMic_DetachEffect	void	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_GetDefaultDevice	criAtomMic_GetDefaultDevice	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_GetDevice	criAtomMic_GetDevice	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_GetEffectInstance	criAtomMic_GetEffectInstance	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_GetEffectParameter	criAtomMic_GetEffectParameter	float	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_GetNumBufferedSamples	criAtomMic_GetNumBufferedSamples	uint	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_GetNumChannels	criAtomMic_GetNumChannels	int	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_GetNumDevices	criAtomMic_GetNumDevices	int	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_GetOutputReadStream	criAtomMic_GetOutputReadStream	IntPtr	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_GetSamplingRate	criAtomMic_GetSamplingRate	int	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_IsAvailable	criAtomMic_IsAvailable	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_IsFormatSupported	criAtomMic_IsFormatSupported	bool	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_ReadData	criAtomMic_ReadData	uint	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_SetEffectBypass	criAtomMic_SetEffectBypass	void	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_SetEffectParameter	criAtomMic_SetEffectParameter	void	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_SetOutputWriteStream	criAtomMic_SetOutputWriteStream	void	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_Start	criAtomMic_Start	void	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_Stop	criAtomMic_Stop	void	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtomMic_UpdateEffectParameters	criAtomMic_UpdateEffectParameters	void	CriMw.CriWare.Runtime/CriWare/CriAtomExMic.cs
+criAtom_EnableSlLatencyCheck_ANDROID	criAtom_EnableSlLatencyCheck_ANDROID	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtom_GetPerformanceInfo	criAtom_GetPerformanceInfo	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtom_GetSlBufferConsumptionLatency_ANDROID	criAtom_GetSlBufferConsumptionLatency_ANDROID	int	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criAtom_ResetPerformanceMonitor	criAtom_ResetPerformanceMonitor	void	CriMw.CriWare.Runtime/CriWare/CriAtomEx.cs
+criErr_ConvertIdToMessage	criErr_ConvertIdToMessage	IntPtr	CriMw.CriWare.Runtime/CriWare/CriErrorNotifier.cs
+criErr_SetCallback	criErr_SetCallback	void	CriMw.CriWare.Runtime/CriWare/CriErrorNotifier.cs
+criFsBinder_BindCpk	criFsBinder_BindCpk	uint	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsBinder_BindDirectory	criFsBinder_BindDirectory	uint	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsBinder_BindFile	criFsBinder_BindFile	uint	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsBinder_BindFileSection	criFsBinder_BindFileSection	uint	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsBinder_Create	criFsBinder_Create	uint	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsBinder_Destroy	criFsBinder_Destroy	uint	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsBinder_GetContentsFileInfo	criFsBinder_GetContentsFileInfo	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsBinder_GetContentsFileInfoById	criFsBinder_GetContentsFileInfoById	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsBinder_GetContentsFileInfoByIndex	criFsBinder_GetContentsFileInfoByIndex	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsBinder_GetFileSize	criFsBinder_GetFileSize	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsBinder_GetFileSizeById	criFsBinder_GetFileSizeById	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsBinder_GetStatus	criFsBinder_GetStatus	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsBinder_SetPriority	criFsBinder_SetPriority	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsBinder_Unbind	criFsBinder_Unbind	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsInstaller_Copy	criFsInstaller_Copy	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsInstaller_Create	criFsInstaller_Create	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsInstaller_Destroy	criFsInstaller_Destroy	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsInstaller_ExecuteMain	criFsInstaller_ExecuteMain	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsInstaller_GetProgress	criFsInstaller_GetProgress	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsInstaller_GetStatus	criFsInstaller_GetStatus	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsInstaller_Stop	criFsInstaller_Stop	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsLoader_Create	criFsLoader_Create	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsLoader_DecompressData	criFsLoader_DecompressData	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsLoader_Destroy	criFsLoader_Destroy	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsLoader_GetRetryCount	criFsLoader_GetRetryCount	UInt32	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsLoader_GetStatus	criFsLoader_GetStatus	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsLoader_Load	criFsLoader_Load	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsLoader_LoadById	criFsLoader_LoadById	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsLoader_LoadWithoutDecompression	criFsLoader_LoadWithoutDecompression	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsLoader_LoadWithoutDecompressionById	criFsLoader_LoadWithoutDecompressionById	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsLoader_SetReadUnitSize	criFsLoader_SetReadUnitSize	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsLoader_Stop	criFsLoader_Stop	int	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsUnity_SetConfigAdditionalParameters_ANDROID	criFsUnity_SetConfigAdditionalParameters_ANDROID	void	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsUnity_SetDataDecompressionThreadPriority_ANDROID	criFsUnity_SetDataDecompressionThreadPriority_ANDROID	void	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsUnity_SetMemoryFileSystemThreadPriority_ANDROID	criFsUnity_SetMemoryFileSystemThreadPriority_ANDROID	void	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFsWebInstaller_Copy	criFsWebInstaller_Copy	int	CriMw.CriWare.Runtime/CriWare/CriFsWebInstaller.cs
+criFsWebInstaller_Create	criFsWebInstaller_Create	int	CriMw.CriWare.Runtime/CriWare/CriFsWebInstaller.cs
+criFsWebInstaller_Destroy	criFsWebInstaller_Destroy	int	CriMw.CriWare.Runtime/CriWare/CriFsWebInstaller.cs
+criFsWebInstaller_ExecuteMain	criFsWebInstaller_ExecuteMain	int	CriMw.CriWare.Runtime/CriWare/CriFsWebInstaller.cs
+criFsWebInstaller_Finalize	criFsWebInstaller_Finalize	int	CriMw.CriWare.Runtime/CriWare/CriFsWebInstaller.cs
+criFsWebInstaller_GetCRC32	criFsWebInstaller_GetCRC32	int	CriMw.CriWare.Runtime/CriWare/CriFsWebInstaller.cs
+criFsWebInstaller_GetStatusInfo	criFsWebInstaller_GetStatusInfo	int	CriMw.CriWare.Runtime/CriWare/CriFsWebInstaller.cs
+criFsWebInstaller_Initialize	criFsWebInstaller_Initialize	int	CriMw.CriWare.Runtime/CriWare/CriFsWebInstaller.cs
+criFsWebInstaller_SetRequestHeader	criFsWebInstaller_SetRequestHeader	int	CriMw.CriWare.Runtime/CriWare/CriFsWebInstaller.cs
+criFsWebInstaller_Stop	criFsWebInstaller_Stop	int	CriMw.CriWare.Runtime/CriWare/CriFsWebInstaller.cs
+criFs_GetNumBinds	criFs_GetNumBinds	Int32	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFs_GetNumOpenedFiles	criFs_GetNumOpenedFiles	Int32	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFs_GetNumUsedBinders	criFs_GetNumUsedBinders	Int32	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFs_GetNumUsedGroupLoaders	criFs_GetNumUsedGroupLoaders	Int32	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFs_GetNumUsedInstallers	criFs_GetNumUsedInstallers	Int32	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFs_GetNumUsedLoaders	criFs_GetNumUsedLoaders	Int32	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFs_GetNumUsedStdioHandles	criFs_GetNumUsedStdioHandles	Int32	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criFs_SetReadDeviceEnabled	criFs_SetReadDeviceEnabled	Int32	CriMw.CriWare.Runtime/CriWare/CriFs.cs
+criHcaDecoderUnity_Create	criHcaDecoderUnity_Create	IntPtr	CriMw.CriWare.Runtime/CriHcaDecoder.cs
+criHcaDecoderUnity_DecodeHcaToInterleavedPcm	criHcaDecoderUnity_DecodeHcaToInterleavedPcm	void	CriMw.CriWare.Runtime/CriHcaDecoder.cs
+criHcaDecoderUnity_DecodeHcaToPcm	criHcaDecoderUnity_DecodeHcaToPcm	void	CriMw.CriWare.Runtime/CriHcaDecoder.cs
+criHcaDecoderUnity_Destroy	criHcaDecoderUnity_Destroy	void	CriMw.CriWare.Runtime/CriHcaDecoder.cs
+criHcaDecoderUnity_Finalize	criHcaDecoderUnity_Finalize	void	CriMw.CriWare.Runtime/CriHcaDecoder.cs
+criHcaDecoderUnity_Initialize	criHcaDecoderUnity_Initialize	void	CriMw.CriWare.Runtime/CriHcaDecoder.cs
+criHcaDecoderUnity_Reset	criHcaDecoderUnity_Reset	void	CriMw.CriWare.Runtime/CriHcaDecoder.cs
+criManaUnityPlayer_GetAtomExPlayerByTrackId	criManaUnityPlayer_GetAtomExPlayerByTrackId	IntPtr	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs
+criManaUnityPlayer_MediaCodecAttachTexture_ANDROID	criManaUnityPlayer_MediaCodecAttachTexture_ANDROID	bool	CriMw.CriWare.Runtime/CriWare.CriMana.Detail/RendererResourceAndroidH264Rgb.cs
+criManaUnityPlayer_MediaCodecDetachTexture_ANDROID	criManaUnityPlayer_MediaCodecDetachTexture_ANDROID	void	CriMw.CriWare.Runtime/CriWare.CriMana.Detail/RendererResourceAndroidH264Rgb.cs
+criManaUnity_EnableSwitchTextureSampleColorGLES30_ANDROID	criManaUnity_EnableSwitchTextureSampleColorGLES30_ANDROID	void	CriMw.CriWare.Runtime/Official/Scripts/CriMana/CriMana.cs
+criManaUnity_IsBufferOutputForH264Enabled_ANDROID	criManaUnity_IsBufferOutputForH264Enabled_ANDROID	bool	CriMw.CriWare.Runtime/Official/Scripts/CriMana/CriMana.cs
+criManaUnity_IsMediaCodecSupported_ANDROID	criManaUnity_IsMediaCodecSupported_ANDROID	bool	CriMw.CriWare.Runtime/CriWare.CriMana.Detail/RendererResourceAndroidH264Rgb.cs
+criManaUnity_MediaCodecCreateTexture_ANDROID	criManaUnity_MediaCodecCreateTexture_ANDROID	uint	CriMw.CriWare.Runtime/CriWare.CriMana.Detail/RendererResourceAndroidH264Rgb.cs
+criManaUnity_MediaCodecDeleteTexture_ANDROID	criManaUnity_MediaCodecDeleteTexture_ANDROID	void	CriMw.CriWare.Runtime/CriWare.CriMana.Detail/RendererResourceAndroidH264Rgb.cs
+criManaUnity_SetConfigAdditionalParameters_ANDROID	criManaUnity_SetConfigAdditionalParameters_ANDROID	void	CriMw.CriWare.Runtime/Official/Scripts/CriMana/CriMana.cs
+criManaUnity_SetDecodeThreadPriority_ANDROID	criManaUnity_SetDecodeThreadPriority_ANDROID	void	CriMw.CriWare.Runtime/Official/Scripts/CriMana/CriMana.cs
+criManaUnity_ShouldSwitchTextureSampleColorToRedGLES30_ANDROID	criManaUnity_ShouldSwitchTextureSampleColorToRedGLES30_ANDROID	bool	CriMw.CriWare.Runtime/Official/Scripts/CriMana/CriMana.cs
+criMana_IsStreamerManagerUsed	criMana_IsStreamerManagerUsed	bool	CriMw.CriWare.Runtime/Official/Scripts/CriMana/CriMana.cs
+criMana_UseStreamerManager	criMana_UseStreamerManager	void	CriMw.CriWare.Runtime/Official/Scripts/CriMana/CriMana.cs
+criWareUnity_GetRenderEventFunc	criWareUnity_GetRenderEventFunc	IntPtr	CriMw.CriWare.Runtime/CriWare.CriMana/Player.cs
+criWareUnity_SetRenderingEventOffsetForMana	criWareUnity_SetRenderingEventOffsetForMana	void	CriMw.CriWare.Runtime/Official/Scripts/CriWare.cs

@@ -8,6 +8,8 @@ namespace ReSekai
 	/// <summary>
 	/// Free 3D camera. Mouse + WASD/QE on desktop; on touch screens every finger gets one role when it lands
 	/// (left half = move stick, right half = look, second look finger = zoom), so moving and looking work together.
+	/// A gamepad (ReSekaiGamepad): left stick moves, right stick looks, triggers rise and sink, RB + right stick zooms
+	/// and rolls; its moves are eased in and out so they start and stop like a camera operator's.
 	/// </summary>
 	// SekaiMV runs it after everything else that places the MV camera in LateUpdate (the MV timeline has animated it then).
 	[DefaultExecutionOrder(ReSekaiPlayerApp.FreeCameraOrder)]
@@ -54,6 +56,15 @@ namespace ReSekai
 
 		/// <summary>The picture is shown mirrored: dragging and sideways moves are swapped back so they follow the hand.</summary>
 		public bool Mirrored { get; set; }
+
+		/// <summary>Gamepad moves at 2.5 times the speed (the left stick's click switches it).</summary>
+		public bool GamepadFast { get; set; }
+
+		private const float PadEaseSeconds = 0.09f;
+		private const float PadYawDegreesPerSecond = 120f;
+		private const float PadPitchDegreesPerSecond = 85f;
+		private Vector2 padMove, padLook;
+		private float padVertical;
 
 		/// <summary>The camera path drives the pose.</summary>
 		public bool DrivenByReplayPath { get; set; }
@@ -118,11 +129,48 @@ namespace ReSekai
 			new Preset { Key = "right", Label = "右侧", Position = new Vector3(8.5f, 3f, -7.5f), LookAt = new Vector3(0f, 2f, 0f), Fov = 48f },
 		};
 
-		/// <summary>The presets are laid out for a stage seen from -z; they turn to the content's front (<see cref="ReSekaiPlayerApp.FrontYaw"/>).</summary>
+		/// <summary>The field of view a fresh free camera has, and what the 视野 slider's reset returns to (the 正面 preset's).</summary>
+		public const float DefaultFieldOfView = 50f;
+
+		private const string RememberedFovPref = "FREECAM_FOV";
+		/// <summary>NaN until first read: dev builds throw on PlayerPrefs in static initializers.</summary>
+		private static float rememberedFov = float.NaN;
+
+		/// <summary>
+		/// The field of view the user last chose with the 视野 slider, kept across runs; 0 when none was chosen (or it was
+		/// reset), and the presets keep their own. Only the slider and its reset set it. Presets use it; taking over from
+		/// the content's own camera keeps that camera's, keyframes keep theirs, and zooming (wheel, pinch, RB + stick)
+		/// changes the current field of view only. Set while a slider is dragged: kept in memory and in PlayerPrefs, written
+		/// to disk by the caller once the drag is over (no PlayerPrefs.Save per frame).
+		/// </summary>
+		public static float RememberedFieldOfView
+		{
+			get
+			{
+				if (float.IsNaN(rememberedFov))
+				{
+					float saved = PlayerPrefs.GetFloat(RememberedFovPref, 0f);
+					rememberedFov = saved > 0f ? Mathf.Clamp(saved, 10f, 110f) : 0f;
+				}
+				return rememberedFov;
+			}
+			set
+			{
+				rememberedFov = value > 0f ? Mathf.Clamp(value, 10f, 110f) : 0f;
+				if (rememberedFov > 0f) PlayerPrefs.SetFloat(RememberedFovPref, rememberedFov);
+				else PlayerPrefs.DeleteKey(RememberedFovPref);
+			}
+		}
+
+		/// <summary>
+		/// The presets are laid out for a stage seen from -z; they turn to the content's front (<see cref="ReSekaiPlayerApp.FrontYaw"/>).
+		/// A field of view the user chose with the slider (<see cref="RememberedFieldOfView"/>) replaces the preset's own.
+		/// </summary>
 		public void ApplyPreset(Preset preset)
 		{
 			Quaternion front = Quaternion.Euler(0f, ReSekaiPlayerApp.FrontYaw, 0f);
-			ApplyPreset(front * preset.Position, front * preset.LookAt, preset.Fov);
+			float remembered = RememberedFieldOfView;
+			ApplyPreset(front * preset.Position, front * preset.LookAt, remembered > 0f ? remembered : preset.Fov);
 		}
 
 		public void ApplyPreset(Vector3 position, Vector3 lookAt, float fov)
@@ -207,6 +255,8 @@ namespace ReSekai
 			{
 				isDraggingMouse = false;
 				stickFinger = lookFinger = zoomFinger = -1;
+				padMove = padLook = Vector2.zero;
+				padVertical = 0f;
 				return;
 			}
 			// Viewing is independent of playback: pausing or slow motion must not freeze the camera.
@@ -214,6 +264,7 @@ namespace ReSekai
 			Vector3 move = new Vector3(0f, HoldVertical, 0f);
 			HandleKeyboardAndMouse(ref move);
 			HandleTouch(ref move);
+			HandleGamepad(ref move, dt);
 			if (Mirrored) move.x = -move.x;
 			// Tracking places the camera itself: sideways goes round the performer, forward comes closer, up and down rise and sink.
 			if (TrackCharacterIndex >= 0)
@@ -226,6 +277,7 @@ namespace ReSekai
 				float speed = MoveSpeed;
 				if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) speed *= 2.5f;
 				if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) speed *= 0.35f;
+				if (GamepadFast) speed *= 2.5f;
 				Quaternion rot = Quaternion.Euler(Pitch, Yaw, 0f);
 				Position += (rot * new Vector3(move.x, 0f, move.z) + Vector3.up * move.y) * (speed * dt);
 			}
@@ -251,7 +303,7 @@ namespace ReSekai
 		private void UpdateTracking()
 		{
 			if (controller == null || TrackCharacterIndex >= controller.CharacterCount) return;
-			Sekai.Core.CharacterModel ch = controller.GetCharacterAtIndex(TrackCharacterIndex);
+			Sekai.Core.CharacterModel ch = controller.ModelToFollow(TrackCharacterIndex);
 			if (ch == null || !ch.gameObject.activeInHierarchy) return;
 			Vector3 hip = ch.Hip != null ? ch.Hip.transform.position : ch.transform.position + Vector3.up;
 			float dt = Time.deltaTime;
@@ -282,6 +334,7 @@ namespace ReSekai
 			float rate = Mathf.Clamp(MoveSpeed / 5f, 0.3f, 3f);
 			if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) rate *= 2f;
 			if (Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl)) rate *= 0.35f;
+			if (GamepadFast) rate *= 2f;
 			float basePitch = TrackViewPitch[(int)TrackViewMode];
 			trackOrbitYaw = NormalizeAngle(trackOrbitYaw - move.x * 70f * rate * dt);
 			trackOrbitPitch = Mathf.Clamp(trackOrbitPitch + move.y * 40f * rate * dt, -30f - basePitch, 85f - basePitch);
@@ -292,7 +345,7 @@ namespace ReSekai
 		{
 			if (LockOnCharacterIndex < 0 || controller == null) return;
 			if (LockOnCharacterIndex >= controller.CharacterCount) return;
-			Sekai.Core.CharacterModel ch = controller.GetCharacterAtIndex(LockOnCharacterIndex);
+			Sekai.Core.CharacterModel ch = controller.ModelToFollow(LockOnCharacterIndex);
 			if (ch == null || !ch.gameObject.activeInHierarchy) return;
 			Vector3 aim = ch.HeadJoint != null ? ch.HeadJoint.transform.position : ch.transform.position + Vector3.up * 1.4f;
 			LookAtPoint(aim);
@@ -317,6 +370,52 @@ namespace ReSekai
 			float degrees = LookDegreesPerScreenHeight * Mathf.Clamp(FieldOfView / 50f, 0.3f, 1.5f) / Mathf.Max(1, Screen.height);
 			Yaw += deltaPixels.x * degrees;
 			Pitch = Mathf.Clamp(Pitch - deltaPixels.y * degrees, -85f, 85f);
+		}
+
+		/// <summary>
+		/// The sticks and triggers, eased over about a tenth of a second (a recorded keyframe path then starts and stops
+		/// smoothly too). Looking turns by degrees per second, finer when zoomed in, like the mouse.
+		/// </summary>
+		private void HandleGamepad(ref Vector3 move, float dt)
+		{
+			float k = 1f - Mathf.Exp(-dt / PadEaseSeconds);
+			padMove = Settle(Vector2.Lerp(padMove, ReSekaiGamepad.Move, k));
+			padLook = Settle(Vector2.Lerp(padLook, ReSekaiGamepad.Look, k));
+			padVertical = Mathf.Lerp(padVertical, ReSekaiGamepad.Vertical, k);
+			if (Mathf.Abs(padVertical) < 0.002f) padVertical = 0f;
+			move.x += padMove.x;
+			move.z += padMove.y;
+			move.y += padVertical;
+			if (padLook != Vector2.zero)
+			{
+				float fine = Mathf.Clamp(FieldOfView / 50f, 0.3f, 1.5f);
+				LookDegrees(new Vector2(padLook.x * PadYawDegreesPerSecond, padLook.y * PadPitchDegreesPerSecond) * (fine * dt));
+			}
+			Vector2 zoomRoll = ReSekaiGamepad.ZoomRoll;
+			if (zoomRoll != Vector2.zero)
+			{
+				if (TrackCharacterIndex >= 0) TrackDistance = Mathf.Clamp(TrackDistance * Mathf.Exp(-zoomRoll.y * 1.2f * dt), MinTrackDistance, MaxTrackDistance);
+				else FieldOfView = Mathf.Clamp(FieldOfView - zoomRoll.y * 35f * dt, 10f, 110f);
+				Roll = NormalizeAngle(Roll + (Mirrored ? -zoomRoll.x : zoomRoll.x) * 40f * dt);
+			}
+		}
+
+		private static Vector2 Settle(Vector2 v) => v.sqrMagnitude < 4e-6f ? Vector2.zero : v;
+
+		/// <summary>Like <see cref="Look"/>, in degrees: x turns right, y turns up.</summary>
+		private void LookDegrees(Vector2 degrees)
+		{
+			if (Mirrored) degrees.x = -degrees.x;
+			if (TrackCharacterIndex >= 0)
+			{
+				float basePitch = TrackViewPitch[(int)TrackViewMode];
+				trackOrbitYaw = NormalizeAngle(trackOrbitYaw + degrees.x);
+				trackOrbitPitch = Mathf.Clamp(trackOrbitPitch - degrees.y, -30f - basePitch, 85f - basePitch);
+				return;
+			}
+			if (LockOnCharacterIndex >= 0) return;
+			Yaw = NormalizeAngle(Yaw + degrees.x);
+			Pitch = Mathf.Clamp(Pitch - degrees.y, -85f, 85f);
 		}
 
 		private void HandleKeyboardAndMouse(ref Vector3 move)

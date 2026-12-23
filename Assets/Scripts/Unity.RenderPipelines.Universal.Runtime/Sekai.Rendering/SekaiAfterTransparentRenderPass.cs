@@ -5,9 +5,8 @@ using UnityEngine.Rendering.Universal;
 
 namespace Sekai.Rendering
 {
-	public class SekaiAfterTransparentRenderPass : global::UnityEngine.Rendering.Universal.ScriptableRenderPass
+	internal class SekaiAfterTransparentRenderPass : global::UnityEngine.Rendering.Universal.ScriptableRenderPass
 	{
-		public static int ExecCount; // C2z: counted at Execute entry (before _isExecutable gate) to see if this pass runs per live frame
 		private SekaiBuffer _buffer;
 
 		private bool _isExecutable;
@@ -44,7 +43,6 @@ namespace Sekai.Rendering
 
 		public override void Execute(global::UnityEngine.Rendering.ScriptableRenderContext context, ref global::UnityEngine.Rendering.Universal.RenderingData renderingData)
 		{
-			ExecCount++; // C2z forensic (runs even if _isExecutable gate below skips)
 			if (_isExecutable && global::Sekai.Rendering.Utility.System.SingletonMonoBehaviour<global::Sekai.Rendering.LensFlareManager>.IsExistInstance)
 			{
 				global::UnityEngine.Rendering.CommandBuffer commandBuffer = global::UnityEngine.Rendering.CommandBufferPool.Get();

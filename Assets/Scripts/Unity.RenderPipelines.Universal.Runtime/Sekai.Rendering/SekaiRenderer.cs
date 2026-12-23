@@ -201,11 +201,6 @@ namespace Sekai.Rendering
 		internal global::UnityEngine.Rendering.Universal.StencilStateData StencilData { get; }
 
 		internal global::UnityEngine.Rendering.RTHandle ActiveCameraColorAttachment => m_ActiveCameraColorAttachment;
-		// C2r: last composed color RT (set during Setup) for the VR driver to blit into eye RTs.
-		public static global::UnityEngine.Rendering.RTHandle LastColorAttachmentStatic;
-		public static int SetupCount; // C2s evidence
-		public static int LiveInstanceID; // C2y: instance id of the SekaiRenderer that last ran Setup (detects renderer recreation)
-		public static bool ManualNoRelease; // C2y: when raw-OpenXR manual stereo is active, skip per-Dispose ReleaseMRT so _ColorBuffer survives
 
 		internal global::UnityEngine.Material BlitMaterial => m_BlitMaterial;
 
@@ -390,7 +385,7 @@ namespace Sekai.Rendering
 			m_DrawOffscreenUIPass?.Dispose();
 			m_DrawOverlayUIPass?.Dispose();
 			m_XRTargetHandleAlias?.Release();
-			if (!ManualNoRelease) SekaiBuffer?.ReleaseMRT();
+			SekaiBuffer?.ReleaseMRT();
 			ReleaseRenderTargets();
 			base.Dispose(disposing: false);
 			global::UnityEngine.Rendering.CoreUtils.Destroy(m_BlitMaterial);
@@ -652,12 +647,6 @@ namespace Sekai.Rendering
 
 		public override void Setup(global::UnityEngine.Rendering.ScriptableRenderContext context, ref global::UnityEngine.Rendering.Universal.RenderingData renderingData)
 		{
-			// C2s evidence: count Setup calls so the VR driver can tell whether manual liveCam.Render() actually
-			// drives SekaiRenderer (if this stalls, manual Render of a disabled cam isn't running the pipeline).
-			SetupCount++;
-			LiveInstanceID = GetHashCode(); // C2y: ScriptableRenderer has no GetInstanceID; hash is identity-stable per instance (renderer recreation changes it)
-			if (SetupCount % 120 == 1)
-				global::UnityEngine.Debug.Log("[XRsb] SekaiRenderer.Setup count=" + SetupCount + " inst=" + LiveInstanceID + " cam=" + renderingData.cameraData.camera.name);
 			int num26 = default;
 			bool flag12 = default;
 			int num18 = default;
@@ -1079,25 +1068,6 @@ namespace Sekai.Rendering
 			{
 				EnqueuePass(m_XROcclusionMeshPass);
 			}
-			// Sekai custom RT chain runs (raw OpenXR per-eye is single-view, NOT Unity XR multiview -> no GL
-			// conflict; the earlier !isXRMobile guard was a B1 diagnostic and would drop Sekai visuals if XR).
-			// C2v: ensure the SekaiBuffer physical RTs (_ColorBuffer/_DepthBuffer/_BrightnessBuffer) exist BEFORE
-			// Setup clears them. Normally SekaiDrawObjectsPass.Execute allocates them, but that runs AFTER this
-			// Setup-clear, and ReleaseMRT frees them each frame -> on the manual per-eye path frame2+ SetRenderTarget
-			// hits a freed name ("temporary render texture not found") -> black. Allocate up front here.
-			if (SekaiBuffer != null)
-			{
-				global::UnityEngine.RenderTextureDescriptor sekaiDesc = default;
-				var colorRt = m_ActiveCameraColorAttachment != null ? m_ActiveCameraColorAttachment.rt : null;
-				int cw = colorRt != null ? colorRt.width : 1;
-				int ch = colorRt != null ? colorRt.height : 1;
-				sekaiDesc = new global::UnityEngine.RenderTextureDescriptor(cw, ch,
-					global::UnityEngine.QualitySettings.activeColorSpace == global::UnityEngine.ColorSpace.Linear
-						? global::UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_SRGB
-						: global::UnityEngine.Experimental.Rendering.GraphicsFormat.R8G8B8A8_UNorm, 0); // C6g: match SekaiBuffer ctor
-				sekaiDesc.msaaSamples = colorRt != null ? colorRt.antiAliasing : 1;
-				SekaiBuffer.AllocSekaiBufferHandles(sekaiDesc);
-			}
 			SekaiBuffer?.Setup(commandBuffer, m_ActiveCameraDepthAttachment);
 			bool resolveFinalTarget = renderingData.cameraData.resolveFinalTarget;
 			if (renderingModeActual != global::UnityEngine.Rendering.Universal.RenderingMode.Deferred)
@@ -1222,9 +1192,6 @@ namespace Sekai.Rendering
 				baseDescriptor = descriptor;
 			}
 			global::UnityEngine.Rendering.RTHandle activeCameraColorAttachment = m_ActiveCameraColorAttachment;
-			// C2r: expose the composed final color RT so the raw-OpenXR driver can blit it into its eye RTs
-			// (SekaiRenderer writes here, not to camera.targetTexture, under GLES manual per-eye render).
-			LastColorAttachmentStatic = activeCameraColorAttachment;
 			if (num24 != 0)
 			{
 				((global::UnityEngine.Rendering.Universal.PostProcessPasses)m_PostProcessPasses).finalPostProcessPass.SetupFinalPass((global::UnityEngine.Rendering.RTHandle)activeCameraColorAttachment, useSwapBuffer: true, flag18);
@@ -1736,9 +1703,6 @@ namespace Sekai.Rendering
 			SekaiRenderTargetBufferSystem colorBufferSystem = m_ColorBufferSystem;
 			colorBufferSystem.ReAllocate(cmd);
 			global::UnityEngine.Rendering.RTHandle colorTarget = colorBufferSystem.PeekBackBuffer();
-			// C2s: the composed final image lives in the POST-swap back buffer; expose it every frame so the VR
-			// driver blits the current buffer (not a stale pre-swap handle).
-			LastColorAttachmentStatic = colorTarget;
 			if (flag)
 			{
 				ConfigureCameraTarget(colorTarget, m_ColorBufferSystem.PeekBackBuffer());

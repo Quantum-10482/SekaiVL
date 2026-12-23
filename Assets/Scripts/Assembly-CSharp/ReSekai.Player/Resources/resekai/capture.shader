@@ -2,6 +2,9 @@
 // adds the stage fade and packs the frame. Used for the screen, screenshots and videos.
 // Pass 0: RGBA8 (dithered). Pass 1: NV12 (BT.709, limited range, top row first) packed four bytes per texel.
 // Pass 2: RGBA16, for 16-bit PNG and 10-bit video.
+// Pass 3: RGBA16 for HDR video: the SDR picture with its highlights expanded, as BT.2020 R'G'B' in PQ or HLG.
+// Pass 4 and 5: HDR on screen (ReSekaiHdrDisplay). 4 is pass 0 without dither and with alpha 0; 5 puts a finished SDR
+// frame on a PQ back buffer, highlights expanded where the alpha says there is no interface.
 Shader "Hidden/ReSekai/Capture"
 {
     Properties { _MainTex ("Source", 2D) = "black" {} }
@@ -64,6 +67,58 @@ Shader "Hidden/ReSekai/Capture"
         float2 OutUv(float2 uv)
         {
             return _VLParams.z > 0.5 ? float2(uv.x, 1.0 - uv.y) : uv;
+        }
+
+        // ---- HDR. The game draws an SDR picture (sRGB, 8 bits a channel): nothing in it is brighter than white. An HDR
+        // video is made by giving the top of the range more light: up to half of linear white (sRGB 0.735) a pixel
+        // keeps its SDR brightness, with white at the reference level; above that the gain rises with the cube of the
+        // distance, so that full white reaches the chosen peak. By the largest channel, so colours keep their hue.
+        float4 _VLHdr; // x: nits of SDR white (203, BT.2408), y: nits of full white after the expansion, z: 1 PQ, 2 HLG
+
+        float3 SrgbToLinear(float3 c)
+        {
+            float3 low = c / 12.92;
+            float3 high = pow(max((c + 0.055) / 1.055, 0.0), 2.4);
+            return lerp(high, low, step(c, 0.04045));
+        }
+
+        float3 ExpandHighlights(float3 lin)
+        {
+            float m = max(lin.r, max(lin.g, lin.b));
+            float t = saturate((m - 0.5) * 2.0);
+            float boosted = m + (_VLHdr.y / _VLHdr.x - 1.0) * t * t * t;
+            return lin * (m > 1e-5 ? boosted / m : 1.0);
+        }
+
+        // BT.709 primaries to BT.2020 (BT.2087).
+        float3 To2020(float3 c)
+        {
+            return float3(dot(c, float3(0.6274, 0.3293, 0.0433)), dot(c, float3(0.0691, 0.9195, 0.0114)), dot(c, float3(0.0164, 0.0880, 0.8956)));
+        }
+
+        // SMPTE ST 2084: nits to signal.
+        float3 PqEncode(float3 nits)
+        {
+            float3 y = pow(max(nits, 0.0) / 10000.0, 0.1593017578125);
+            return pow((0.8359375 + 18.8515625 * y) / (1.0 + 18.6875 * y), 78.84375);
+        }
+
+        // BT.2100 HLG for a nominal 1000-nit display: display light back to scene light (the OOTF's gamma 1.2 undone),
+        // then the OETF. SDR white at 203 nits comes out at 75% signal, as BT.2408 asks.
+        float3 HlgEncode(float3 nits)
+        {
+            float3 display = max(nits, 0.0) / 1000.0;
+            float luminance = dot(display, float3(0.2627, 0.6780, 0.0593));
+            float3 scene = saturate(display * pow(max(luminance, 1e-6), (1.0 - 1.2) / 1.2));
+            float3 low = sqrt(3.0 * scene);
+            float3 high = 0.17883277 * log(max(12.0 * scene - 0.28466892, 1e-6)) + 0.55991073;
+            return lerp(high, low, step(scene, 1.0 / 12.0));
+        }
+
+        float3 HdrSignal(float3 srgb)
+        {
+            float3 nits = To2020(ExpandHighlights(SrgbToLinear(saturate(srgb)))) * _VLHdr.x;
+            return _VLHdr.z > 1.5 ? HlgEncode(nits) : PqEncode(nits);
         }
         ENDCG
 
@@ -129,6 +184,42 @@ Shader "Hidden/ReSekai/Capture"
             #pragma vertex vert
             #pragma fragment frag
             float4 frag(v2f i) : SV_Target { return float4(saturate(Frame(OutUv(i.uv))), 1.0); }
+            ENDCG
+        }
+
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            float4 frag(v2f i) : SV_Target { return float4(saturate(HdrSignal(Frame(OutUv(i.uv)))), 1.0); }
+            ENDCG
+        }
+
+        Pass
+        {
+            ColorMask RGB
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            float4 frag(v2f i) : SV_Target { return float4(saturate(Frame(i.uv)), 0.0); }
+            ENDCG
+        }
+
+        Pass
+        {
+            CGPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            float4 frag(v2f i) : SV_Target
+            {
+                float4 c = tex2D(_MainTex, i.uv);
+                // The interface's shaders leave different amounts of alpha; any of it means "interface here".
+                float ui = saturate(c.a * 4.0);
+                float3 lin = SrgbToLinear(saturate(c.rgb));
+                float3 nits = To2020(lerp(ExpandHighlights(lin), lin, ui)) * _VLHdr.x;
+                return float4(saturate(PqEncode(nits)), 1.0);
+            }
             ENDCG
         }
     }

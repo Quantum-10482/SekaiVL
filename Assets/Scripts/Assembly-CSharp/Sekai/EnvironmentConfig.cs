@@ -5,10 +5,22 @@ namespace Sekai
 {
 	public class EnvironmentConfig
 	{
-		public const string DEFAULT_MASTER_DATA_BASE_URL = "https://raw.githubusercontent.com/StarMoe-org/moesekai-masterdata-jp/main/";
+		// Master data sources. MoeSekai (default) answers with a Last-Modified and no ETag; its other host,
+		// metadata.exmeaning.com, is left out: its edge keeps files for 2 hours, so a new version could come with old tables.
+		public const string DEFAULT_MASTER_DATA_BASE_URL = "https://metadata.pjsk.moe/jp/";
+		public const string GITHUB_MASTER_DATA_BASE_URL = "https://raw.githubusercontent.com/StarMoe-org/moesekai-masterdata-jp/main/";
 		public const string MIRROR_GHFAST_MASTER_DATA_BASE_URL = "https://ghfast.top/https://raw.githubusercontent.com/StarMoe-org/moesekai-masterdata-jp/main/";
 		public const string MIRROR_GHPROXY_MASTER_DATA_BASE_URL = "https://gh-proxy.com/https://raw.githubusercontent.com/StarMoe-org/moesekai-masterdata-jp/main/";
 		public const string PREF_MASTER_DATA_BASE_URL = "MASTER_DATA_BASE_URL";
+
+		/// <summary>The sources offered on the settings page, also the order they are tried in.</summary>
+		public static readonly string[] MasterDataSourceNames = { "MoeSekai 源", "GitHub", "ghfast", "gh-proxy" };
+
+		public static readonly string[] MasterDataSourceUrls =
+		{
+			DEFAULT_MASTER_DATA_BASE_URL, GITHUB_MASTER_DATA_BASE_URL, MIRROR_GHFAST_MASTER_DATA_BASE_URL, MIRROR_GHPROXY_MASTER_DATA_BASE_URL
+		};
+
 		public const string SIGNED_COOKIE_URL_BASE = "https://issue.sekai.colorfulpalette.org/";
 		public const string VERSION_API_URL_BASE_FORMAT = "https://game-version.sekai.colorfulpalette.org/{0}/{1}";
 
@@ -25,6 +37,9 @@ namespace Sekai
 		{
 			get
 			{
+				// An address shared by all ReSekai apps (the launcher's settings page) goes before the app's own.
+				string shared = ReSekai.ReSekaiShared.MasterAddress;
+				if (shared != null) return shared;
 				string saved = PlayerPrefs.GetString(PREF_MASTER_DATA_BASE_URL, DEFAULT_MASTER_DATA_BASE_URL);
 				if (string.IsNullOrEmpty(saved)) return DEFAULT_MASTER_DATA_BASE_URL;
 				return saved.EndsWith("/") ? saved : (saved + "/");

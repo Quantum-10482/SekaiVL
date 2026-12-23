@@ -29,11 +29,26 @@ namespace ReSekai
 		public void EnsureRendered()
 		{
 			if (main == null || renderedFrame == Time.frameCount) return;
+			RenderTargets(null);
+		}
+
+		/// <summary>
+		/// Draws what the stage screens show, now, for a render outside the frame's own. The screens first take up a
+		/// texture that was replaced (by themselves they look once a frame, after Update).
+		/// </summary>
+		public static void RenderStageScreens(Camera main)
+		{
+			Sekai.Rendering.Utility.System.SingletonMonoBehaviour<Sekai.Core.LiveMonitorManager>.Instance.Refresh();
+			RenderTargets(main);
+		}
+
+		private static void RenderTargets(Camera except)
+		{
 			Camera[] cameras = Camera.allCameras;
 			Array.Sort(cameras, (a, b) => a.depth.CompareTo(b.depth));
 			foreach (Camera camera in cameras)
 			{
-				if (camera.targetTexture != null) camera.Render();
+				if (camera != except && camera.targetTexture != null) camera.Render();
 			}
 		}
 

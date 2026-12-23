@@ -8,7 +8,6 @@ namespace Sekai.Rendering.Mysekai
 {
 	public class MysekaiPostProcessingFeature2022 : global::UnityEngine.Rendering.Universal.ScriptableRendererFeature
 	{
-		private static int _c6bLogged;
 		[global::UnityEngine.SerializeField]
 		private bool allowFinalPostProcess = true;
 
@@ -67,7 +66,6 @@ namespace Sekai.Rendering.Mysekai
 		{
 			if (renderingData.cameraData.renderType != global::UnityEngine.Rendering.Universal.CameraRenderType.Overlay && !renderingData.cameraData.isPreviewCamera && renderingData.postProcessingEnabled)
 			{
-				if (_c6bLogged++ < 3) global::UnityEngine.Debug.Log("[XRsb] C6b Mysekai post chain cam=" + renderingData.cameraData.camera.name + " isXRMobile=" + global::UnityEngine.Rendering.Universal.PlatformAutoDetect.isXRMobile);
 				global::UnityEngine.Rendering.VolumeStack stack = global::UnityEngine.Rendering.VolumeManager.instance.stack;
 				global::UnityEngine.Camera camera = renderingData.cameraData.camera;
 				AddTextureSetupPass(renderer);

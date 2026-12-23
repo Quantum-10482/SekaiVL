@@ -137,9 +137,61 @@ namespace ReSekai
 		public void Setup(IReSekaiPlayer owner)
 		{
 			player = owner;
+			LoadChoices();
 		}
 
 		private const string PrefOutputDir = "OUTPUT_DIR";
+
+		// The recording choices of the 录制 drawer, kept between lives and runs (as OUTPUT_DIR): the drawer saves them when
+		// one changes. The remote control's record tool sets the fields for its own run without saving; a later change in
+		// the drawer during the same live saves all of them, the remote's values included. IPD has no drawer control (the
+		// remote sets it) but is kept with the rest.
+		private const string PrefFormat = "RECORD_FORMAT";
+		private const string PrefWidth = "RECORD_WIDTH";
+		private const string PrefHeight = "RECORD_HEIGHT";
+		private const string PrefFps = "RECORD_FPS";
+		private const string PrefAudio = "RECORD_AUDIO";
+		private const string PrefPanorama = "RECORD_PANORAMA";
+		private const string PrefIpd = "RECORD_IPD";
+		/// <summary>Heights a flat (16:9) recording can have: the drawer's sizes and the remote's image sequences.</summary>
+		private static readonly int[] FlatHeights = { 360, 540, 720, 1080, 1440, 2160, 2880, 4320 };
+
+		/// <summary>Writes the current choices (format, size, frame rate, sound, panorama, eye distance) for the next live.</summary>
+		public void SaveChoices()
+		{
+			PlayerPrefs.SetInt(PrefFormat, (int)Mode);
+			PlayerPrefs.SetInt(PrefWidth, Width);
+			PlayerPrefs.SetInt(PrefHeight, Height);
+			PlayerPrefs.SetInt(PrefFps, Fps);
+			PlayerPrefs.SetInt(PrefAudio, IncludeAudio ? 1 : 0);
+			PlayerPrefs.SetString(PrefPanorama, ReSekaiPanorama.Key(Panorama));
+			PlayerPrefs.SetFloat(PrefIpd, Ipd);
+			PlayerPrefs.Save();
+		}
+
+		/// <summary>
+		/// The choices saved last time; anything missing or no longer valid keeps its default. The size must be one the
+		/// panorama kind (or a flat 16:9 recording) has, else that kind's first size (1080p when flat).
+		/// </summary>
+		private void LoadChoices()
+		{
+			int format = PlayerPrefs.GetInt(PrefFormat, (int)Mode);
+			if (Enum.IsDefined(typeof(OutputMode), format)) Mode = (OutputMode)format;
+			int fps = PlayerPrefs.GetInt(PrefFps, Fps);
+			if (fps == 30 || fps == 60) Fps = fps;
+			IncludeAudio = PlayerPrefs.GetInt(PrefAudio, IncludeAudio ? 1 : 0) != 0;
+			int kind = Array.IndexOf(ReSekaiPanorama.Keys, PlayerPrefs.GetString(PrefPanorama, ReSekaiPanorama.Key(Panorama)));
+			if (kind >= 0) Panorama = ReSekaiPanorama.Kinds[kind];
+			float ipd = PlayerPrefs.GetFloat(PrefIpd, Ipd);
+			if (ipd >= 0f && ipd <= 0.3f) Ipd = ipd;
+			var size = new Vector2Int(PlayerPrefs.GetInt(PrefWidth, Width), PlayerPrefs.GetInt(PrefHeight, Height));
+			bool valid = Panorama != ReSekaiPanoramaKind.None
+				? Array.IndexOf(ReSekaiPanorama.Sizes(Panorama), size) >= 0
+				: Array.IndexOf(FlatHeights, size.y) >= 0 && size.x == size.y * 16 / 9;
+			if (!valid) size = Panorama != ReSekaiPanoramaKind.None ? ReSekaiPanorama.Sizes(Panorama)[0] : new Vector2Int(1920, 1080);
+			Width = size.x;
+			Height = size.y;
+		}
 
 		/// <summary>Where new recordings go: the folder chosen in the settings (desktop only), else the default.</summary>
 		public static string OutputRoot
@@ -211,7 +263,10 @@ namespace ReSekai
 			get
 			{
 #if UNITY_STANDALONE || UNITY_EDITOR
-				return ReSekaiFfmpegSink.FindExecutable() != null ? null : "没有找到 ffmpeg（放到程序同目录或加入 PATH）";
+				if (ReSekaiFfmpegSink.FindExecutable() != null) return null;
+				return Application.platform == RuntimePlatform.OSXPlayer
+					? "没有找到 ffmpeg（可用 Homebrew 安装：brew install ffmpeg）"
+					: "没有找到 ffmpeg（放到程序同目录或加入 PATH）";
 #elif UNITY_ANDROID
 				return ReSekaiAndroidVideoSink.CanEncode(Width, Height) ? null : "这台设备的视频编码器不支持这个分辨率";
 #else
@@ -224,13 +279,37 @@ namespace ReSekai
 		public static string EncoderUnavailableReason(ReSekaiQualityProfile q)
 		{
 #if UNITY_STANDALONE || UNITY_EDITOR
+			if (q.hdr >= 3)
+			{
+				if (ReSekaiRenderQuality.HdrLabels.Length < 4) return "杜比视界视频只能在 macOS 上输出";
+				return ReSekaiFfmpegSink.FindHdrEncoder() != null ? null : "这个程序里没有杜比视界编码组件（resekai-hdrenc）";
+			}
+			string argsProblem = ReSekaiEncoderArgs.Problem(q.encoderArgs);
+			if (argsProblem != null) return argsProblem;
+			if (q.hdr > 0) return ReSekaiRenderQuality.CanUseH265 ? null : "这个 ffmpeg 没有 libx265，不能输出 HDR 视频";
 			if (q.codec == 1 && !ReSekaiRenderQuality.CanUseH265) return "这个 ffmpeg 没有 libx265，不能输出 H.265";
 			if (q.codec == 2)
 			{
 				bool? gpu = ReSekaiRenderQuality.CanUseGpuEncoder;
-				if (gpu == null) return "正在检测显卡编码器，稍等一两秒";
-				if (gpu == false) return "这台电脑不能用显卡编码（需要 NVIDIA 显卡和带 hevc_nvenc 的 ffmpeg）";
+				bool apple = ReSekaiRenderQuality.AppleEncoder;
+				if (gpu == null) return apple ? "正在检测硬件编码器，稍等一两秒" : "正在检测显卡编码器，稍等一两秒";
+				if (gpu == false) return apple ? "这台 Mac 不能用硬件编码（需要带 hevc_videotoolbox 的 ffmpeg）" : "这台电脑不能用显卡编码（需要 NVIDIA 显卡和带 hevc_nvenc 的 ffmpeg）";
+				if (apple && q.chroma444) return "Mac 的硬件编码不支持 4:4:4，请关掉「4:4:4 全色度」或改用 H.265";
 			}
+#endif
+			return null;
+		}
+
+		/// <summary>
+		/// Null when a panorama MP4 can be written with the profile's dynamic range. Dolby Vision is refused there: its file
+		/// comes from Apple's encoder (resekai-hdrenc), which was never tried at panorama sizes (up to 7680×3840 and
+		/// 5760×5760), the spherical metadata has never been written into such a file, and no known 360° player shows Dolby
+		/// Vision. HDR10 and HLG go through ffmpeg like the SDR panoramas.
+		/// </summary>
+		public static string PanoramaUnavailableReason(ReSekaiPanoramaKind kind, ReSekaiQualityProfile q)
+		{
+#if UNITY_STANDALONE || UNITY_EDITOR
+			if (kind != ReSekaiPanoramaKind.None && q.hdr >= 3) return "全景视频不支持杜比视界，请改选 HDR10 或 HLG";
 #endif
 			return null;
 		}
@@ -316,7 +395,7 @@ namespace ReSekai
 				LastResult = VideoUnavailableReason;
 				return;
 			}
-			string encoderProblem = Mode == OutputMode.Video ? EncoderUnavailableReason(Quality) : null;
+			string encoderProblem = Mode == OutputMode.Video ? EncoderUnavailableReason(Quality) ?? PanoramaUnavailableReason(Panorama, Quality) : null;
 			if (encoderProblem != null)
 			{
 				LastSucceeded = false;
@@ -509,6 +588,7 @@ namespace ReSekai
 			// A run-up lets the song and the clock find each other before the first recorded sample.
 			double startSec = startMs / 1000.0;
 			double endSec = endMs / 1000.0;
+			(player as IReSekaiVoiceSource)?.BeginVoices(audioCapture, startSec);
 			long runUpMs = (long)Math.Round(PrerollStart(startMs, AudioPrerollSec) * 1000.0);
 			if (!player.SeekInternal(runUpMs, true)) throw new InvalidOperationException("无法跳到起点");
 			yield return null;
@@ -531,6 +611,7 @@ namespace ReSekai
 				StatusText = $"第 1 步 录音（实时播放） {ReSekaiClock.FormatClock((long)((now - startSec) * 1000.0))} / {ReSekaiClock.FormatClock(endMs - startMs)}";
 			}
 			audioCapture.EndFile(endSec - startSec);
+			(player as IReSekaiVoiceSource)?.EndVoices();
 			Debug.Log($"[ReSekaiOfflineRecorder] audio done, peak {audioCapture.Peak:F2}, {audioCapture.CorrectedFrames} samples corrected");
 			audioCapture.Dispose();
 			audioCapture = null;
@@ -578,6 +659,8 @@ namespace ReSekai
 			player.SetPaused(false);
 			player.SetSpeed(1f);
 			player.RefreshAudioMute();
+			// Only where the sink takes 16-bit frames (the desktop recorder): the phones' encoder stays SDR.
+			ReSekaiRenderQuality.RenderingHdrVideo = Mode == OutputMode.Video && Quality.hdr > 0 && sink != null && sink.Format == ReSekaiFrameFormat.Rgba16;
 			player.ApplyQuality(Quality);
 			// A panorama renders its own views; the player's picture is only what the window shows meanwhile.
 			if (panorama != null) player.SetOutputSize(1280, 720);
@@ -673,9 +756,9 @@ namespace ReSekai
 		/// memory. The game's post effects use no earlier frames (its motion blur is a directional blur by strength), and
 		/// rendering again does not move the simulation.
 		/// </summary>
-		private RenderTexture RenderJittered(RenderTexture source)
+		internal static RenderTexture RenderJittered(Camera camera, RenderTexture source, int width, int height, int grid,
+			ref RenderTexture accumTarget, ref Material accumMaterial)
 		{
-			Camera camera = player.MainCamera;
 			if (camera == null) return source;
 			if (accumMaterial == null)
 			{
@@ -685,28 +768,34 @@ namespace ReSekai
 			}
 			if (accumTarget == null)
 			{
-				accumTarget = new RenderTexture(Width, Height, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear) { name = "ReSekaiAccumulate" };
-				accumTarget.Create();
+				accumTarget = new RenderTexture(width, height, 0, RenderTextureFormat.ARGBHalf, RenderTextureReadWrite.Linear) { name = "ReSekaiAccumulate" };
+				if (!accumTarget.Create()) throw new InvalidOperationException("无法创建分次渲染纹理");
 			}
-			int grid = JitterGrid;
 			RenderTexture active = RenderTexture.active;
-			RenderTexture.active = accumTarget;
-			GL.Clear(false, true, Color.clear);
-			RenderTexture.active = active;
-			ReSekaiRenderQuality.Configure(accumMaterial, source, Width, Height, Color.clear, 0f, false);
-			accumMaterial.SetFloat("_VLWeight", 1f / (grid * grid));
-			for (int i = 0; i < grid * grid; i++)
+			try
 			{
-				camera.ResetProjectionMatrix();
-				Matrix4x4 projection = camera.projectionMatrix;
-				projection.m02 += ((i % grid + 0.5f) / grid - 0.5f) * 2f / source.width;
-				projection.m12 += ((i / grid + 0.5f) / grid - 0.5f) * 2f / source.height;
-				camera.projectionMatrix = projection;
-				camera.Render();
-				Graphics.Blit(source, accumTarget, accumMaterial);
+				RenderTexture.active = accumTarget;
+				GL.Clear(false, true, Color.clear);
+				RenderTexture.active = active;
+				ReSekaiRenderQuality.Configure(accumMaterial, source, width, height, Color.clear, 0f, false);
+				accumMaterial.SetFloat("_VLWeight", 1f / (grid * grid));
+				for (int i = 0; i < grid * grid; i++)
+				{
+					camera.ResetProjectionMatrix();
+					Matrix4x4 projection = camera.projectionMatrix;
+					projection.m02 += ((i % grid + 0.5f) / grid - 0.5f) * 2f / source.width;
+					projection.m12 += ((i / grid + 0.5f) / grid - 0.5f) * 2f / source.height;
+					camera.projectionMatrix = projection;
+					camera.Render();
+					Graphics.Blit(source, accumTarget, accumMaterial);
+				}
+				return accumTarget;
 			}
-			camera.ResetProjectionMatrix();
-			return accumTarget;
+			finally
+			{
+				RenderTexture.active = active;
+				camera.ResetProjectionMatrix();
+			}
 		}
 
 		private void CaptureFrame(int index)
@@ -715,11 +804,14 @@ namespace ReSekai
 			if (source == null) throw new InvalidOperationException("画面纹理丢失");
 			renderGuard.EnsureRendered();
 			if (panorama != null) source = panorama.Render(player.MainCamera);
-			else if (JitterGrid > 1) source = RenderJittered(source);
+			else if (JitterGrid > 1) source = RenderJittered(player.MainCamera, source, Width, Height, JitterGrid, ref accumTarget, ref accumMaterial);
 			ReSekaiFrameFormat format = sink.Format;
 			float dither = Quality.dither && format != ReSekaiFrameFormat.Rgba16 ? 1f / 255f : 0f;
 			ReSekaiRenderQuality.Configure(captureMaterial, source, Width, Height, player.FrontView.VisibleFade, dither, sink.TopRowFirst);
-			Graphics.Blit(source, captureTarget, captureMaterial, format == ReSekaiFrameFormat.Nv12 ? 1 : format == ReSekaiFrameFormat.Rgba16 ? 2 : 0);
+			// HDR is for videos: an image sequence stays the SDR picture.
+			int hdr = Mode == OutputMode.Video && format == ReSekaiFrameFormat.Rgba16 ? Mathf.Clamp(Quality.hdr, 0, 3) : 0;
+			if (hdr > 0) captureMaterial.SetVector("_VLHdr", new Vector4(ReSekaiRenderQuality.HdrReferenceWhite, ReSekaiRenderQuality.HdrPeakOf(Quality), hdr == 1 ? 1f : 2f, 0f));
+			Graphics.Blit(source, captureTarget, captureMaterial, format == ReSekaiFrameFormat.Nv12 ? 1 : format == ReSekaiFrameFormat.Rgba16 ? (hdr > 0 ? 3 : 2) : 0);
 
 			if (SystemInfo.supportsAsyncGPUReadback)
 			{
@@ -804,6 +896,7 @@ namespace ReSekai
 			{
 				audioCapture.Dispose();
 				audioCapture = null;
+				(player as IReSekaiVoiceSource)?.EndVoices();
 			}
 			if (sink != null)
 			{
@@ -856,6 +949,7 @@ namespace ReSekai
 					player.SeekInternal(savedTimeMs, false);
 				}
 			}
+			ReSekaiRenderQuality.RenderingHdrVideo = false;
 			if (player != null && player.Phase == ReSekaiPlayerPhase.Ready) player.ApplyQuality(ReSekaiRenderQuality.Preview);
 		}
 

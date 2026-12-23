@@ -1,25 +1,29 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.Networking;
 
 namespace ReSekai
 {
 	/// <summary>
 	/// Where the game's asset bundles come from (settings page 资源来源, kept per app like the other settings).
-	/// - MoeSekai mirror (default): storage-2.pjsk.moe keeps the Android bundles of the current asset version under their
-	///   names, with a JSON index of them (<see cref="ReSekaiWeb.DefaultBundleIndex"/>); nothing is asked of the game's servers.
-	/// - Official: the game's own route, a signed CloudFront cookie, the app info and the encrypted manifest.
-	/// The index carries the official crc and cache names, so files downloaded either way serve both. When the mirror's
-	/// index cannot be had, a sync goes the official way instead (<see cref="FallBack"/>); the next sync tries the mirror
-	/// again. The page always uses the mirror (a browser cannot send the cookie).
+	/// - Official (default): the game's own route, a signed CloudFront cookie, the app info and the encrypted manifest.
+	/// - MoeSekai mirror: storage-2.pjsk.moe keeps the game's Android bundles as they are under their names, with a JSON
+	///   index of them (<see cref="ReSekaiWeb.DefaultBundleIndex"/>); nothing is asked of the game's servers.
+	/// The index carries the official crc and cache names, so files downloaded either way serve both. When the mirror
+	/// does not answer, is behind the game or stops in the middle of a download, the official way takes over
+	/// (<see cref="FallBack"/>) until the next sync. The page always uses the mirror (a browser cannot send the cookie).
 	/// </summary>
 	public static class ReSekaiSource
 	{
-		public static readonly string[] Names = { "MoeSekai 镜像", "官方（签名）" };
-		private const string Pref = "RESEKAI_ASSET_SOURCE";
+		public static readonly string[] Names = { "官方", "MoeSekai 镜像" };
+		private const int MirrorIndex = 1;
+		// Not RESEKAI_ASSET_SOURCE: there 0 was the mirror.
+		private const string Pref = "RESEKAI_ASSET_FROM";
 		private const string CachedIndexName = "mirror-android.json";
 		private static int index = -1;
 		private static bool fellBack;
@@ -29,7 +33,7 @@ namespace ReSekai
 		{
 			get
 			{
-				if (index < 0) index = Mathf.Clamp(PlayerPrefs.GetInt(Pref, 0), 0, Names.Length - 1);
+				if (index < 0) index = Mathf.Clamp(ReSekaiShared.Int(ReSekaiShared.AssetSource, PlayerPrefs.GetInt(Pref, 0)), 0, Names.Length - 1);
 				return index;
 			}
 			set
@@ -38,18 +42,12 @@ namespace ReSekai
 				fellBack = false;
 				PlayerPrefs.SetInt(Pref, index);
 				PlayerPrefs.Save();
+				ReSekaiShared.Follow(ReSekaiShared.AssetSource, index);
 			}
 		}
 
-		/// <summary>
-		/// The mirror is switched off for now: it keeps decrypted, repacked copies of the bundles, and those should not be
-		/// handed out. Every sync goes the official way and the settings page shows no choice; with the mirror serving the
-		/// game's own files this can be turned on again (the page, which cannot send the signature, still uses it).
-		/// </summary>
-		public static readonly bool MirrorEnabled = false;
-
 		/// <summary>Bundles and their index come from the mirror, with no signature (chosen, and not fallen back from).</summary>
-		public static bool Mirror => ReSekaiWeb.Active || (MirrorEnabled && Index == 0 && !fellBack);
+		public static bool Mirror => ReSekaiWeb.Active || (ReSekaiSourcePlatform.IsAndroid && Index == MirrorIndex && !fellBack);
 
 		/// <summary>The mirror is chosen but this run went the official way after it failed.</summary>
 		public static bool FellBack => fellBack && !ReSekaiWeb.Active;
@@ -72,10 +70,32 @@ namespace ReSekai
 		/// <summary>The mirror failed (<paramref name="reason"/>): the official route until the next sync. False on the page, which has no other way.</summary>
 		public static bool FallBack(string reason)
 		{
-			if (ReSekaiWeb.Active || !MirrorEnabled || Index != 0) return false;
+			if (ReSekaiWeb.Active || Index != MirrorIndex) return false;
 			fellBack = true;
 			Debug.LogWarning("[ReSekaiSource] mirror unavailable, using the official CDN: " + reason);
 			return true;
+		}
+
+		/// <summary>The asset version the mirror has, from the first bytes of its index (the whole is 15 MB); null when it does not say.</summary>
+		public static async UniTask<string> PeekMirrorVersionAsync(CancellationToken ct)
+		{
+			string slot = (DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 600).ToString();
+			using (UnityWebRequest req = UnityWebRequest.Get(ReSekaiWeb.DefaultBundleIndex + "?t=" + slot))
+			{
+				req.timeout = 10;
+				req.SetRequestHeader("Range", "bytes=0-299");
+				try
+				{
+					await req.SendWebRequest().ToUniTask(cancellationToken: ct);
+				}
+				catch (UnityWebRequestException)
+				{
+					return null;
+				}
+				string head = req.downloadHandler.text ?? string.Empty;
+				Match m = Regex.Match(head.Length > 300 ? head.Substring(0, 300) : head, "\"assetVersion\"\\s*:\\s*\"([^\"]+)\"");
+				return m.Success ? m.Groups[1].Value : null;
+			}
 		}
 
 		private static string CachedIndex => Path.Combine(ReSekaiPaths.Manifest, CachedIndexName);
