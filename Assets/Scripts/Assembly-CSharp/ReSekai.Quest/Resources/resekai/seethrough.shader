@@ -50,6 +50,7 @@ Shader "Hidden/ReSekai/SeeThrough"
             sampler2D _MainTex;
             float4 _MainTex_TexelSize;
             sampler2D _ReSekaiCoverage;
+            float _ReSekaiFlip; // 1: left and right swapped
 
             fixed4 At (float2 uv)
             {
@@ -58,9 +59,10 @@ Shader "Hidden/ReSekai/SeeThrough"
 
             fixed4 frag (v2f_img i) : SV_Target
             {
+                float2 uv = float2(lerp(i.uv.x, 1 - i.uv.x, _ReSekaiFlip), i.uv.y);
                 float2 h = _MainTex_TexelSize.xy * 0.5;
-                fixed4 around = (At(i.uv + h) + At(i.uv - h) + At(i.uv + float2(h.x, -h.y)) + At(i.uv + float2(-h.x, h.y))) * 0.25;
-                return around.a > 0.004 && around.a < 0.996 ? around : At(i.uv);
+                fixed4 around = (At(uv + h) + At(uv - h) + At(uv + float2(h.x, -h.y)) + At(uv + float2(-h.x, h.y))) * 0.25;
+                return around.a > 0.004 && around.a < 0.996 ? around : At(uv);
             }
             ENDCG
         }

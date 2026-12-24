@@ -4,8 +4,9 @@ namespace ReSekai
 {
 	/// <summary>
 	/// The app's flat screen as a panel in the room: everything the app draws on a phone's screen, copied at the end of the
-	/// frame. A controller points at it (a dot shows where), the trigger is a finger on the glass, the grip carries it. The
-	/// touches go through Android like real ones, so lists, sliders and text fields need nothing of their own.
+	/// frame. A controller points at it (a dot shows where), the trigger is a finger on the glass, the stick a mouse's wheel,
+	/// the grip carries it. Touches and wheel go through Android like real ones, so lists, sliders and text fields need
+	/// nothing of their own.
 	/// </summary>
 	internal sealed class ReSekaiQuestPanel
 	{
@@ -18,6 +19,8 @@ namespace ReSekai
 		private const float PressAt = 0.6f; // of the trigger's and the grip's way
 		private const float LetGoAt = 0.4f;
 		private const int DotSize = 28;
+		private const float ScrollSpeed = 1800f; // the panel's pixels per second, with the stick pushed all the way
+		private const float StickRest = 0.2f;
 
 		private const int TouchDown = 0; // MotionEvent's numbers
 		private const int TouchUp = 1;
@@ -30,6 +33,7 @@ namespace ReSekai
 			public bool Trigger;
 			public bool Pressed; // the trigger went down in this frame
 			public bool Grip;
+			public bool Scrolls; // its stick is the panel's
 			public Vector3 Position;
 		}
 
@@ -40,6 +44,7 @@ namespace ReSekai
 		private Vector3 carryOffset;
 		private bool touching;
 		private Vector2 touched;
+		private Vector2 scrolled = new Vector2(0.25f, 0.6f); // where a stick scrolls when no ray is on the panel: the list, at first
 		private bool inLive;
 		private bool opened;
 		private bool placed;
@@ -158,6 +163,25 @@ namespace ReSekai
 			Send(TouchMove);
 		}
 
+		/// <summary>
+		/// After <see cref="Touch"/>, one hand's stick. True when it is the panel's: always without a live, during one while the
+		/// hand points at the panel. That is settled while the stick rests, so a turn that sweeps the ray across goes on.
+		/// </summary>
+		public bool Scroll(int index, Vector2 stick, float dt)
+		{
+			Hand hand = hands[index];
+			if (stick.magnitude < StickRest) hand.Scrolls = Shown && (!inLive || hand.OnPanel);
+			else if (!Shown) hand.Scrolls = false;
+			if (!hand.Scrolls || touching) return hand.Scrolls;
+			float push = Mathf.Clamp01((Mathf.Abs(stick.y) - StickRest) / (1f - StickRest));
+			if (push <= 0f) return true;
+			if (hand.OnPanel) scrolled = hand.Spot;
+			else if (hands[1 - index].OnPanel) scrolled = hands[1 - index].Spot;
+			float lines = Mathf.Sign(stick.y) * push * push * ScrollSpeed * dt / ReSekaiGui.WheelPixelsPerLine;
+			Bridge.CallStatic("scroll", activity, scrolled.x, scrolled.y, lines);
+			return true;
+		}
+
 		public void LetGo()
 		{
 			carrying = -1;
@@ -166,10 +190,11 @@ namespace ReSekai
 			Send(TouchUp);
 		}
 
+		private AndroidJavaClass Bridge => touch ??= new AndroidJavaClass("com.resekai.quest.ReSekaiPanelTouch");
+
 		private void Send(int action)
 		{
-			touch ??= new AndroidJavaClass("com.resekai.quest.ReSekaiPanelTouch");
-			touch.CallStatic("send", activity, action, touched.x, touched.y);
+			Bridge.CallStatic("send", activity, action, touched.x, touched.y);
 		}
 
 		/// <summary>Takes the screen as it is now: at the end of the frame, before anything else is rendered (the eyes), or that is what it gets.</summary>

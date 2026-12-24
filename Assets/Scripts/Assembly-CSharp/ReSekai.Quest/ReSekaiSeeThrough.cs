@@ -38,6 +38,7 @@ namespace ReSekai
 		}
 
 		private static readonly int CoverageId = Shader.PropertyToID("_ReSekaiCoverage");
+		private static readonly int FlipId = Shader.PropertyToID("_ReSekaiFlip");
 
 		private readonly CoveragePass pass = new CoveragePass();
 		private RenderTexture coverage;
@@ -68,9 +69,10 @@ namespace ReSekai
 			RenderPipelineManager.beginCameraRendering += AddPass;
 		}
 
-		/// <summary>One eye's render with its coverage as alpha.</summary>
-		public void Copy(RenderTexture render, RenderTexture picture)
+		/// <summary>One eye's render with its coverage as alpha; <paramref name="flip"/>: left and right swapped.</summary>
+		public void Copy(RenderTexture render, RenderTexture picture, bool flip)
 		{
+			pass.Material.SetFloat(FlipId, flip ? 1f : 0f);
 			pass.Material.SetTexture(CoverageId, coverage);
 			Graphics.Blit(render, picture, pass.Material, 1);
 		}

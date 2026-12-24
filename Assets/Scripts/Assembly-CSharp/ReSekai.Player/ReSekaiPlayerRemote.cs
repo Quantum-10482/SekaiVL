@@ -144,7 +144,8 @@ namespace ReSekai
 				Description = "查看或修改画质：观看用一套（要实时），录制用一套（不在乎速度）。不给参数只返回当前设置。" },
 			new Tool { Name = "vr", Run = (r, c) => r.VR(c),
 				Schema = Schema("{\"mode\":{\"type\":\"string\",\"enum\":[\"off\",\"preview\",\"steamvr\"],\"description\":\"preview 在窗口里左右眼并排，steamvr 送到头显\"},"
-					+ "\"scale\":{\"type\":\"integer\",\"enum\":[0,1,2],\"description\":\"清晰度：低、中、高\"},"
+					+ "\"scale\":{\"type\":\"integer\",\"enum\":[0,1,2,3],\"description\":\"清晰度：低、中、高、超高\"},"
+					+ "\"smooth_turn\":{\"type\":\"boolean\",\"description\":\"右摇杆转身：true 连续转，false 每次 30°\"},"
 					+ "\"wait\":{\"type\":\"number\",\"default\":0,\"description\":\"开 steamvr 时最多等它启动好多少秒（0–30）\"},"
 					+ "\"action\":{\"type\":\"string\",\"enum\":[\"next_spot\",\"prev_spot\",\"recenter\",\"turn_left\",\"turn_right\"],\"description\":\"换观看位置、回到当前位置的起点、转身 30°\"},"
 					+ "\"move\":{\"type\":\"array\",\"items\":{\"type\":\"number\"},\"description\":\"沿视线水平走 [右, 上, 前]，米\"},"
@@ -854,6 +855,7 @@ namespace ReSekai
 			if (vr == null) throw new InvalidOperationException("这里没有 VR（Windows 版和 Quest 上才有）");
 			JObject a = c.Args;
 			if (a["scale"] != null) vr.ScaleIndex = (int)a["scale"];
+			if (a["smooth_turn"] != null) vr.SmoothTurn = (bool)a["smooth_turn"];
 			if (a["show"] is JObject show)
 			{
 				foreach (JProperty part in show.Properties())

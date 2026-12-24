@@ -175,14 +175,14 @@ action 可选：
 - encoder_args（仅 record）：附加编码参数，ffmpeg 写法，例如 `"-maxrate 40M -bufsize 80M"` 或 `"-x265-params aq-mode=3:psy-rd=2.0"`。接在其他设置之后，同一项以它为准；空字符串清除。只接受调整编码器的选项，不能改输入、输出和滤镜。
 - 显卡内存不够时会自动降档，status 的 quality.active 显示实际用的设置。
 
-### vr `{mode?="off"|"preview"|"steamvr"|"headset", scale?=0|1|2, wait?, action?, move?, look?, snapshot?=false, width?=1280}`（仅 Windows 和 Quest）
+### vr `{mode?="off"|"preview"|"steamvr"|"headset", scale?=0|1|2|3, smooth_turn?, wait?, action?, move?, look?, snapshot?=false, width?=1280}`（仅 Windows 和 Quest）
 - 用 VR 看演出：按真人大小站在观看位置上。`preview` 在窗口里左右眼并排（鼠标拖动转头），`steamvr` 送到头显（要先开好 SteamVR）。开 steamvr 后可以带 `wait`（秒）等它启动好。在 Quest 上只有 `headset`，进演出就自动开。
 - `action`：`next_spot`/`prev_spot` 换观看位置（开始的位置、正面、近景、台上、左侧、右侧、高远），`recenter` 回到当前位置的起点，`turn_left`/`turn_right` 转身 30°。`move` 沿视线水平走 [右, 上, 前]（米），`look` [转身度数, 低头度数]（低头只用于预览）。
 - 返回 `{mode, rendering, status, eye_size, fps, refresh_hz, headset_tracked, hands, submitted, submit_error, spot, head, head_yaw, head_pitch}`；`snapshot:true` 另附窗口里的左右眼画面。开始录制会自动关掉 VR。
 
 ### practice `{mirror?, loop_start?, loop_end?, loop?, clear_loop?, gap?, bookmark?, index?, time?, label?, member?, solo?, stickers?, effects?, blur?, map?, map_size?, map_side?, map_camera?}`
 学舞蹈用的练习功能，和界面「练习」抽屉是同一份。不给参数只返回状态（字段同 status 的 practice，另加 time、paused）。
-- `mirror`：屏幕画面左右镜像。截图（ui=false）和录像不镜像；ui=true 截的是屏幕，是镜像的。
+- `mirror`：屏幕画面左右镜像；VR 里是整个场景左右对调，转头和走动仍照常。截图（ui=false）和录像不镜像；ui=true 截的是屏幕，是镜像的。
 - 区间循环：`loop_start`、`loop_end`（秒），两个都给就打开循环；`loop` 开关（打开时不在区间里会跳到起点）；`clear_loop:true` 清除。放到终点时回到起点。`gap`（0–3 秒）：回到起点后先暂停倒数这么久再接着放，倒数时 `counting_down` 为 true。录制时不循环。
 - 书签：`bookmark` 为 add（`time` 默认当前时间，可带 `label`）、rename（`index`、`label`）、delete（`index`）、go（`index`，跳过去）、loop（`index`：从这个书签到下一个设为循环并跳到开头）、clear。
 - `member`（从 1 开始）加 `solo:true`：只显示这个成员，其他人不画出来（截图、录像和舞台大屏里也是）。跟拍用 camera 的 track。

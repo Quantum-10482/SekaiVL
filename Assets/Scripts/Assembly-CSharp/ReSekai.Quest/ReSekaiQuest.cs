@@ -88,6 +88,7 @@ namespace ReSekai
 		private Action drawEyes;
 		private ReSekaiQuestPanel panel;
 		private bool menuWasDown;
+		private readonly bool[] stickTaken = new bool[2]; // by the panel, to scroll
 
 		private ulong actionSet;
 		private readonly ulong[] handPaths = new ulong[2];
@@ -208,7 +209,7 @@ namespace ReSekai
 			XrViewConfigurationView* views = stackalloc XrViewConfigurationView[2];
 			views[0] = views[1] = new XrViewConfigurationView { type = XR_TYPE_VIEW_CONFIGURATION_VIEW };
 			Check(xrEnumerateViewConfigurationViews(instance, systemId, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 2, out _, views), "读取画面尺寸");
-			eyeSize = new Vector2Int((int)views[0].recommendedImageRectWidth, (int)views[0].recommendedImageRectHeight);
+			eyeSize = new Vector2Int(EyeLength(views[0].recommendedImageRectWidth, views[0].maxImageRectWidth), EyeLength(views[0].recommendedImageRectHeight, views[0].maxImageRectHeight));
 
 			int* modes = stackalloc int[8];
 			if (xrEnumerateEnvironmentBlendModes(instance, systemId, XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO, 8, out uint count, modes) >= 0)
@@ -216,6 +217,9 @@ namespace ReSekai
 				for (int i = 0; i < count; i++) canSeeThrough |= modes[i] == XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND;
 			}
 		}
+
+		/// <summary>What the headset asks for, but the sharpest setting has to fit into its largest image.</summary>
+		private static int EyeLength(uint wanted, uint largest) => Mathf.Min((int)wanted, (int)((largest - 2) / ReSekaiVRBase.MaxScale));
 
 		private ulong Path(string text)
 		{
@@ -484,15 +488,23 @@ namespace ReSekai
 			return xrGetActionStateFloat(session, &info, &state) >= 0 && state.isActive != 0 ? state.currentState : 0f;
 		}
 
-		public bool ReadHand(int hand, out Vector2 stick, out ulong buttons)
+		/// <summary>False when the controller is off.</summary>
+		private bool ReadStick(int hand, out Vector2 stick)
 		{
 			stick = Vector2.zero;
-			buttons = 0;
-			if (!sessionRunning) return false;
 			var info = new XrActionStateGetInfo { type = XR_TYPE_ACTION_STATE_GET_INFO, action = stickAction, subactionPath = handPaths[hand] };
 			var state = new XrActionStateVector2f { type = XR_TYPE_ACTION_STATE_VECTOR2F };
 			if (xrGetActionStateVector2f(session, &info, &state) < 0 || state.isActive == 0) return false;
 			stick = new Vector2(state.currentState.x, state.currentState.y);
+			return true;
+		}
+
+		public bool ReadHand(int hand, out Vector2 stick, out ulong buttons)
+		{
+			stick = Vector2.zero;
+			buttons = 0;
+			if (!sessionRunning || !ReadStick(hand, out stick)) return false;
+			if (stickTaken[hand]) stick = Vector2.zero;
 			if (Down(primaryAction, hand)) buttons |= 1UL << (int)EVRButtonId.k_EButton_A;
 			if (Down(secondaryAction, hand)) buttons |= 1UL << (int)EVRButtonId.k_EButton_ApplicationMenu;
 			if (Down(stickClickAction, hand)) buttons |= 1UL << (int)EVRButtonId.k_EButton_SteamVR_Touchpad;
@@ -526,6 +538,11 @@ namespace ReSekai
 				panel.Point(hand, aimed, position, turn, Pull(triggerAction, hand), Pull(gripAction, hand), headPosition);
 			}
 			panel.Touch();
+			for (int hand = 0; hand < 2; hand++)
+			{
+				ReadStick(hand, out Vector2 stick);
+				stickTaken[hand] = panel.Scroll(hand, stick, Time.unscaledDeltaTime);
+			}
 		}
 
 		private void OnApplicationPause(bool paused)
@@ -616,7 +633,8 @@ namespace ReSekai
 			{
 				if (formats[i] == GL_SRGB8_ALPHA8) format = GL_SRGB8_ALPHA8;
 			}
-			for (int eye = 0; eye < 2; eye++) eyeChains[eye] = MakeSwapchain(format, eyeSize.x, eyeSize.y);
+			// Large enough for the sharpest setting, whose sides are rounded to even numbers; a lower one uses a part of it.
+			for (int eye = 0; eye < 2; eye++) eyeChains[eye] = MakeSwapchain(format, (int)(eyeSize.x * ReSekaiVRBase.MaxScale) + 2, (int)(eyeSize.y * ReSekaiVRBase.MaxScale) + 2);
 			panelChain = MakeSwapchain(format, ReSekaiQuestPanel.Width, ReSekaiQuestPanel.Height);
 		}
 

@@ -43,6 +43,15 @@ namespace ReSekai
 				G.LLabel("清晰度");
 				pick = G.LSegmented(ReSekaiVR.ScaleLabels, v.ScaleIndex);
 				if (pick >= 0) v.ScaleIndex = pick;
+				if (v.ScaleIndex == ReSekaiVR.ScaleLabels.Length - 1) G.LCaption("画面一顿一顿时，请调低一档");
+				if (v.Mode != ReSekaiVRMode.Preview)
+				{
+					GUILayout.Space(10f);
+					G.LLabel("右摇杆转身");
+					pick = G.LSegmented(ReSekaiVR.TurnLabels, v.SmoothTurn ? 1 : 0);
+					if (pick >= 0) v.SmoothTurn = pick == 1;
+					G.LCaption("容易晕的话，用「每次 30°」");
+				}
 				if (v.IsRendering)
 				{
 					GUILayout.Space(10f);
